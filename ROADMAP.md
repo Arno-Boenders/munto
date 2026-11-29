@@ -1,23 +1,24 @@
 # Roadmap
 
-Ideas for where budget-app goes next. Nothing here is built yet. Each section says **why**, **what
-it looks like**, **how it could work** with the code we have, and the **open questions** to settle
-before building it.
+Where Munto goes next, and the thinking behind what's already there. Most sections below are built: each
+has a **Status** line saying what exists and what's left. The **why**, **what it looks like**, **how it
+could work** and **open questions** are the original design notes, so they can differ from what was built.
 
-**Where it is today:** a local-first app for one person. It syncs Belgian bank accounts through
-Enable Banking into `data/budget.db`. Rules in `config/categories.json` sort transactions into
-envelopes, and Claude (through the local `claude` CLI) suggests envelopes for whatever the rules
-miss. The Next.js UI shows each month (payday to payday) as *Income − Spent − Saved = Left*, with
-trends, a breakdown donut and a day calendar.
+**Where it is today** (v0.4.3): a local-first app for one person, as a web app or a desktop app for
+macOS, Windows and Linux. It syncs bank accounts through Enable Banking (or imports a CSV) into a database
+on your computer. Rules sort transactions into pots, and the AI you choose (or none) suggests pots for
+whatever the rules miss. Each month (payday to payday) shows as *Income − Spent − Saved = Left*, with
+budgets and funds, subscriptions, a savings plan with projections, tips on where to cut, and trends.
 
-**Suggested order** (details in [Phasing](#phasing) at the end):
+**What's next**, in suggested order (details in the sections):
 
-1. Income settings
-2. Savings plan and projections
-3. AI budget suggestion
-4. AI "where could I cut" insights
-5. Open source release (the cleanup can start in parallel, since several items above make it easier)
-6. Desktop app: install it like any app, everything stays on your computer
+1. Choosing your pots in the setup guide (§5b)
+2. Numbered database migrations and a changelog (§5d)
+3. Try it on a real Windows PC, and a Node-only certificate for browser mode (§5c)
+4. AI keys in the system keychain (§6)
+5. Other countries, then Dutch and French (§5c)
+6. One-command start (§5b)
+7. Signed downloads and auto-updates (§6, stage 3)
 
 ---
 
@@ -265,13 +266,16 @@ with a number, a reason and actions:
 
 ## 5. Open source, so anyone can use it
 
+> **Status: public** on GitHub since November 2026, with downloads on the Releases page. What's left is
+> unchecked below.
+
 ### Why
-This works well and isn't tied to one person, but today it assumes a developer who is comfortable with
+This works well and isn't tied to one person, but at the start it assumed a developer who was comfortable with
 `.env` files, certificates and the terminal. Making it public means separating *the product* from
 *my data*, and making setup something a non-developer could do.
 
 ### 5a. Clean up before the repo goes public
-- [x] **Initialise git** (done: a private GitHub repo) and check `.gitignore` covers `secrets/`,
+- [x] **Initialise git** (done: a GitHub repo, public now) and check `.gitignore` covers `secrets/`,
       `.env`, `data/`, `.next/`, `.impeccable/` (local design-tool data) and the cert files.
 - [x] **Personal config out of the repo** (done: ignored in git, copied from the example on first run): `config/categories.json` has my own rules, IBANs and account
       names. Ship `config/categories.example.json` with a generic set of envelopes and common Belgian
@@ -328,10 +332,12 @@ can guide it:
 ### 5c. Make it work for more people
 - [ ] **Languages**: the UI is English, transactions are Dutch/French. Add NL and FR UI translations
       (simple message files; most UI text lives in `components/`).
-- [ ] **Other countries**: Enable Banking covers most of Europe (`EB_COUNTRY`). Make the country a
-      setup choice; formatting already uses `Intl`, so make the locale/currency configurable instead of
+- [ ] **Other countries**: Enable Banking covers most of Europe, and the country is already a setup choice.
+      Still to do: formatting already uses `Intl`, so make the locale/currency configurable instead of
       fixed `nl-BE` / EUR.
-- [x] **AI provider choice** (built: Setup → Sorting with AI, `src/ai.js`; subscription CLIs other than Claude Code and the keychain still to do): people use different AI. Support the main ones, chosen in one setting, and
+- [x] **AI provider choice** (built: Settings → Sorting with AI, `src/ai.js`: Claude Code, the Claude, OpenAI,
+      Gemini and Perplexity APIs, Ollama, or off; subscription CLIs other than Claude Code and the keychain
+      still to do): people use different AI. Support the main ones, chosen in one setting, and
       keep everything working with AI off. See *AI providers* in §6 for the list and how it works.
 - [x] **Windows** (built: points 1–7 and CI on Windows; still to do: try it on a real Windows PC, and point 8, a Node-only certificate for browser mode). Works already:
       the pages, database, data folder (`%APPDATA%\Munto`), backups, bank linking in the app window,
@@ -360,11 +366,12 @@ can guide it:
       suggestions", bugs) and a pull request checklist, all asking for made-up data only.
 - [x] **README for strangers** (built; the details moved to `docs/guide.md`): screenshots (with sample data,
       never real data), a 30-second "what is this", a privacy section up front, then setup.
-- [ ] **Versioning + changelog**, and DB migrations that are safe to run on every start (`src/db.js`
-      already does this informally with `ALTER TABLE` checks; make it a numbered list).
+- [ ] **Versioning + changelog**, and DB migrations that are safe to run on every start. Version numbers and
+      GitHub releases with generated notes exist. Still to do: a `CHANGELOG.md`, and turning the informal
+      `ALTER TABLE` checks in `src/db.js` into a numbered list.
 
 ### Open questions
-- Repo name / product name? "budget-app" is generic. Something envelope-themed would fit the design.
+- Repo name / product name? Settled: **Munto** (see §6).
 - Is a hosted version ever a goal? (Proposal: no. Local-first is the point, and hosting bank data
   brings regulatory and security obligations.)
 
@@ -373,14 +380,16 @@ can guide it:
 ## 6. Desktop app: install it, and everything stays on your computer
 
 > **Decided (Oct 2026):** Electron (it can grow into an app for other people and Windows without a rewrite;
-> Tauri, a Swift wrapper and "Add to Dock" + launchd were considered). First version: **just me, on my
-> Mac, desktop only.** Then other (technical) people install it **from source**, which needs no
-> certificates; signed downloads only when it's for people who never open a terminal. See *Shipping it*
-> below. Status: v1 built (Munto.app via `npm run app:install`, data folder, bank linking in the app,
-> menu-bar icon, morning sync, notifications, backups). Next: stage 2.
+> Tauri, a Swift wrapper and "Add to Dock" + launchd were considered).
+>
+> **Status: built**, stages 1 and 2 of *Shipping it* below: `npm run app:install` from source with an
+> **Update** button, the data folder, bank linking in the app window, the menu-bar/tray icon, morning
+> sync, notifications and daily backups. From stage 3: unsigned downloads for macOS, Windows and Linux,
+> which say when a new version is out, and CSV import. **Still to do:** AI keys in the system keychain,
+> signed downloads with auto-updates, and the *Later* items (hosted token server, database encryption).
 
 ### Why
-Today you need a terminal, Node, `npm install`, a `.env` file and a self-signed certificate. A desktop app
+Before the desktop app you needed a terminal, Node, `npm install`, a `.env` file and a self-signed certificate. A desktop app
 turns that into "download, open, pick your bank". It also fits the product: local-first is easier to
 trust when it's a real app on your computer, with your database in your own app folder.
 
@@ -493,6 +502,9 @@ AI is mostly needed in the first week.
 - Optional: encrypt the database with a password (SQLCipher), for shared or work computers.
 
 ### Steps
+Steps 1–4 are built, apart from the keychain. Bank linking catches the redirect inside the app window, so
+no custom link was needed. Step 5 is partly done: unsigned downloads, CSV import and some starter rules.
+
 1. **Spike** (an hour or two): the current app inside an Electron window, database included. Settles
    `node:sqlite` vs `better-sqlite3`.
    v1 for my own Mac also needs: the data folder (`~/Library/Application Support/Munto/`, shared with
@@ -519,9 +531,8 @@ AI is mostly needed in the first week.
 ---
 
 ## Smaller ideas worth keeping
-- **Upcoming bills before payday**: from the recurring detection: "Still to come: rent € 800 (1st),
-  internet € 40 (3rd)". Then *Left* can say "€ 400 left, € 100 of it already spoken for".
-- **Envelope rollover**: unspent budget moves to next month (or into savings).
+- **Envelope rollover**: funds already keep what's unspent in a pot. Still an idea: moving what's left
+  into savings.
 - **Split a transaction** across envelopes (one supermarket receipt = groceries + household).
 - **Notes and tags** on a transaction ("birthday present", "#holiday-italy"), with tag totals.
 - **Year in review**: a yearly page in December/at the last payday: total in, out, saved, top
@@ -537,15 +548,17 @@ AI is mostly needed in the first week.
 
 ## Phasing
 
-| Phase | What | Why this order |
+| Phase | What | Status |
 |---|---|---|
-| **1** | Income settings (§1), savings plan + Growth chart (§2a–c) | Small and self-contained, and they give budgets and projections a stable income and savings number to build on. |
-| **2** | Budget, rule-based first, then AI (§3) | Needs §1's expected income; reuses the Unsorted "accept" pattern and `src/suggest.js`. |
-| **3** | Local detection → Insights → AI ranking (§4), Upcoming bills | The recurring detection feeds budgets (fixed costs) and bills; the AI layer comes last. |
-| **4** | Open-source cleanup (§5a), tests, CI | Can start anytime. Doing it before §5b avoids building a setup wizard on personal config. |
-| **5** | Setup wizard, demo mode, CSV import, Docker, languages (§5b–c) | Makes it usable for people who aren't me. |
-| **6** | Desktop app (§6): spike, own Mac, first-run setup, background sync, signed installers | Builds on §5's setup wizard and CSV import; the spike can run any time to de-risk it. |
-| Later | Goals (§2d), rollover, splits, net worth, households | Nice to have once the foundations exist. |
+| **1** | Income settings (§1), savings plan + Growth chart (§2a–c) | Built |
+| **2** | Budget, rule-based and AI (§3) | Built |
+| **3** | Local detection → Insights → AI ranking (§4), upcoming bills | Built |
+| **4** | Open-source cleanup (§5a), tests, CI | Built |
+| **5** | Setup guide, demo mode, CSV import (§5b) | Built, except choosing pots and one-command start |
+| **5** | Languages and other countries (§5c) | To do |
+| **6** | Desktop app (§6) | Built; keychain and signed downloads to do |
+| Later | Goals (§2d) | Built |
+| Later | Splits, net worth, households | To do |
 
 **Privacy rule for every AI feature** (from PRODUCT.md, principle 4): compute locally, send the
 minimum (aggregates where possible), say in the UI exactly what is sent, never save anything
