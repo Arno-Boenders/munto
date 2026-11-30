@@ -25,14 +25,14 @@ export function Subscriptions({ data }) {
     <div>
       <div className="page-head">
         <div>
-          <h1>Subscriptions</h1>
+          <h1>Recurring costs</h1>
         </div>
-        {!editing ? <button className="btn btn-ink" type="button" onClick={() => startNew()}><Icon name="plus" />Add a subscription</button> : null}
+        {!editing ? <button className="btn btn-ink" type="button" onClick={() => startNew()}><Icon name="plus" />Add a cost</button> : null}
       </div>
 
       <div className="subs-top">
         <article className="tile">
-          <div className="tile-head"><span className="stamp">A month</span><span className="tile-target">{plural(data.list.length, 'subscription')}</span></div>
+          <div className="tile-head"><span className="stamp">A month</span><span className="tile-target">{plural(data.list.length, 'cost')}</span></div>
           <div className="tile-num"><Money cents={data.monthlyCents} /></div>
           <p className="tile-status">yearly ones spread over 12 months</p>
         </article>
@@ -54,13 +54,13 @@ export function Subscriptions({ data }) {
 
       {data.list.length ? (
         <section className="panel" aria-labelledby="subs-h">
-          <div className="panel-head"><h2 id="subs-h">Your subscriptions</h2></div>
+          <div className="panel-head"><h2 id="subs-h">Your recurring costs</h2></div>
           <ul className="subs-list">
             {data.list.map((s) => <Row key={s.id} s={s} onEdit={() => startEdit(s)} />)}
           </ul>
         </section>
       ) : !editing ? (
-        <div className="empty"><Jar fill={0} className="jar-empty" /><strong>No subscriptions yet</strong>Add the ones you pay for, or pick one found in your payments below.</div>
+        <div className="empty"><Jar fill={0} className="jar-empty" /><strong>No recurring costs yet</strong>Add the ones you pay for, or pick one found in your payments below.</div>
       ) : null}
 
       {data.suggestions.length ? (
@@ -72,7 +72,7 @@ export function Subscriptions({ data }) {
                 <Swatch category={x.category ?? 'Subscriptions'} size="sm" />
                 <div><b>{x.name}</b><span className="sub">{`${fmtMoney(x.amountCents)} ${EVERY_LABEL[x.every] ?? ''}${x.day ? `, around the ${ordinal(x.day)}` : ''} · last ${fmtDate(x.lastDate)}`}</span></div>
                 <div className="subs-found-actions">
-                  <button className="btn btn-sm btn-ghost" type="button" onClick={() => notOne(x)}>Not a subscription</button>
+                  <button className="btn btn-sm btn-ghost" type="button" onClick={() => notOne(x)}>Not recurring</button>
                   <button className="btn btn-sm" type="button" onClick={() => startNew(x)}>Add</button>
                 </div>
               </li>
@@ -87,7 +87,7 @@ export function Subscriptions({ data }) {
 function Row({ s, onEdit }) {
   const { toast, refresh } = useApp();
   async function remove() {
-    if (!confirm(`Remove ${s.name} from your subscriptions?`)) return;
+    if (!confirm(`Remove ${s.name} from your recurring costs?`)) return;
     try { await api(`/api/subscriptions/${s.id}`, { method: 'DELETE', body: {} }); toast(`${s.name} removed`); refresh(); } catch (err) { toast(err.message); }
   }
   async function useNewPrice() {
@@ -172,7 +172,7 @@ function Form({ draft, setDraft, onDone }) {
   async function save(e) {
     e.preventDefault();
     const amountCents = parseEuros(draft.amount);
-    if (!draft.name.trim()) { setError('Give it a name, like Spotify'); return; }
+    if (!draft.name.trim()) { setError('Give it a name, like Rent'); return; }
     if (!(amountCents > 0)) { setError('Type what it costs, like 10,99'); return; }
     setBusy(true); setError(null);
     try {
@@ -189,11 +189,11 @@ function Form({ draft, setDraft, onDone }) {
   const perYear = { week: 52, month: 12, quarter: 4, year: 1 }[draft.every];
   return (
     <section className="panel subs-form" aria-labelledby="form-h">
-      <div className="panel-head"><h2 id="form-h">{draft.id ? `Edit ${draft.name}` : 'Add a subscription'}</h2></div>
+      <div className="panel-head"><h2 id="form-h">{draft.id ? `Edit ${draft.name}` : 'Add a recurring cost'}</h2></div>
       <form onSubmit={save}>
         <div className="subs-fields">
           <label className="field-col"><span>Name</span>
-            <input type="text" placeholder="Spotify" value={draft.name} onChange={(e) => set({ name: e.target.value })} autoFocus /></label>
+            <input type="text" placeholder="Rent" value={draft.name} onChange={(e) => set({ name: e.target.value })} autoFocus /></label>
           <label className="field-col"><span>Price</span>
             <span className="money-input"><span aria-hidden="true">€</span>
               <input type="text" inputMode="decimal" placeholder="10,99" value={draft.amount} onChange={(e) => set({ amount: e.target.value })} aria-label="Price" /></span></label>
@@ -263,7 +263,7 @@ function Form({ draft, setDraft, onDone }) {
 
         {error ? <div className="error-text" role="alert">{error}</div> : null}
         <div className="inline-form">
-          <button className={`btn btn-ink${busy ? ' is-busy' : ''}`} type="submit" disabled={busy}><Icon name="check" />{draft.id ? 'Save changes' : 'Add subscription'}</button>
+          <button className={`btn btn-ink${busy ? ' is-busy' : ''}`} type="submit" disabled={busy}><Icon name="check" />{draft.id ? 'Save changes' : 'Add cost'}</button>
           <button className="btn btn-ghost" type="button" onClick={onDone}>Cancel</button>
         </div>
       </form>

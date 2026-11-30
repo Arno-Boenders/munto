@@ -15,7 +15,7 @@ const LINKS = [
   ['/pots', 'pots', 'pots', 'Pots', false],
   ['/trends', 'trends', 'chart', 'Trends', false],
   ['/cut', 'cut', 'scissors', 'Where to cut', false],
-  ['/subscriptions', 'subscriptions', 'subscriptions', 'Subscriptions', false],
+  ['/subscriptions', 'subscriptions', 'subscriptions', 'Recurring costs', false],
   ['/income', 'income', 'income', 'Income', false],
   ['/savings', 'savings', 'growth', 'Savings', false],
   ['/accounts', 'accounts', 'bank', 'Accounts', false],

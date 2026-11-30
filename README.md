@@ -15,7 +15,7 @@ your own computer.
   a time, and becomes a rule once you pick a pot. An AI of your choice can suggest the pots; you approve them.
 - **Budgets that learn.** Suggested from your own months, with funds for the big yearly bills, a look back at
   how last month went, and a check against 50/30/20.
-- **Subscriptions, savings and tips.** What's due before payday, where your savings plan takes you in 1–20
+- **Recurring costs, savings and tips.** What's due before payday, where your savings plan takes you in 1–20
   years, and where you could cut, with a yearly figure for each.
 - **It runs by itself.** It syncs every morning and tells you about new transactions, and about bank access
   that's about to end.

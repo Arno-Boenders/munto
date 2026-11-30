@@ -279,7 +279,7 @@ export function PotForm({ pot, names, note, onClose, onSaved, onDelete, onCreate
               <li>Matches the payee name or description, ignoring capitals. At least 3 characters.</li>
               <li>One matching rule is enough. New rules go before older ones, but after rules with an amount.</li>
               <li>Works for money out and in, so refunds land here too.</li>
-              <li>Hand-sorted and subscription payments don’t move.</li>
+              <li>Hand-sorted and recurring cost payments don’t move.</li>
               <li>Without rules, sort by hand or approve AI suggestions.</li>
             </ul>
           </details>
@@ -353,7 +353,7 @@ function RuleCard({ text, rule, result, pending, onRemove }) {
         <button className="btn btn-sm btn-icon pot-rule-x" type="button" aria-label={`Remove rule ${text}`} onClick={onRemove}>×</button>
       </div>
       {result?.from.length ? <p className="pot-rule-from">{fromText(result.from)}</p> : null}
-      {result?.stays ? <p className="pot-note">Sorted by hand, by a subscription or by a rule with an amount: those don’t move.</p> : null}
+      {result?.stays ? <p className="pot-note">Sorted by hand, by a recurring cost or by a rule with an amount: those don’t move.</p> : null}
       {payments.length ? (
         <>
           <ul className="pot-rule-payments" aria-label={`Payments ${text} matches`}>
@@ -407,14 +407,14 @@ function Warning({ pot, action, impact, onCancel, onConfirm }) {
             {impact.rules.length ? <li><b>{plural(impact.rules.length, 'rule')}</b>{` ${impact.rules.length === 1 ? 'is' : 'are'} deleted: ${impact.rules.map(ruleText).join(', ')}.`}</li> : null}
             {impact.budget ? <li>Its <b>{`budget of ${fmtMoney(impact.budget)} a month`}</b> and budget history are removed.</li> : null}
             {impact.fund ? <li>{'Its fund, holding '}<b>{fmtMoney(impact.fund.balance)}</b>, is removed.</li> : null}
-            {impact.subscriptions ? <li>{`${plural(impact.subscriptions, 'subscription')} lose${impact.subscriptions === 1 ? 's' : ''} its pot.`}</li> : null}
+            {impact.subscriptions ? <li>{`${plural(impact.subscriptions, 'recurring cost')} ${impact.subscriptions === 1 ? 'loses its' : 'lose their'} pot.`}</li> : null}
           </>
         ) : (
           <>
             <li>Its rules, budget and look are kept. Switch it on again and the rules sort matching payments again.</li>
             {impact.byHand ? <li><b>{`${plural(impact.byHand, 'payment')} you sorted by hand`}</b>{` won’t come back by ${impact.byHand === 1 ? 'itself' : 'themselves'}.`}</li> : null}
             {impact.fund ? <li>{'Its fund keeps '}<b>{fmtMoney(impact.fund.balance)}</b>{' and nothing goes in while it’s off.'}</li> : null}
-            {impact.subscriptions ? <li>{`Its ${impact.subscriptions === 1 ? 'subscription doesn’t' : 'subscriptions don’t'} sort payments while it’s off.`}</li> : null}
+            {impact.subscriptions ? <li>{`Its ${impact.subscriptions === 1 ? 'recurring cost doesn’t' : 'recurring costs don’t'} sort payments while it’s off.`}</li> : null}
           </>
         )}
       </ul>
@@ -437,7 +437,7 @@ function Warning({ pot, action, impact, onCancel, onConfirm }) {
 const listOf = (xs) => (xs.length > 1 ? `${xs.slice(0, -1).join(', ')} and ${xs.at(-1)}` : xs[0]);
 const goesTo = (n) => `${n} ${n === 1 ? 'goes' : 'go'}`;
 
-// Before making the marked switches: what happens to payments, budgets, funds and subscriptions, counted for
+// Before making the marked switches: what happens to payments, budgets, funds and recurring costs, counted for
 // all of them together.
 export function SwitchesSummary({ impact, onCancel, onConfirm }) {
   const id = useId();
@@ -480,7 +480,7 @@ export function SwitchesSummary({ impact, onCancel, onConfirm }) {
         {impact.funds.map((f) => (
           <li key={f.pot}>{`${f.pot}’s fund keeps `}<b>{fmtMoney(f.balance)}</b>{' and nothing goes in while it’s off.'}</li>
         ))}
-        {impact.subscriptions ? <li>{`${impact.subscriptions === 1 ? 'A subscription doesn’t' : `${impact.subscriptions} subscriptions don’t`} sort payments while ${off.length === 1 ? 'it’s' : impact.subscriptions === 1 ? 'its pot is' : 'their pot is'} off.`}</li> : null}
+        {impact.subscriptions ? <li>{`${impact.subscriptions === 1 ? 'A recurring cost doesn’t' : `${impact.subscriptions} recurring costs don’t`} sort payments while ${off.length === 1 ? 'it’s' : impact.subscriptions === 1 ? 'its pot is' : 'their pot is'} off.`}</li> : null}
         {impact.restarted.length ? <li>{`The paused ${impact.restarted.length === 1 ? 'fund' : 'funds'} of ${listOf(impact.restarted)} ${impact.restarted.length === 1 ? 'starts' : 'start'} again.`}</li> : null}
       </ul>
       {off.length ? <p className="pot-note">Your data is backed up first.</p> : null}
