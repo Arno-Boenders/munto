@@ -2,11 +2,11 @@
 // The Pots page: every pot, on or off; a form to make one or change it (with a preview of what its rules
 // would sort); and the warnings before switching one off or deleting it. The setup guide's Pots step and the
 // Overview's "+ New pot" use the row, the form and the summary of several switches from here.
-import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useId, useState } from 'react';
 import { POT_COLORS, POT_ICONS, defaultLook, look } from '@/lib/look.js';
 import { fmtMoney, fmtShort, plural, ruleWords, tidy } from '@/lib/format.js';
 import { api, useApp } from './app.jsx';
-import { Icon, Money, Segmented, Spinner } from './ui.jsx';
+import { Dialog, Icon, Money, Segmented, Spinner } from './ui.jsx';
 
 const GROUPS = [['needs', 'Need'], ['wants', 'Want']];
 const groupName = (g) => (g === 'needs' ? 'Need' : g === 'wants' ? 'Want' : null);
@@ -111,32 +111,6 @@ export function PotRow({ pot, on = pot.on, counts = on, lines = [], busy, onSwit
       {onEdit ? <button className="btn btn-sm" type="button" aria-label={`Edit ${pot.name}`} onClick={onEdit}>Edit</button> : null}
       {onDelete ? <button className="btn btn-sm is-danger" type="button" aria-label={`Delete ${pot.name}`} aria-disabled={busy || undefined} onClick={() => { if (!busy) onDelete(); }}>Delete</button> : null}
     </li>
-  );
-}
-
-// A native modal dialog: it keeps focus inside, Escape closes it, and focus goes back where it was. A layout
-// effect, so it closes while still in the page (a passive effect's cleanup runs after React removed it, and
-// focus would fall to the page itself).
-export function Dialog({ labelledBy, alert = false, className = '', onClose, children }) {
-  const ref = useRef(null);
-  useLayoutEffect(() => {
-    const d = ref.current;
-    const back = document.activeElement;
-    if (!d.open) d.showModal();
-    // The dialog would focus its first button, the ×: start where you'd type, or on Cancel.
-    d.querySelector('[data-autofocus]')?.focus();
-    return () => {
-      if (d.open) d.close();
-      if (back?.isConnected && back !== document.body) back.focus();
-    };
-  }, []);
-  return (
-    <dialog ref={ref} className={`modal ${className}`.trim()} role={alert ? 'alertdialog' : undefined} aria-labelledby={labelledBy}
-      onCancel={(e) => { e.preventDefault(); onClose(); }}>
-      {/* Stays in the corner while a long form scrolls. */}
-      <div className="modal-close"><button className="btn btn-sm btn-icon" type="button" aria-label="Close" title="Close" onClick={onClose}>×</button></div>
-      {children}
-    </dialog>
   );
 }
 

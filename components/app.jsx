@@ -2,6 +2,7 @@
 // App-wide client state: config, the unsorted badge, toasts, the chart tooltip, and Claude's
 // suggestions (fetched once per visit and shared by Overview and Unsorted).
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { useRouter } from 'next/navigation';
 import { errorText } from '@/lib/errors.js';
 import { setPotLooks } from '@/lib/look.js';
@@ -38,6 +39,8 @@ export function AppProvider({ config, uncategorised, children }) {
   const [aiLoading, setAiLoading] = useState(false);
   const inflight = useRef(null);
   const [skipped, setSkipped] = useState(() => new Set());
+  // The open modal dialog, if any: the toast goes inside it, or it would sit under it, out of reach.
+  const [layer, setLayer] = useState(null);
 
   const toast = useCallback((message, action) => {
     clearTimeout(toastTimer.current);
@@ -92,7 +95,7 @@ export function AppProvider({ config, uncategorised, children }) {
   }), []);
 
   const value = {
-    config, uncategorised, toast, tip, refresh: router.refresh, router,
+    config, uncategorised, toast, tip, refresh: router.refresh, router, setLayer,
     suggestions, aiError, aiLoading, loadSuggestions, acceptGroups,
     // After a pot is made, switched off or deleted, the AI's suggestions are asked again.
     clearSuggestions: () => { setSuggestions({}); setAiError(null); },
@@ -105,7 +108,7 @@ export function AppProvider({ config, uncategorised, children }) {
     <AppContext.Provider value={value}>
       {children}
       <Tooltip state={tipState} />
-      <Toast state={toastState} onClose={() => setToast(null)} onHold={holdToast} />
+      <Toast state={toastState} layer={layer} onClose={() => setToast(null)} onHold={holdToast} />
     </AppContext.Provider>
   );
 }
@@ -137,7 +140,9 @@ function Tooltip({ state }) {
   );
 }
 
-function Toast({ state, onClose, onHold }) {
+function Toast({ state, layer, onClose, onHold }) {
+  // Where focus was before it came to the toast: its button goes when pressed, and focus goes back there.
+  const from = useRef(null);
   // The last message stays for the short fade-out after the toast closes.
   const [shown, setShown] = useState(state);
   useEffect(() => {
@@ -146,15 +151,20 @@ function Toast({ state, onClose, onHold }) {
     return () => clearTimeout(t);
   }, [state]);
   const view = state ?? shown;
-  return (
+  const toast = (
     <div className={`toast${!state && shown ? ' is-leaving' : ''}`} role="status" aria-live="polite" hidden={!view}
       onPointerEnter={() => onHold(true)} onPointerLeave={() => onHold(false)}
-      onFocus={() => onHold(true)} onBlur={() => onHold(false)}>
+      onFocus={(e) => { onHold(true); if (!e.currentTarget.contains(e.relatedTarget)) from.current = e.relatedTarget; }}
+      onBlur={() => onHold(false)}>
       {view && (
         <>
           <span>{view.message}</span>
           {view.action && (
-            <button className="btn btn-sm" type="button" disabled={!state} onClick={async () => { onClose(); await view.action.run(); }}>
+            <button className="btn btn-sm" type="button" title={view.action.label} disabled={!state} onClick={async (e) => {
+              if (e.currentTarget === document.activeElement && from.current?.isConnected) from.current.focus({ preventScroll: true });
+              onClose();
+              await view.action.run();
+            }}>
               {view.action.label}
             </button>
           )}
@@ -162,6 +172,7 @@ function Toast({ state, onClose, onHold }) {
       )}
     </div>
   );
+  return layer ? createPortal(toast, layer) : toast;
 }
 
 // Pointer and keyboard handlers that show a tooltip built by fn(event).

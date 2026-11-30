@@ -516,6 +516,11 @@ a.cal-day:hover { filter: brightness(0.94); }
 @media (hover: hover) { .tx:hover { background: color-mix(in srgb, var(--ink) 2.5%, transparent); } }
 .tx-main { min-width: 0; }
 .tx-who { font-weight: 600; font-size: 14.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* The name is the button that opens the transaction in the side panel; a click on the rest of the row does too. */
+.tx { cursor: pointer; }
+button.tx-who { display: block; width: 100%; padding: 0; border: 0; background: none; text-align: left; cursor: pointer; }
+button.tx-who:focus-visible { outline: 0; }
+.tx:has(> .tx-main > .tx-who:focus-visible) { outline: 2px solid var(--focus); outline-offset: -2px; }
 .tx-amt { text-align: right; font-weight: 650; font-size: 15px; }
 .pill { display: inline-block; padding: 0 7px; border-radius: var(--pill); background: var(--paper-2); color: var(--ink-2); font-size: 11.5px; font-weight: 600; margin-left: 6px; vertical-align: 1px; }
 .pill.need { background: var(--need-wash); color: var(--need); }
@@ -532,6 +537,9 @@ a.cal-day:hover { filter: brightness(0.94); }
 }
 .chip-select.is-empty select { border-style: dashed; border-color: color-mix(in srgb, var(--need-fill) 70%, transparent); background-color: var(--need-wash); color: var(--need); }
 .chip-select.is-wide select { max-width: none; height: 36px; font-size: 14px; }
+/* A row's pot picker, and its Save after a pick from the keyboard. */
+.tx-pick { display: flex; align-items: center; gap: 6px; min-width: 0; max-width: 100%; justify-self: start; }
+.tx-pick .chip-select { min-width: 0; }
 .manual-mark { font-size: 11px; color: var(--muted); margin-left: 6px; }
 
 /* ---------- unsorted (review) ---------- */
@@ -571,6 +579,8 @@ a.cal-day:hover { filter: brightness(0.94); }
 .sort-slot.is-leaving .sort-card { opacity: 0; transform: translateX(18px) scale(0.98); }
 .sort-more { display: flex; align-items: center; gap: 12px; margin-top: 16px; }
 .sort-who { font-weight: 650; font-size: 16px; overflow-wrap: anywhere; }
+/* The name opens all the merchant's transactions in the side panel, an example line that one. */
+button.sort-who { display: block; padding: 0; border: 0; background: none; text-align: left; cursor: pointer; text-decoration: underline 1px transparent; text-underline-offset: 3px; transition: text-decoration-color var(--dur-fast) var(--ease-out); }
 .sort-meta { color: var(--muted); font-size: 13px; margin-top: 2px; }
 .sort-meta .is-in { font-weight: 600; }
 .sort-examples { margin: 10px 0 0; padding: 0; list-style: none; display: grid; gap: 3px; font-size: 13px; }
@@ -578,6 +588,11 @@ a.cal-day:hover { filter: brightness(0.94); }
 .sort-examples .date { white-space: nowrap; }
 .sort-examples .desc { color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sort-examples .money { text-align: right; }
+.sort-examples li { cursor: pointer; }
+@media (hover: hover) {
+  button.sort-who:hover { text-decoration-color: currentColor; }
+  .sort-examples li:hover, .sort-examples li:hover .desc { color: var(--ink); }
+}
 .sort-side { display: grid; gap: 8px; justify-items: end; min-width: 260px; }
 .sort-pick { display: flex; gap: 8px; align-items: center; }
 .sort-reason { font-size: 12.5px; color: var(--ink-2); text-align: right; max-width: 300px; }
@@ -731,6 +746,9 @@ main.loading { opacity: 0.6; transition: opacity 0.2s 0.15s; }
   box-shadow: 0 12px 32px -8px rgba(0, 0, 0, 0.4); font-size: 14px; width: max-content; max-width: calc(100vw - 32px);
 }
 .toast .btn { height: 30px; font-size: 13px; background: transparent; color: inherit; border-color: color-mix(in srgb, currentColor 35%, transparent); }
+/* A long "Always for …" is cut short rather than running out of the toast (its title has it in full). */
+.toast > span { min-width: 0; }
+.toast .btn { display: block; flex: 0 1 auto; min-width: 0; max-width: 62%; overflow: hidden; text-overflow: ellipsis; line-height: 28px; }
 /* The toast, the Save bar and the phone's More sheet rise in from the edge they sit on. */
 .toast { transition: opacity var(--dur-ui) var(--ease-out), transform 240ms var(--ease-out); }
 @starting-style { .toast:not([hidden]) { opacity: 0; transform: translate(-50%, 16px); } }
@@ -1318,6 +1336,54 @@ html:has(dialog.modal[open]) { overflow: hidden; }
 .pot-form-spacer { flex: 1; }
 @media (hover: hover) { .pot-icon:hover span { border-color: var(--ink-2); } }
 @media (prefers-reduced-motion: reduce) { .switch span { transition: none; } }
+
+/* The side panel (components/details.jsx): a transaction in full, or all of a merchant's on Unsorted. It comes
+   in from the right, or up from the bottom on a phone; only its body scrolls, under the row with Back and ×. */
+.modal.detail-panel { inset: 0 0 0 auto; margin: 0; width: min(480px, 100%); max-width: 100%; height: 100%; max-height: none; padding: 0; border-radius: var(--radius) 0 0 var(--radius); overflow: hidden; }
+.modal.detail-panel[open] { display: flex; flex-direction: column; }
+.detail-panel .modal-close { position: static; height: auto; flex: none; align-items: center; gap: 12px; padding: 14px 16px 0 20px; }
+.detail-panel .modal-close .btn { transform: none; }
+.detail-panel .modal-close .btn-icon { margin-left: auto; }
+.detail-panel .modal-close .detail-back { width: auto; padding: 0 12px 0 6px; gap: 4px; font-size: 14px; }
+.detail-back svg.i { width: 16px; height: 16px; }
+.detail-body { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 6px 28px 28px; }
+.detail-head { display: grid; justify-items: start; gap: 6px; padding-bottom: 16px; border-bottom: 2px solid var(--ink); }
+.detail-panel .detail-head h2 { padding-right: 0; font-size: 20px; overflow-wrap: anywhere; }
+.detail-amt { font-size: 30px; font-weight: 650; letter-spacing: -0.03em; line-height: 1.1; }
+.detail-note { margin: 2px 0 0; font-size: 13.5px; color: var(--ink-2); }
+.detail-wait { display: flex; align-items: center; gap: 8px; padding-top: 16px; }
+.detail-fields { margin: 0; }
+.detail-fields > div { display: grid; grid-template-columns: 108px minmax(0, 1fr); gap: 4px 16px; padding: 11px 0; border-bottom: 1px solid var(--rule); }
+.detail-fields dt { padding-top: 1px; font-size: 13px; font-weight: 550; color: var(--muted); }
+.detail-fields dd { margin: 0; min-width: 0; font-size: 14.5px; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+.detail-fields dd .sub { display: block; margin-top: 2px; font-size: 13px; }
+.detail-pick { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.detail-pot { display: inline-flex; align-items: center; gap: 8px; }
+.detail-list { list-style: none; margin: 6px -10px 0; padding: 0; }
+.detail-list li + li { border-top: 1px solid var(--rule); }
+.detail-row { display: grid; grid-template-columns: 76px minmax(0, 1fr) auto; gap: 12px; align-items: baseline; width: 100%; padding: 10px; border: 0; border-radius: var(--radius-sm); background: none; color: var(--ink-2); font-size: 14px; text-align: left; cursor: pointer; }
+.detail-row .date { white-space: nowrap; }
+.detail-row .desc { color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.detail-row .money { color: var(--ink); font-weight: 600; }
+.detail-row .money.is-in { color: var(--in); }
+.detail-row:focus-visible { outline-offset: -2px; }
+@media (hover: hover) { .detail-row:hover { background: var(--band); } .detail-row:hover .desc { color: var(--ink-2); } }
+@keyframes detail-in { from { transform: translateX(100%); } }
+@keyframes detail-up { from { transform: translateY(100%); } }
+@keyframes detail-fade { from { opacity: 0; } }
+.modal.detail-panel[open] { animation: detail-in 280ms cubic-bezier(0.23, 1, 0.32, 1); }
+.modal.detail-panel[open]::backdrop { animation: detail-fade 200ms cubic-bezier(0.23, 1, 0.32, 1); }
+@media (max-width: 760px) {
+  .modal.detail-panel { inset: auto 0 0 0; width: 100%; height: auto; max-height: calc(100dvh - 40px); border-radius: var(--radius) var(--radius) 0 0; }
+  .modal.detail-panel[open] { animation-name: detail-up; }
+  .detail-panel .modal-close { padding: 10px 10px 0 12px; }
+  .detail-body { padding: 2px 16px calc(24px + env(safe-area-inset-bottom)); }
+  .detail-fields > div { grid-template-columns: 96px minmax(0, 1fr); gap: 4px 12px; }
+  .detail-amt { font-size: 24px; }
+  /* The sheet covers the tab bar the toast usually clears. */
+  .detail-panel .toast { bottom: calc(16px + env(safe-area-inset-bottom)); }
+}
+@media (prefers-reduced-motion: reduce) { .modal.detail-panel[open] { animation: detail-fade 150ms ease-out; } }
 @media (max-width: 760px) {
   .modal { width: calc(100% - 16px); max-height: calc(100dvh - 16px); padding: 20px 16px; border-radius: var(--radius); }
   .pot-form-head h2 { font-size: 20px; }
@@ -1383,7 +1449,7 @@ html:has(dialog.modal[open]) { overflow: hidden; }
   .src-pot { justify-content: flex-start; }
   .src-payments { grid-column: 1 / -1; }
   .tx { grid-template-columns: auto minmax(0, 1fr) auto; }
-  .tx .chip-select { grid-column: 2; grid-row: 2; }
+  .tx .chip-select, .tx .tx-pick { grid-column: 2; grid-row: 2; }
   .tx-amt { grid-column: 3; grid-row: 1; }
   .sort-card { grid-template-columns: minmax(0, 1fr); }
   .sort-side { justify-items: start; min-width: 0; }

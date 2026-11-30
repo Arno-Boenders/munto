@@ -16,9 +16,9 @@ export function Icon({ name }) {
 // Something is working in the background. The words next to it say what.
 export const Spinner = () => <span className="spinner" aria-hidden="true" />;
 
-// An amount, with even-width digits so columns line up.
-export function Money({ cents, sign = false, className = '' }) {
-  return <span className={`money ${className}`.trim()}>{sign ? signed(cents) : fmtMoney(cents)}</span>;
+// An amount, with even-width digits so columns line up. Euros, unless a `currency` says otherwise.
+export function Money({ cents, sign = false, currency, className = '' }) {
+  return <span className={`money ${className}`.trim()}>{sign ? signed(cents, currency) : fmtMoney(cents, currency)}</span>;
 }
 
 export function Swatch({ category, size = '' }) {
@@ -107,7 +107,7 @@ export function CategoryChip({ value, onChange, label, includeNone = true, wide 
     return (
       <form className="chip-new" onSubmit={(e) => { e.preventDefault(); add(e.currentTarget.elements.name.value); }}>
         <input name="name" type="text" autoFocus placeholder="Name of the new pot" aria-label={`New pot (${label})`}
-          onKeyDown={(e) => { if (e.key === 'Escape') setAdding(false); }} onBlur={(e) => { if (!e.target.value.trim()) setAdding(false); }} />
+          onKeyDown={(e) => { if (e.key === 'Escape') { e.preventDefault(); setAdding(false); } }} onBlur={(e) => { if (!e.target.value.trim()) setAdding(false); }} />
         <button className="btn btn-sm btn-ink" type="submit">Add</button>
       </form>
     );
@@ -182,6 +182,48 @@ export function SyncButton({ small = false, onOutput }) {
   );
 }
 
+// A native modal dialog: it keeps focus inside, Escape closes it, and focus goes back where it was, without
+// scrolling the page. A layout effect, so it closes while still in the page (a passive effect's cleanup runs
+// after React removed it, and focus would fall to the page itself). Everything outside a modal dialog is
+// under it and can't be clicked, so toasts show inside it while it's open (see AppProvider).
+// `bar`: more in the row with the × (the side panel's Back); `dismiss`: a click outside closes it too;
+// `fallback()`: where focus goes instead when what had it is gone (or nothing had it).
+export function Dialog({ labelledBy, alert = false, className = '', bar = null, dismiss = false, fallback, onClose, children }) {
+  const { setLayer } = useApp();
+  const ref = useRef(null);
+  const pressedOutside = useRef(false);
+  const latest = useRef(fallback);
+  latest.current = fallback;
+  useLayoutEffect(() => {
+    const d = ref.current;
+    const back = document.activeElement;
+    if (!d.open) d.showModal();
+    setLayer(d);
+    // The dialog would focus its first button, the ×: start where you'd type, or on Cancel.
+    d.querySelector('[data-autofocus]')?.focus();
+    return () => {
+      setLayer((l) => (l === d ? null : l));
+      if (d.open) d.close();
+      const to = back?.isConnected && back !== document.body ? back : latest.current?.();
+      if (to && to !== document.body) to.focus({ preventScroll: true });
+    };
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  // Outside is the backdrop, which belongs to the dialog itself. Only a press that started there counts, so
+  // selecting text in it and letting go outside doesn't close it.
+  const outside = dismiss ? {
+    onPointerDown: (e) => { pressedOutside.current = e.target === e.currentTarget; },
+    onClick: (e) => { if (pressedOutside.current && e.target === e.currentTarget) onClose(); },
+  } : {};
+  return (
+    <dialog ref={ref} className={`modal ${className}`.trim()} role={alert ? 'alertdialog' : undefined} aria-labelledby={labelledBy}
+      onCancel={(e) => { e.preventDefault(); onClose(); }} {...outside}>
+      {/* Stays in the corner while a long form scrolls. */}
+      <div className="modal-close">{bar}<button className="btn btn-sm btn-icon" type="button" aria-label="Close" title="Close" onClick={onClose}>×</button></div>
+      {children}
+    </dialog>
+  );
+}
+
 // ---------- theme ----------
 
 export const THEMES = ['auto', 'light', 'dark'];
@@ -214,7 +256,8 @@ export function ThemeSegmented() {
 // ---------- hooks ----------
 
 // A one-key shortcut for the page ("/", "ArrowLeft", "j"). It stays out of the way while you type or pick
-// in a field, and ignores keys held with Ctrl, Cmd or Alt (those belong to the browser).
+// in a field, and ignores keys held with Ctrl, Cmd or Alt (those belong to the browser). While a dialog is
+// open the page under it is out of reach, so its shortcuts wait.
 export const typing = (el) => !!el?.closest?.('input, select, textarea, [contenteditable="true"], [role="slider"]');
 export function useKey(key, fn, enabled = true) {
   const latest = useRef(fn);
@@ -224,6 +267,7 @@ export function useKey(key, fn, enabled = true) {
     const keys = [].concat(key);
     const down = (e) => {
       if (!keys.includes(e.key) || e.metaKey || e.ctrlKey || e.altKey || e.defaultPrevented || typing(e.target)) return;
+      if (document.querySelector('dialog:modal')) return;
       if (latest.current(e) !== false) e.preventDefault();
     };
     window.addEventListener('keydown', down);
