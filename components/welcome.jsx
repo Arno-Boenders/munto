@@ -1,11 +1,13 @@
 'use client';
-// The setup guide: a first start walks through Enable Banking, your bank, payday and AI one step at a time,
-// in a page of its own without the menu. The same steps stay on the Settings page for later changes.
+// The setup guide: a first start walks through Enable Banking, your bank, your pots, payday and AI one step at
+// a time, in a page of its own without the menu. The same steps stay on the Settings page (and the Pots page)
+// for later changes.
 import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
-import { fmtMoney, plural } from '@/lib/format.js';
+import { fmtMoney, plural, tidy } from '@/lib/format.js';
 import { api, useApp } from './app.jsx';
-import { Icon } from './ui.jsx';
+import { Icon, Spinner } from './ui.jsx';
+import { PotForm, PotRow, SwitchesSummary } from './pots.jsx';
 import { AiStep, EnableBankingStep } from './setup.jsx';
 import { LinkPanel } from './accounts.jsx';
 import { Expected, MonthStart, useIncomeDraft } from './income.jsx';
@@ -15,13 +17,14 @@ const STEPS = [
   ['welcome', null, 'Welcome to Munto'],
   ['eb', 'Enable Banking', 'Your Enable Banking application'],
   ['bank', 'Your bank', 'Connect your bank'],
+  ['pots', 'Pots', 'Choose your pots'],
   ['income', 'Payday', 'Payday and income'],
   ['ai', 'AI', 'Sorting with AI'],
   ['done', null, 'You’re set up'],
 ];
 
 export function Welcome({ state: initialState, income: initialIncome }) {
-  const { toast, router } = useApp();
+  const { toast, router, clearSuggestions } = useApp();
   const [state, setState] = useState(initialState);
   const [income, setIncome] = useState(initialIncome);
   const [step, setStep] = useState('welcome');
@@ -29,6 +32,13 @@ export function Welcome({ state: initialState, income: initialIncome }) {
   const [error, setError] = useState(null);
   const at = STEPS.findIndex(([key]) => key === step);
   const incomeDraft = useIncomeDraft(income);
+  // The Pots step: switches only mark a change (name → on); Next makes them all at once. Kept when you go
+  // back a step, so nothing is made, or lost, without Next.
+  const [pots, setPots] = useState(null);
+  const [marks, setMarks] = useState({});
+  const [summary, setSummary] = useState(null); // { impact, changes } while the summary is open
+  const potChanges = (pots ?? []).filter((p) => Object.hasOwn(marks, p.name) && marks[p.name] !== p.on).map((p) => ({ name: p.name, on: marks[p.name] }));
+  const loadPots = () => api('/api/pots?payees=1').then((d) => setPots(d.pots)).catch((err) => setError(err.message));
 
   // The new step's heading takes focus, so the keyboard and a screen reader start there.
   const heading = useRef(null);
@@ -38,14 +48,16 @@ export function Welcome({ state: initialState, income: initialIncome }) {
     moved.current = true;
     // A sync may have found your salary since the page loaded: the income step shows what's there now.
     if (step === 'income') api('/api/income').then(setIncome).catch(() => {});
-  }, [step]);
+    // The bank step may have brought in payments: each pot shows how many it has now.
+    if (step === 'pots') loadPots();
+  }, [step]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const go = (key) => { setError(null); setBusy(null); setStep(key); };
   const next = () => go(STEPS[at + 1][0]);
   const back = () => go(STEPS[at - 1][0]);
   const reload = () => api('/api/setup').then((s) => { setState(s); return s; });
   // Where an earlier, unfinished setup stopped.
-  const resume = !state.enableBanking.configured ? 'eb' : !state.banks.length ? 'bank' : 'income';
+  const resume = !state.enableBanking.configured ? 'eb' : !state.banks.length ? 'bank' : 'pots';
   const started = state.enableBanking.configured || state.banks.length > 0;
 
   // Finished or skipped: the guide doesn't open by itself again.
@@ -75,6 +87,34 @@ export function Welcome({ state: initialState, income: initialIncome }) {
       } catch (err) { setError(err.message); setBusy(null); return; }
     }
     next();
+  }
+  // Next on the Pots step: nothing marked, nothing to do; otherwise the summary first if anything is affected.
+  async function savePots() {
+    if (busy === 'pots') return;
+    if (!potChanges.length) return next();
+    setBusy('pots'); setError(null);
+    try {
+      const impact = await api('/api/pots/switches/impact', { method: 'POST', body: { changes: potChanges } });
+      if (impact.affected) { setSummary({ impact, changes: potChanges }); setBusy(null); return; }
+      await makeSwitches(potChanges);
+    } catch (err) { setError(err.message); setBusy(null); }
+  }
+  async function makeSwitches(changes) {
+    await api('/api/pots/switches', { method: 'POST', body: { changes } });
+    clearSuggestions();
+    setMarks({});
+    setSummary(null);
+    setPots(null);
+    const off = changes.filter((c) => !c.on).length;
+    toast([off ? `${plural(off, 'pot')} switched off` : null, changes.length - off ? `${plural(changes.length - off, 'pot')} switched on` : null].filter(Boolean).join(' · '));
+    next();
+  }
+  function mark(pot) {
+    setMarks((m) => {
+      const on = !(Object.hasOwn(m, pot.name) ? m[pot.name] : pot.on);
+      const { [pot.name]: _, ...rest } = m;
+      return on === pot.on ? rest : { ...rest, [pot.name]: on };
+    });
   }
 
   const done = { eb: state.enableBanking.configured, bank: state.banks.length > 0, ai: state.aiChosen };
@@ -148,6 +188,11 @@ export function Welcome({ state: initialState, income: initialIncome }) {
           </div>
         ) : null}
 
+        {step === 'pots' ? (
+          <PotsStep pots={pots} marks={marks} changes={potChanges} onMark={mark} onUndo={() => setMarks({})}
+            onCreated={() => { clearSuggestions(); loadPots(); }} />
+        ) : null}
+
         {step === 'income' ? (
           <div className="welcome-body welcome-income">
             <p>Your month runs from payday to payday, so <i>Left</i> is what you have until the next salary.</p>
@@ -190,9 +235,12 @@ export function Welcome({ state: initialState, income: initialIncome }) {
 
       {step !== 'welcome' && step !== 'done' ? (
         <footer className="welcome-foot">
-          <button className="btn btn-ghost" type="button" onClick={back} disabled={busy === 'income'}><Icon name="left" />Back</button>
+          <button className="btn btn-ghost" type="button" onClick={back} disabled={busy === 'income' || busy === 'pots'}><Icon name="left" />Back</button>
           <span className="welcome-count">{`Step ${at} of ${STEPS.length - 2}`}</span>
-          {step === 'income' ? (
+          {step === 'pots' ? (
+            // Not `disabled` while it asks: the button keeps focus, so it gets it back when the summary closes.
+            <button className="btn btn-ink" type="button" onClick={savePots} aria-disabled={busy === 'pots' || undefined}>{busy === 'pots' ? 'One moment…' : 'Next'}<Icon name="right" /></button>
+          ) : step === 'income' ? (
             <button className="btn btn-ink" type="button" onClick={saveIncome} disabled={busy === 'income'}>{busy === 'income' ? 'Saving…' : 'Next'}<Icon name="right" /></button>
           ) : done[step] ? (
             <button className="btn btn-ink" type="button" onClick={next}>Next<Icon name="right" /></button>
@@ -200,6 +248,40 @@ export function Welcome({ state: initialState, income: initialIncome }) {
             <button className="btn btn-ghost" type="button" onClick={next}>{step === 'ai' ? 'Skip: no AI for now' : 'Skip for now'}</button>
           )}
         </footer>
+      ) : null}
+      {summary ? <SwitchesSummary impact={summary.impact} onCancel={() => setSummary(null)} onConfirm={() => makeSwitches(summary.changes)} /> : null}
+    </div>
+  );
+}
+
+// Every pot with a switch, its payments and the payees it has most, and the form to make your own. A switch
+// only marks the change: the row says so, and Next makes them all.
+function PotsStep({ pots, marks, changes, onMark, onUndo, onCreated }) {
+  const [creating, setCreating] = useState(false);
+  if (!pots) return <p className="sub welcome-loading"><Spinner /> Loading your pots…</p>;
+  const counts = pots.some((p) => p.payments > 0); // no payments yet (the bank step was skipped): no counts
+  return (
+    <div className="welcome-body welcome-pots">
+      <div className="welcome-pots-head">
+        <p>Every payment goes into a pot. Switch off the ones you won’t use, or make your own. You can change this later under Pots.</p>
+        <button className="btn btn-sm" type="button" onClick={() => setCreating(true)}><Icon name="plus" />New pot</button>
+      </div>
+      <ul className="pot-rows">
+        {pots.map((p) => {
+          const on = Object.hasOwn(marks, p.name) ? marks[p.name] : p.on;
+          return (
+            <PotRow key={p.name} pot={p} on={on} counts={counts} onSwitch={() => onMark(p)}
+              lines={[{ text: p.payees?.length ? p.payees.map(tidy).join(', ') : null },
+                { text: on === p.on ? null : on ? 'Comes on when you press Next' : 'Goes off when you press Next', strong: true }]} />
+          );
+        })}
+      </ul>
+      <p className="welcome-pots-marked" aria-live="polite">
+        {changes.length ? <>{`${plural(changes.length, 'change')}, made when you press Next. `}<button className="link-btn" type="button" onClick={onUndo}>Undo</button></> : null}
+      </p>
+      {creating ? (
+        <PotForm pot={null} names={pots.map((p) => p.name)} onClose={() => setCreating(false)} onSaved={onCreated}
+          note={changes.length ? 'Counted with your pots as they are now. The switches you changed are made when you press Next.' : null} />
       ) : null}
     </div>
   );

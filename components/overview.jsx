@@ -6,11 +6,13 @@ import { fmtDate, fmtMoney, fmtMonth, fmtPeriod, plural, signed, tidy, txLink } 
 import { api, useApp } from './app.jsx';
 import { Icon, Jar, Money, MonthStepper, Swatch, SyncButton, useGrown } from './ui.jsx';
 import { LookBackPrompt } from './lookback.jsx';
+import { PotForm } from './pots.jsx';
 
 // The month at a glance: what's left, what needs you, and the pots. Charts and lists live under Trends.
 export function Overview({ data, unsorted, lookback }) {
-  const { config, router } = useApp();
+  const { config, router, toast, refresh, clearSuggestions } = useApp();
   const grown = useGrown();
+  const [creating, setCreating] = useState(false);
   if (!data.month) return <EmptyState />;
   const { totals, previousTotals } = data;
   const pots = data.pots.filter((e) => e.net > 0 || e.back > 0 || e.budget > 0);
@@ -55,7 +57,10 @@ export function Overview({ data, unsorted, lookback }) {
 
         <section className="section sec-env" aria-labelledby="env-h">
           <div className="section-head">
-            <h2 id="env-h">Pots</h2>
+            <div className="section-head-left">
+              <h2 id="env-h">Pots</h2>
+              <button className="link-btn" type="button" onClick={() => setCreating(true)}>+ New pot</button>
+            </div>
             <p className="sub">{budgeted.length
               ? <>{`${fmtMoney(budgeted.reduce((t, e) => t + Math.max(0, e.net), 0))} of `}<Link href="/budget">{`${fmtMoney(budgeted.reduce((t, e) => t + e.budget, 0))} budget`}</Link>{' used'}</>
               : <Link href="/budget">Set a budget</Link>}</p>
@@ -75,6 +80,16 @@ export function Overview({ data, unsorted, lookback }) {
           </section>
         ) : null}
       </div>
+
+      {/* Only making one here: a new pot shows on the Overview once it has payments, and the rest is under Pots. */}
+      {creating ? (
+        <PotForm pot={null} names={config.categories} onClose={() => setCreating(false)}
+          onSaved={() => { clearSuggestions(); refresh(); }}
+          onCreated={(name, moves) => toast(
+            moves ? `${name} is a pot now · ${plural(moves, 'payment')} sorted into it` : `${name} is a pot now · it shows here once it has payments`,
+            { label: 'Open Pots', run: () => router.push('/pots') },
+          )} />
+      ) : null}
     </div>
   );
 }

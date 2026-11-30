@@ -12,7 +12,7 @@ budgets and funds, subscriptions, a savings plan with projections, tips on where
 
 **What's next**, in suggested order (details in the sections):
 
-1. Choosing your pots in the setup guide (§5b; the Pots page itself is built)
+1. Sports and Taxes as default pots with starter rules (§5b, step 3 of choosing your pots)
 2. Numbered database migrations and a changelog (§5d)
 3. Try it on a real Windows PC, and a Node-only certificate for browser mode (§5c)
 4. AI keys in the system keychain (§6)
@@ -298,8 +298,8 @@ The biggest hurdle: every user needs **their own Enable Banking application** (r
 for your own accounts, but each person registers their own app and key). We can't hide that, but we
 can guide it:
 - [x] **A first-run setup wizard in the UI** (built: the setup guide at `/welcome`, opened by itself on a first
-      start, with Welcome, Enable Banking, your bank, payday and income, AI and a summary; Settings links to it.
-      Still to do: choosing your pots) instead of README steps:
+      start, with Welcome, Enable Banking, your bank, your pots, payday and income, AI and a summary; Settings
+      links to it) instead of README steps:
   1. *Welcome*: what the app does, what stays local.
   2. *Enable Banking*: a step-by-step with screenshots, then paste the app ID, upload the `.pem` file
      (stored in `secrets/`), and the app checks it immediately.
@@ -310,9 +310,12 @@ can guide it:
      `claude` CLI, explain what's sent, optional).
 - [x] **The Pots page** (built, step 1 of choosing your pots): make your own pot with rules (a preview shows what
       each rule would sort before you save), a colour, an icon, need or want, and a description the AI gets; switch
-      any pot off and on, delete your own, each after a warning with the numbers and a backup. Still to do: a
-      Pots step in the setup guide and a "+ New pot" link on the Overview (step 2), and Sports and Taxes as
-      default pots with starter rules (step 3).
+      any pot off and on, delete your own, each after a warning with the numbers and a backup.
+- [x] **Choosing your pots in the setup guide** (built, step 2): a Pots step after your bank, with each pot's
+      payments and most frequent payees. Switches only mark a change; Next makes them all at once, after one
+      summary counted for all the changes together and one backup. **New pot** works there too, and as a
+      "+ New pot" link by the Overview's Pots heading. Still to do: Sports and Taxes as default pots with starter
+      rules (step 3).
 - [x] **Demo mode** (built): *Try with sample data* on the first screen and under Settings. The sample runs
       from three months back up to today, and linking your own bank removes it.
 - [x] **CSV import** (built: Accounts → *Import a CSV*, `src/csvimport.js`. One importer for every bank instead
@@ -559,7 +562,7 @@ no custom link was needed. Step 5 is partly done: unsigned downloads, CSV import
 | **2** | Budget, rule-based and AI (§3) | Built |
 | **3** | Local detection → Insights → AI ranking (§4), upcoming bills | Built |
 | **4** | Open-source cleanup (§5a), tests, CI | Built |
-| **5** | Setup guide, demo mode, CSV import (§5b) | Built, except choosing pots and one-command start |
+| **5** | Setup guide, demo mode, CSV import (§5b) | Built, except the Sports and Taxes pots and one-command start |
 | **5** | Languages and other countries (§5c) | To do |
 | **6** | Desktop app (§6) | Built; keychain and signed downloads to do |
 | Later | Goals (§2d) | Built |

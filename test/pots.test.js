@@ -318,3 +318,128 @@ test('a switched-off own pot can be deleted; switching off and on again doesn’
   assert.ok(!(config().offPots ?? []).includes('Pets'));
   assert.deepEqual(potOf('BOWLING STAR'), ['Leisure']);
 });
+
+// ---------- several at once (the setup guide's Pots step) ----------
+
+const snapshot = () => ({
+  config: readFileSync(process.env.CONFIG_PATH, 'utf8'),
+  txs: db.prepare('SELECT id, category, category_source FROM transactions ORDER BY id').all(),
+  backups: readdirSync(join(dir, 'backups')).length,
+});
+const potsById = () => Object.fromEntries(db.prepare('SELECT id, category FROM transactions').all().map((r) => [r.id, r.category]));
+
+// Checks the summary against what happened: every payment that left a pot going off, and every payment a pot
+// coming on took.
+function assertSwitchesHappened(summary, before, after) {
+  const off = new Set(summary.off);
+  const left = Object.keys(before).filter((id) => off.has(before[id]));
+  assert.equal(left.length, summary.payments, 'every payment in the pots going off is counted');
+  assert.equal(left.filter((id) => after[id] == null).length, summary.unsorted, 'as many went to Unsorted as it said');
+  for (const { pot, count } of summary.toPots) assert.equal(left.filter((id) => after[id] === pot).length, count, `as many went to ${pot} as it said`);
+  assert.equal(summary.unsorted + summary.toPots.reduce((s, p) => s + p.count, 0), summary.payments);
+  assert.ok(left.every((id) => !off.has(after[id])), 'none went to a pot that was switched off too');
+  for (const { pot, count, from } of summary.into) {
+    const came = Object.keys(after).filter((id) => after[id] === pot && before[id] !== pot);
+    assert.equal(came.length, count, `as many came into ${pot} as it said`);
+    for (const f of from) assert.equal(came.filter((id) => (before[id] ?? null) === f.pot).length, f.count, `from ${f.pot ?? 'Unsorted'}`);
+  }
+  const moved = Object.keys(after).filter((id) => after[id] !== before[id]).length;
+  assert.equal(moved, summary.payments + summary.into.reduce((s, p) => s + p.count, 0) - left.filter((id) => after[id] === before[id]).length, 'nothing else moved');
+}
+
+const TRAVEL_FUND = {
+  budgets: { Leisure: 5000, Travel: 10000 },
+  funds: { Travel: { since: '2026-08', startCents: 50000, history: [{ from: '2026-08', cents: 10000 }] } },
+  // Travel's rule also matches the cinema, before the later rule for Other.
+  rules: [...BASE.rules.slice(0, 4), { match: 'kinepolis', category: 'Travel' }, ...BASE.rules.slice(4)],
+};
+
+test('several at once: the summary counts all the changes together, and it is what then happens, after one backup', async () => {
+  reset(TRAVEL_FUND);
+  // Sorted by hand into a pot that stays on: a guide run again on your data leaves it alone.
+  db.prepare("UPDATE transactions SET category = 'Shopping', category_source = 'manual' WHERE counterparty = 'DIERENARTS PEETERS'").run();
+  const travel = () => api.funds().find((f) => f.category === 'Travel');
+  const fundBefore = travel().balance;
+
+  // Alone, Leisure's cinema payments would go to Travel; with Travel going off too, they go on to Other.
+  const alone = await post('/api/pots/switches/impact', { changes: [{ name: 'Leisure', on: false }] });
+  assert.deepEqual(alone.toPots, [{ pot: 'Travel', count: 2 }, { pot: 'Other', count: 1 }]);
+  const summary = await post('/api/pots/switches/impact', { changes: [{ name: 'Leisure', on: false }, { name: 'Travel', on: false }] });
+  assert.deepEqual([summary.off, summary.on], [['Leisure', 'Travel'], []]);
+  assert.deepEqual([summary.payments, summary.byHand, summary.unsorted], [8, 2, 5]);
+  assert.deepEqual(summary.toPots, [{ pot: 'Other', count: 3 }], 'never to Travel, which goes off too');
+  assert.deepEqual(summary.into, []);
+  assert.deepEqual(summary.budgets, [{ pot: 'Leisure', cents: 5000 }, { pot: 'Travel', cents: 10000 }]);
+  assert.deepEqual(summary.funds, [{ pot: 'Travel', balance: fundBefore }]);
+  assert.equal(summary.subscriptions, 1);
+  assert.equal(summary.affected, true);
+
+  const before = potsById();
+  const backups = readdirSync(join(dir, 'backups')).length;
+  await post('/api/pots/switches', { changes: [{ name: 'Leisure', on: false }, { name: 'Travel', on: false }] });
+  assertSwitchesHappened(summary, before, potsById());
+  assert.equal(readdirSync(join(dir, 'backups')).length, backups + 1, 'one backup for both');
+  const c = config();
+  assert.deepEqual(c.offPots, ['Leisure', 'Travel']);
+  assert.ok(!c.categories.includes('Leisure') && !c.categories.includes('Travel'));
+  assert.deepEqual([c.budgets.Leisure, c.budgets.Travel], [5000, 10000], 'budgets kept');
+  assert.ok(c.rules.some((r) => r.category === 'Travel'), 'rules kept');
+  assert.equal(typeof c.funds.Travel.pausedCents, 'number', 'the fund is paused');
+  assert.deepEqual(potOf('DIERENARTS PEETERS'), ['Shopping'], 'hand-sorted into a pot that stays: untouched');
+
+  // Both on again, in one go: their rules sort again, the fund carries on with the same balance.
+  const back = await post('/api/pots/switches/impact', { changes: [{ name: 'Travel', on: true }, { name: 'Leisure', on: true }] });
+  assert.deepEqual([back.payments, back.restarted], [0, ['Travel']]);
+  assert.deepEqual(back.into.map((p) => [p.pot, p.count]), [['Leisure', 4], ['Travel', 2]]);
+  assert.deepEqual(back.into[0].from, [{ pot: null, count: 2 }, { pot: 'Other', count: 2 }]);
+  const before2 = potsById();
+  await post('/api/pots/switches', { changes: [{ name: 'Travel', on: true }, { name: 'Leisure', on: true }] });
+  assertSwitchesHappened(back, before2, potsById());
+  assert.equal(readdirSync(join(dir, 'backups')).length, backups + 1, 'switching on needs no backup, as for one pot');
+  assert.deepEqual(config().categories, pots.defaultPots(), 'each back in its place');
+  assert.equal(travel().balance, fundBefore, 'the fund is as it was');
+  assert.deepEqual(potOf('ESCAPE ROOM'), [null], 'hand-sorted payments don’t come back');
+  assert.deepEqual(potOf('DIERENARTS PEETERS'), ['Shopping']);
+});
+
+test('several at once: one bad entry and nothing changes', async () => {
+  reset();
+  const start = snapshot();
+  const bad = [
+    [[{ name: 'Leisure', on: false }, { name: 'Income', on: false }], /Income is always on/],
+    [[{ name: 'Leisure', on: false }, { name: 'Nope', on: false }], /no pot called Nope/],
+    [[{ name: 'Leisure', on: false }, { name: 'Leisure', on: false }], /twice/],
+    [[{ name: 'Leisure', on: false }, { name: 'Groceries', on: true }], /Groceries is already on/],
+    [[{ name: 'Leisure', on: 'off' }], /on or off/],
+    ['Leisure', /Which pots/],
+    [undefined, /Which pots/],
+  ];
+  for (const [changes, error] of bad) {
+    await assert.rejects(post('/api/pots/switches/impact', { changes }), error);
+    await assert.rejects(post('/api/pots/switches', { changes }), error);
+  }
+  assert.deepEqual(snapshot(), start, 'the config, every payment and the backups are as they were');
+});
+
+test('several at once: nothing marked changes nothing; changes that affect nothing need no word', async () => {
+  reset();
+  const start = snapshot();
+  const none = await post('/api/pots/switches/impact', { changes: [] });
+  assert.deepEqual([none.affected, none.payments, none.off, none.on], [false, 0, [], []]);
+  assert.deepEqual(await post('/api/pots/switches', { changes: [] }), { changed: 0 });
+  assert.deepEqual(snapshot(), start, 'no backup, no change');
+
+  const cash = await post('/api/pots/switches/impact', { changes: [{ name: 'Cash', on: false }] });
+  assert.equal(cash.affected, false, 'no payments, budget, fund or subscription');
+  await post('/api/pots/switches', { changes: [{ name: 'Cash', on: false }] });
+  assert.deepEqual(config().offPots, ['Cash']);
+  assert.deepEqual(snapshot().txs, start.txs);
+});
+
+test('the guide’s list names each pot’s most frequent payees', () => {
+  reset();
+  const listed = pots.listPots({ payees: true }).pots;
+  assert.deepEqual(listed.find((p) => p.name === 'Leisure').payees, ['STREAMLY', 'BOWLING STAR', 'ESCAPE ROOM']);
+  assert.deepEqual(listed.find((p) => p.name === 'Cash').payees, []);
+  assert.ok(!('payees' in pots.listPots().pots[0]), 'only when asked');
+});
