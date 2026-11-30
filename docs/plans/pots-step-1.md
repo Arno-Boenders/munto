@@ -2,6 +2,9 @@
 
 Create, edit, switch on and off, and delete pots, in a tab of their own.
 
+> **Status: built**, and so are steps 2 and 3 (see §5b of the [roadmap](../../ROADMAP.md)). This is the
+> plan as written beforehand.
+
 Later, each in its own pull request: **step 2**, the Pots step in the setup guide (after Bank) and a
 "+ New pot" link on the Overview; **step 3**, the Sports and Taxes default pots with their starter rules.
 
