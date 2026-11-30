@@ -94,7 +94,20 @@ Every category is a *pot*: a jar that fills as you spend. It works on a laptop a
   car) show when your plan gets you there.
 - **Accounts:** balances and how long bank access lasts, with **Connect a bank**, **Renew access**,
   **Import a CSV** and **Sync now**.
-- **Rules:** your pots, rules and own IBANs, to change by hand.
+- **Pots:** every pot, on or off. **New pot** needs only a name; optionally what goes in it (sent to the AI to
+  help it suggest the pot), rules ("any payment containing *tom&co*"), a colour, an icon, and need or want. The
+  form shows, per rule, which payments it would sort and which pots they come from, before you save. New rules
+  go before older ones, but rules with an amount and your subscriptions still win. **Edit** changes all of that
+  except the name.
+  - **Switch off** a pot you don't use: its payments, the ones you sorted by hand included, go back to Unsorted
+    (or to the pot of another rule that matches them), and its rules, budget and look are kept for when you switch
+    it on again. A fund keeps its balance while it's off and nothing goes in. Income, the transfer pot,
+    Subscriptions and Other are always on.
+  - **Delete** is only for your own pots: its rules, budget, budget history, fund and look go, and its
+    subscriptions lose their pot. The pots Munto comes with can only be switched off.
+  - Both say first what will happen, with the numbers, and back up your data before they do it (to `backups/`
+    in your data folder).
+- **Rules:** your pots, rules and own IBANs, to change by hand. Rules of a switched-off pot are marked *off*.
 - **Settings:** Enable Banking, your bank, AI, income, which pages show, sample data and updates.
 
 Trends, Where to cut, Savings and Rules can be switched off under Settings → Features.
@@ -116,8 +129,8 @@ linked accounts are recognised automatically, and other IBANs you mark as yours 
 **AI (optional)** suggests a pot for what your rules don't sort, a budget, and a ranking of the tips. It's off
 until you choose one under **Settings → Sorting with AI**: Claude Code (on your Claude subscription, no key),
 the Claude API, OpenAI, Google Gemini, Perplexity (each with an API key), or a local model through Ollama
-(nothing leaves your computer). Only merchant names and amounts (or monthly totals) are sent, never IBANs or
-balances, and every answer is checked before you see it. You approve everything. See `src/ai.js`.
+(nothing leaves your computer). Only merchant names and amounts (or monthly totals) are sent, with your pots'
+names and what you wrote under *What goes in here?*, never IBANs or balances, and every answer is checked before you see it. You approve everything. See `src/ai.js`.
 
 ## Months, income and savings
 
@@ -203,8 +216,9 @@ What it does by itself:
   access ends, and when a new version is out. A downloaded copy can't update itself: it opens the new version's
   page on GitHub, and you install it over the old one (your data stays where it is). Built from source,
   **Update** does it for you.
-- **Backups** in `backups/` in your data folder: one before the first sync of each day and one before each
-  update (the last 14 are kept), plus the ones you make from the menu (kept).
+- **Backups** in `backups/` in your data folder: one before the first sync of each day, one before each
+  update and one before a pot is switched off or deleted (the last 14 are kept), plus the ones you make from
+  the menu (kept).
 - **Claude Code** is found the way your terminal finds it, even when Munto is opened from the Dock.
 
 ## Your data folder

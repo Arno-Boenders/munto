@@ -302,8 +302,8 @@ export function AiStep({ onSaved }) {
   const ready = !!provider && (provider === 'off' || (provider === 'claude-code' ? status.claudeCode : (!needsKey || key.trim() || savedKey) && model.trim()));
   return (
     <>
-      <p>Suggests pots, a budget and where to cut. It sees merchant names and amounts, never your IBAN or balances, and
-        nothing is saved until you approve it. Ollama keeps it all on this computer.</p>
+      <p>Suggests pots, a budget and where to cut. It sees merchant names and amounts, and your pots with what you wrote
+        under “What goes in here?”, never your IBAN or balances. Nothing is saved until you approve it. Ollama keeps it all on this computer.</p>
       <div className="ai-choices" role="radiogroup" aria-label="AI provider">
         {status.providers.map((x) => (
           <label key={x.id} className={`ai-choice${provider === x.id ? ' is-on' : ''}`}>

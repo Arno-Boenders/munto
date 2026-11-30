@@ -19,7 +19,8 @@ at a glance.
 
 ## Positioning
 Local-first: real bank data (PSD2 via Enable Banking) lives in a SQLite file on the user's own computer.
-Nothing is sent anywhere except, on request, uncategorised merchant names/amounts to Claude (via the local Claude Code CLI).
+Nothing is sent anywhere except, on request, uncategorised merchant names/amounts to the AI you chose, with your
+pot names and any "What goes in here?" description you wrote for a pot.
 
 ## Operating Context
 - `npm run sync` (or the Sync button) pulls transactions; rules in `config/categories.json`
@@ -37,8 +38,11 @@ Nothing is sent anywhere except, on request, uncategorised merchant names/amount
 - **AI budget:** suggests a monthly budget per pot from the last 6 finished months; only monthly
   totals per pot (plus expected income and planned savings) are sent. The user edits and saves.
 - **AI:** suggests a category for every uncategorised merchant; the user approves (accept all, or
-  one by one). Nothing is saved without approval. Runs through the local `claude` CLI on the
+  one by one). A pot's own description ("What goes in here?", Pots page) is sent with the pot names to help it. Nothing is saved without approval. Runs through the local `claude` CLI on the
   user's Claude subscription (no API key).
+- **Pots:** your own pots next to the default ones; any pot but the income, transfer, Subscriptions and Other
+  pots can be switched off (kept, but nothing sorts into it), and your own can be deleted. Both warn with the
+  numbers and back up first.
 - Amounts in EUR, Belgian formatting (`€ 1.234,56`).
 
 ## Evidence on Hand

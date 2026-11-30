@@ -201,9 +201,10 @@ export function overview(requestedMonth) {
       budget: config.budgets?.[r.category] ?? null,
     }))
     .sort((a, b) => b.net - a.net);
-  // Pots with a budget show up even before anything was spent in them this month.
+  // Pots with a budget show up even before anything was spent in them this month (switched-off ones keep
+  // their budget, but don't show).
   for (const [category, cents] of Object.entries(config.budgets ?? {})) {
-    if (cents > 0 && !pots.some((e) => e.category === category)) {
+    if (cents > 0 && config.categories.includes(category) && !pots.some((e) => e.category === category)) {
       pots.push({ category, out: 0, back: 0, net: 0, count: 0, usual: usualFor(category), budget: cents });
     }
   }
@@ -551,11 +552,14 @@ export function budget() {
   };
 }
 
+// A subscription's pot. One that's switched off keeps its name in the config, but counts as no pot.
+const potOf = (config, sub) => (sub.category && !(config.offPots ?? []).includes(sub.category) ? sub.category : null);
+
 // Your yearly and quarterly subscriptions, with the pot they're in and when they're next due.
 function yearlyCosts(config) {
   return (config.subscriptions ?? []).filter((s) => s.every === 'year' || s.every === 'quarter').map((sub) => {
     const last = chargesFor(sub, config.transferCategory)[0] ?? null;
-    return { name: sub.name, every: sub.every, category: sub.category ?? last?.category ?? null, cents: sub.amountCents, date: last ? addDays(last.booking_date, Math.round(DAYS[sub.every])) : null };
+    return { name: sub.name, every: sub.every, category: potOf(config, sub) ?? last?.category ?? null, cents: sub.amountCents, date: last ? addDays(last.booking_date, Math.round(DAYS[sub.every])) : null };
   });
 }
 
@@ -640,7 +644,7 @@ export function lookback() {
   const periods = budgetPeriods();
   const finished = periods.filter((p) => p.end).slice(0, 6).reverse(); // oldest first
   const last = finished.at(-1);
-  if (!last || !Object.values(config.budgets ?? {}).some((c) => c > 0)) return null;
+  if (!last || !Object.entries(config.budgets ?? {}).some(([c, cents]) => cents > 0 && config.categories.includes(c))) return null;
   const net = new Map(); // category -> { month: net }
   for (const r of db.prepare(`SELECT booking_date, category, amount_cents FROM transactions
                               WHERE booking_date BETWEEN ? AND ? AND category IS NOT NULL AND category IS NOT ?`)
@@ -842,7 +846,7 @@ export function subscriptions() {
       count: charges.length,
       lastDate: last?.booking_date ?? null,
       lastCents,
-      category: sub.category ?? last?.category ?? null,
+      category: potOf(config, sub) ?? last?.category ?? null,
       nextDate,
       // The last charge differs from what you entered: a price change, or a different plan.
       priceChanged: lastCents != null && Math.abs(lastCents - sub.amountCents) > Math.max(10, sub.amountCents * 0.01),
@@ -1210,6 +1214,10 @@ export async function api(method, path, query, body) {
     const config = loadConfig();
     const list = config.subscriptions ?? [];
     const i = list.findIndex((x) => x.id === sub.id);
+    // Not into a switched-off pot (one that already had it may keep it, so you can still change the amount).
+    if (sub.category && (config.offPots ?? []).includes(sub.category) && list[i]?.category !== sub.category) {
+      throw new HttpError(400, `${sub.category} is switched off. Switch it on under Pots first`);
+    }
     if (i >= 0) list[i] = sub; else list.push(sub);
     config.subscriptions = list;
     saveConfig(config);
@@ -1404,6 +1412,28 @@ export async function api(method, path, query, body) {
     return { ok: true };
   }
 
+  // The Pots page. Names go in the body: they can hold "&" and spaces. Every change can make a pot or
+  // a payment's pot disappear, so the AI's suggestions and tips are asked again.
+  if (path === '/api/pots' || path.startsWith('/api/pots/')) {
+    const pots = await import('./pots.js');
+    const name = String(body?.name ?? '');
+    if (route === 'GET /api/pots') return pots.listPots();
+    if (route === 'POST /api/pots/preview') return pots.preview(body ?? {});
+    if (route === 'POST /api/pots/impact') return pots.impact(name, String(body?.action ?? ''));
+    const change = {
+      'POST /api/pots': () => pots.createPot(body ?? {}),
+      'POST /api/pots/update': () => pots.updatePot(body ?? {}),
+      'POST /api/pots/switch': () => pots.switchPot(name, body?.on === true),
+      'POST /api/pots/delete': () => pots.deletePot(name),
+    }[route];
+    if (change) {
+      const result = change();
+      suggestionCache.clear();
+      insightAiCache.clear();
+      return result;
+    }
+  }
+
   if (route === 'POST /api/categories') {
     const name = String(body.name ?? '').trim();
     if (name.length < 2) throw new HttpError(400, 'Category name is too short');
@@ -1522,7 +1552,9 @@ export async function api(method, path, query, body) {
     try {
       if (missing.length) {
         const { aiSettings } = await import('./ai.js');
-        const fresh = await suggestCategories(suggestionInput(missing, { amounts: aiSettings().sendAmounts }), loadConfig().categories);
+        const { potDescriptions } = await import('./pots.js');
+        const config = loadConfig();
+        const fresh = await suggestCategories(suggestionInput(missing, { amounts: aiSettings().sendAmounts }), config.categories, potDescriptions(config));
         for (const [key, value] of fresh) suggestionCache.set(key, value);
       }
       const suggestions = Object.fromEntries(groups.filter((g) => suggestionCache.has(g.key)).map((g) => [g.key, suggestionCache.get(g.key)]));

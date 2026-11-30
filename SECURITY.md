@@ -23,7 +23,8 @@ app protects itself, including what it doesn't do.
   tips): Claude Code on your own subscription, the Claude API (Anthropic), the OpenAI API, the Google Gemini
   API, the Perplexity API (which passes it on to the maker of the model you pick, and doesn't search the web with it), or a local model through Ollama (then nothing leaves your computer). Or none. The Settings page says
   where your data goes. It receives:
-  - for sorting: the names, amounts and descriptions of transactions that have no pot yet;
+  - for sorting: the names, amounts and descriptions of transactions that have no pot yet, and your pots'
+    names with what you wrote under "What goes in here?" on the Pots page;
   - for a budget: monthly totals per pot, your expected income and savings plan;
   - for tips: merchant or pot names with amounts.
 

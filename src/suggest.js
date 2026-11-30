@@ -1,7 +1,8 @@
 // Optional AI: suggests a category for each merchant that no rule matched (npm run review -- --ai and the
 // Unsorted page), a budget, and a ranking of the tips. The prompts and the checks on the answers live here;
 // which AI answers is chosen in ai.js. Only merchant names, amounts and descriptions of uncategorised
-// transactions (or monthly totals) are sent, to that provider; nothing else leaves your machine.
+// transactions (or monthly totals), and the pot names with what you wrote under "What goes in here?", are
+// sent, to that provider; nothing else leaves your machine.
 import { aiConfigured, aiMissingMessage, runModel } from './ai.js';
 
 const SYSTEM = `You categorise Belgian bank transactions for a personal budgeting app.
@@ -34,11 +35,13 @@ export const suggestionInput = (groups, { amounts = true } = {}) =>
 // The AI itself (Claude Code, the Claude API, OpenAI, Gemini or Ollama) is chosen in ai.js.
 export { aiConfigured, aiName, aiMissingMessage } from './ai.js';
 
-// groups: [{ key, examples: [{ date, amount, counterparty, description }] }]
+// groups: [{ key, examples: [{ date, amount, counterparty, description }] }]; descriptions: { pot: what goes
+// in it }, in the person's own words (Pots page), for the pots that have one.
 // Returns Map<key, { category, reason }>.
-export async function suggestCategories(groups, categories) {
+export async function suggestCategories(groups, categories, descriptions = {}) {
   if (groups.length === 0) return new Map();
   if (!aiConfigured()) throw new Error(aiMissingMessage());
+  const described = Object.fromEntries(categories.filter((c) => descriptions[c]).map((c) => [c, String(descriptions[c]).slice(0, 200)]));
 
   const schema = {
     type: 'object',
@@ -62,7 +65,9 @@ export async function suggestCategories(groups, categories) {
   };
 
   const { suggestions = [] } = await runModel(
-    `Allowed categories: ${categories.join(', ')}\n\nMerchants:\n${JSON.stringify(groups, null, 2)}`,
+    `Allowed categories: ${categories.join(', ')}\n\n`
+      + (Object.keys(described).length ? `What the person puts in some of them, in their own words:\n${JSON.stringify(described, null, 2)}\n\n` : '')
+      + `Merchants:\n${JSON.stringify(groups, null, 2)}`,
     { system: SYSTEM, schema },
   );
   return new Map(suggestions

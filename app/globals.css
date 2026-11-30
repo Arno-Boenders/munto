@@ -685,6 +685,7 @@ code { font-family: ui-monospace, "SF Mono", Menlo, monospace; font-size: 12.5px
 .rule-word.is-whole { border-color: var(--ink-2); }
 .rule-word.is-raw { border-style: dashed; color: var(--ink-2); }
 .rule-dir { font-size: 13px; }
+.rule-off { margin-left: 6px; padding: 1px 8px; border: 1px dashed var(--rule-strong); border-radius: var(--pill); font-size: 12px; font-weight: 600; color: var(--muted); }
 .rule-pot { display: inline-flex; align-items: center; gap: 8px; font-size: 14px; min-width: 0; }
 @media (max-width: 760px) {
   .rule-row { grid-template-columns: 20px minmax(0, 1fr) auto; grid-template-areas: "n words words" ". pot del" ". dir dir"; row-gap: 4px; }
@@ -1225,6 +1226,94 @@ input[type="number"] { height: 36px; width: 64px; padding: 0 8px; border: 1px so
 .subs-results button.is-picked { border-color: var(--in); box-shadow: inset 3px 0 0 var(--in-fill); }
 .subs-results button span { color: var(--muted); }
 .subs-form .inline-form { margin-top: 16px; }
+
+/* ---------- pots page ---------- */
+.pots-list-h { margin-bottom: 12px; }
+.pot-rows { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 380px), 1fr)); gap: 10px; }
+.pot-row { display: flex; align-items: center; gap: 12px; min-height: 60px; padding: 11px 14px; border: 1px solid var(--rule); border-radius: var(--radius); background: var(--sheet); }
+.pot-row .swatch { width: 36px; height: 36px; }
+.pot-row .swatch svg.i { width: 19px; height: 19px; }
+.pot-row-text { flex: 1; min-width: 0; display: grid; }
+.pot-row-text b { font-weight: 650; font-size: 14.5px; overflow-wrap: anywhere; }
+.pot-row-text .sub { font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pot-row-always { flex: none; font-size: 13px; }
+.pot-row.is-off { border-style: dashed; border-color: var(--rule-strong); background: var(--band); }
+.pot-row.is-off .swatch { background: var(--sheet); }
+.pot-row .btn { flex: none; }
+/* An on/off switch: a pill with a knob; on is ink. */
+.switch { flex: none; position: relative; width: 40px; height: 24px; padding: 0; border: 0; border-radius: var(--pill); background: var(--rule-strong); cursor: pointer; transition: background-color var(--dur-fast) var(--ease-out); }
+.switch span { position: absolute; top: 3px; left: 3px; width: 18px; height: 18px; border-radius: 50%; background: var(--sheet); box-shadow: 0 1px 2px rgba(0, 0, 0, 0.2); transition: transform var(--dur-ui) var(--ease-out); }
+.switch[aria-checked="true"] { background: var(--ink); }
+.switch[aria-checked="true"] span { transform: translateX(16px); }
+.switch[aria-disabled="true"], .pot-row .btn[aria-disabled="true"] { opacity: 0.5; cursor: progress; }
+.btn-over { background: var(--over); border-color: var(--over); color: var(--sheet); }
+.btn-over:hover { background: color-mix(in srgb, var(--over) 86%, var(--ink)); border-color: transparent; }
+
+/* The form and the warnings: native modal dialogs. */
+html:has(dialog.modal[open]) { overflow: hidden; }
+.modal { width: min(640px, calc(100% - 32px)); max-height: calc(100dvh - 32px); overflow-y: auto; overscroll-behavior: contain; padding: 26px 30px; border: 0; border-radius: 28px; background: var(--sheet); color: var(--ink); box-shadow: var(--shadow); }
+.modal::backdrop { background: color-mix(in srgb, #2a1633 45%, transparent); }
+.pot-warning { width: min(520px, calc(100% - 32px)); border-radius: var(--radius); padding: 24px 28px; }
+.pot-warning h2 { font-size: 20px; margin-bottom: 12px; overflow-wrap: anywhere; }
+.pot-warning ul { margin: 0 0 12px; padding-left: 20px; display: grid; gap: 6px; }
+.pot-warning-final { margin: 0 0 4px; font-weight: 650; color: var(--over); }
+.pot-form form { display: grid; gap: 20px; }
+.pot-form-head { display: flex; align-items: center; gap: 12px; }
+.pot-form-head h2 { font-size: 24px; font-weight: 700; letter-spacing: -0.02em; overflow-wrap: anywhere; }
+.pot-form-head .swatch { width: 40px; height: 40px; }
+.pot-form-head .swatch svg.i { width: 21px; height: 21px; }
+.pot-field > span:first-child { color: var(--ink); font-size: 14px; }
+.pot-field input[type="text"], .pot-rule-add input[type="text"] { height: 40px; padding: 0 16px; font-size: 15px; color: var(--ink); }
+.pot-form i { font-style: normal; font-weight: 400; color: var(--muted); }
+.pot-note { margin: 0; font-size: 13px; color: var(--muted); line-height: 1.45; }
+.pot-note.is-error { color: var(--over); font-weight: 600; }
+.pot-draft { color: var(--ink-2); }
+.pot-draft .spinner { vertical-align: -2px; margin-right: 6px; }
+.pot-form-section { display: grid; gap: 10px; border-top: 2px solid var(--ink); padding-top: 14px; }
+.pot-form-section h3 { margin: 0; font-size: 17px; font-weight: 650; letter-spacing: -0.01em; }
+.pot-form-lead { margin: 0; }
+.pot-rule-add { display: flex; gap: 8px; }
+.pot-rule-add input[type="text"] { flex: 1; height: 40px; padding: 0 16px; }
+.pot-rule-add .btn { height: 40px; padding: 0 18px; }
+.pot-rules { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.pot-rule { display: grid; gap: 8px; padding: 12px 14px 12px 16px; border: 1px solid var(--rule); border-radius: var(--radius); }
+.pot-rule.is-removed { display: flex; align-items: center; justify-content: space-between; gap: 10px; color: var(--muted); }
+.pot-rule-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
+.pot-rule-head > span { min-width: 0; overflow-wrap: anywhere; padding-top: 4px; }
+.pot-rule-x { flex: none; font-size: 16px; }
+.pot-rule-from { margin: 0; font-size: 13px; color: var(--ink-2); }
+.pot-rule-payments { list-style: none; margin: 0; padding: 4px 12px; border-radius: var(--radius-sm); background: var(--band); font-size: 13px; }
+.pot-rule-payments li { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 12px; align-items: baseline; padding: 5px 0; border-top: 1px solid var(--rule); }
+.pot-rule-payments li:first-child { border-top: 0; }
+.pot-rule-who { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pot-rule-payments .sub { font-size: 13px; }
+.pot-rule .link-btn { justify-self: start; }
+.pot-how { padding: 12px 16px; border-radius: var(--radius-sm); background: var(--band); font-size: 13px; color: var(--ink-2); }
+.pot-how b { color: var(--ink); }
+.pot-how ul { margin: 6px 0 0; padding-left: 18px; display: grid; gap: 3px; }
+.pot-pick { border: 0; margin: 0; padding: 0; display: grid; gap: 6px; justify-items: start; min-width: 0; }
+.pot-pick legend, .pot-pick-label { padding: 0; margin-bottom: 6px; font-size: 13px; font-weight: 550; color: var(--muted); }
+.pot-pick-row { display: flex; flex-wrap: wrap; gap: 8px; }
+.pot-color, .pot-icon { position: relative; display: inline-grid; cursor: pointer; }
+.pot-color input, .pot-icon input { position: absolute; inset: 0; margin: 0; opacity: 0; cursor: pointer; }
+.pot-color span { width: 30px; height: 30px; border-radius: 50%; background: var(--c); }
+.pot-color input:checked + span { box-shadow: 0 0 0 2px var(--sheet), 0 0 0 4px var(--ink); }
+.pot-icon span { display: grid; place-items: center; width: 38px; height: 38px; border: 1px solid var(--rule-strong); border-radius: 50%; background: var(--sheet); color: var(--ink); }
+.pot-icon input:checked + span { background: var(--ink); border-color: var(--ink); color: var(--sheet); }
+.pot-color input:focus-visible + span, .pot-icon input:focus-visible + span { outline: 2px solid var(--focus); outline-offset: 3px; }
+.pot-form-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.pot-form-spacer { flex: 1; }
+@media (hover: hover) { .pot-icon:hover span { border-color: var(--ink-2); } }
+@media (prefers-reduced-motion: reduce) { .switch span { transition: none; } }
+@media (max-width: 760px) {
+  .modal { width: calc(100% - 16px); max-height: calc(100dvh - 16px); padding: 20px 16px; border-radius: var(--radius); }
+  .pot-form-head h2 { font-size: 20px; }
+  .pot-rule-payments li { grid-template-columns: minmax(0, 1fr) auto; }
+  .pot-rule-payments li { row-gap: 0; }
+  .pot-rule-payments li .sub { grid-row: 2; }
+  .pot-form-foot .btn-ink, .pot-form-foot .btn-over { flex: 1 1 100%; }
+  .pot-form-spacer { display: none; }
+}
 
 /* "More" in the phone tab bar (hidden on wider screens) */
 .nav-more, .nav-sheet { display: none; }
