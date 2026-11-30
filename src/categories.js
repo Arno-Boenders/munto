@@ -213,6 +213,36 @@ const searchText = (tx) => `${tx.counterparty ?? ''} ${tx.description ?? ''}`.to
 export const matchesAll = (pattern, txs) =>
   pattern.trim().length >= 3 && txs.every((tx) => searchText(tx).includes(pattern.trim().toLowerCase()));
 
+// ---------- the default pots ----------
+// The default pots are the categories in config/categories.example.json, and a default pot's starter rules are
+// that file's rules for it. `addedDefaultPots` there names the ones Munto added later (Sports, Taxes): a config
+// lists the ones it has from Munto in its own `addedDefaultPots` (a new one starts with them; switching one on
+// for the first time adds it). Until then, a pot of your own with the same name, in any capitals, stays yours
+// and the default one isn't shown next to it.
+let example = null;
+const exampleConfig = () => (example ??= JSON.parse(readFileSync(join(PROJECT, 'config', 'categories.example.json'), 'utf8')));
+export const defaultPots = () => exampleConfig().categories;
+export const starterRules = (name) => exampleConfig().rules.filter((r) => r.category === name);
+export const laterDefaults = () => exampleConfig().addedDefaultPots ?? [];
+const sameName = (a, b) => a.toLowerCase() === b.toLowerCase();
+
+// The default pots in this config, in their order.
+export function defaultsIn(config) {
+  const later = laterDefaults();
+  const mine = [...config.categories, ...(config.offPots ?? [])];
+  return defaultPots().filter((name) => (mine.includes(name)
+    ? !later.includes(name) || (config.addedDefaultPots ?? []).includes(name)
+    : !mine.some((c) => sameName(c, name))));
+}
+// Switched off: the ones you switched off, and default pots that aren't in your list at all (never had: switching
+// one on brings its starter rules).
+export function switchedOffPots(config) {
+  const off = [...(config.offPots ?? [])];
+  for (const name of defaultsIn(config)) if (!config.categories.includes(name) && !off.includes(name)) off.push(name);
+  return off;
+}
+export const neverHad = (config, name) => !config.categories.includes(name) && !(config.offPots ?? []).includes(name) && defaultsIn(config).includes(name);
+
 // A pot name is plain text: not empty, not huge, and never a name that means something to JavaScript objects
 // (budgets and funds are stored by pot name).
 const RESERVED = new Set(['__proto__', 'constructor', 'prototype']);
@@ -226,21 +256,23 @@ export function checkCategory(category) {
 const badRequest = (message) => Object.assign(new Error(message), { status: 400, expose: true });
 
 // A new pot's name: 2 to 80 characters, not one Munto uses itself, and not already a pot, also ignoring
-// capitals and also among the switched-off ones.
+// capitals and also among the switched-off ones (a default pot you never had too: switched on under Pots, it
+// comes with its starter rules).
 const TAKEN = new Set(['unsorted', '__none', '__new']); // Unsorted is "no pot"; the others are values in the pot menus
 export function checkNewPot(config, name) {
   checkCategory(name);
   if (name !== name.trim() || name.length < 2) throw badRequest('A pot’s name needs 2 to 80 characters');
   if (TAKEN.has(name.toLowerCase())) throw badRequest(`“${name}” is taken by Munto itself. Pick another name`);
-  const off = config.offPots ?? [];
-  const same = [...config.categories, ...off].find((c) => c.toLowerCase() === name.toLowerCase());
+  const off = switchedOffPots(config);
+  const same = [...config.categories, ...off].find((c) => sameName(c, name));
   if (same && off.includes(same)) throw badRequest(`${same} is switched off. Switch it on under Pots first`);
   if (same) throw badRequest(`There’s already a pot called ${same}`);
   return name;
 }
 
 // Every route that sorts into a pot comes through here (rules, hand sorts, income, "+ New pot…"). A
-// switched-off pot is refused, so nothing brings it back half on; an unknown one is added.
+// switched-off pot is refused, so nothing brings it back half on (nor a default pot you never had without its
+// starter rules: checkNewPot); an unknown one is added.
 function withCategory(config, category) {
   checkCategory(category);
   if ((config.offPots ?? []).includes(category)) throw badRequest(`${category} is switched off. Switch it on under Pots first`);

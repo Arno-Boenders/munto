@@ -478,7 +478,8 @@ export function savings() {
 const roundUp = (cents, euros) => Math.ceil(cents / (euros * 100)) * euros * 100;
 // The 50/30/20 rule: needs, wants and savings as a share of income. `budgetRule` in the config picks one.
 export const BUDGET_RULES = { '50-30-20': [0.5, 0.3, 0.2], '60-20-20': [0.6, 0.2, 0.2], '70-20-10': [0.7, 0.2, 0.1] };
-const NEEDS = /housing|rent|huur|utilit|energy|groceries|transport|health|insurance|pets|child|kids|school|loan|mortgage/i;
+// Taxes are a need, a taxi isn't.
+const NEEDS = /housing|rent|huur|utilit|energy|groceries|transport|health|insurance|\btax(?!i)|belasting|pets|child|kids|school|loan|mortgage/i;
 export const groupOf = (category, groups = {}) => groups[category] ?? (NEEDS.test(category) ? 'needs' : 'wants');
 export function budget() {
   const config = loadConfig();

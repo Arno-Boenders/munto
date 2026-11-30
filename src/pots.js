@@ -3,35 +3,25 @@
 //   categories  the active pots: every menu, budget, fund and the AI only ever see these
 //   offPots     the switched-off ones: their rules, budget and look are kept, but nothing sorts into them
 //   pots        what you chose per pot: { color, icon, description }, only what you set
-// The default pots are the categories in config/categories.example.json: they can be switched off, never
-// deleted, and one in neither list shows as switched off. Income, the transfer pot, Subscriptions and Other
-// are always on. Switching off and deleting back up your data first.
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
+//   addedDefaultPots  the default pots Munto added later (Sports, Taxes) that you have from Munto
+// The default pots are the categories in config/categories.example.json (see defaultsIn() in categories.js):
+// they can be switched off, never deleted, and one in neither list shows as switched off. Switched on for the
+// first time, it gets its starter rules. Income, the transfer pot, Subscriptions and Other are always on.
+// Switching off and deleting back up your data first.
 import { db } from './db.js';
 import { backup } from './backup.js';
-import { PROJECT } from './paths.js';
 import { ICONS, POT_COLORS } from '../lib/look.js';
 import {
-  applyRules, checkNewPot, compile, escapeRegex, loadConfig, matchFor, merchantKey, saveConfig, sortWith, sortableTransactions,
+  applyRules, checkNewPot, compile, defaultPots, defaultsIn, escapeRegex, laterDefaults, loadConfig, matchFor, merchantKey, neverHad,
+  saveConfig, sortWith, sortableTransactions, starterRules, switchedOffPots as offList,
 } from './categories.js';
 import { budgetPeriods, funds, groupOf } from './api.js';
 
+export { defaultPots };
 const today = () => process.env.BUDGET_TODAY || new Date().toISOString().slice(0, 10);
 const fail = (status, message) => { throw Object.assign(new Error(message), { status, expose: true }); };
 
-let defaults = null;
-export function defaultPots() {
-  defaults ??= JSON.parse(readFileSync(join(PROJECT, 'config', 'categories.example.json'), 'utf8')).categories;
-  return defaults;
-}
 const lockedPots = (config) => new Set([...(config.incomeCategories ?? ['Income']), config.transferCategory, 'Subscriptions', 'Other'].filter(Boolean));
-// Switched off: the ones you switched off, and default pots that aren't in your list at all.
-const offList = (config) => {
-  const off = [...(config.offPots ?? [])];
-  for (const name of defaultPots()) if (!config.categories.includes(name) && !off.includes(name)) off.push(name);
-  return off;
-};
 const kindOf = (config, name) => ((config.incomeCategories ?? ['Income']).includes(name) ? 'income' : name === config.transferCategory ? 'transfer' : 'spending');
 
 // ---------- checks ----------
@@ -52,6 +42,11 @@ function ruleTexts(list) {
 }
 const asRule = (text, category) => ({ match: escapeRegex(text.toLowerCase()), category });
 const sameRule = (a, b) => a.match === b.match && (a.direction ?? null) === (b.direction ?? null) && (a.amountCents ?? null) === (b.amountCents ?? null);
+
+// The rules once a default pot you never had is switched on: yours, then its starter rules (any you already
+// have aren't added twice). After all of yours, so yours win: the starter rules only sort payments none of
+// yours does, and never a payment you sorted by hand.
+const withStarters = (rules, name) => [...rules, ...starterRules(name).filter((s) => !rules.some((r) => r.category === name && sameRule(r, s)))];
 
 // Colour, icon and description: { key: value } to set, { key: null } to go back to the default.
 function lookChanges(body) {
@@ -88,23 +83,26 @@ function checkGroup(group) {
 // { payees: true } adds each pot's three most frequent payees (the setup guide shows them, to help choose).
 export function listPots({ payees = false } = {}) {
   const config = loadConfig();
-  const builtIn = new Set(defaultPots());
+  const builtIn = new Set(defaultsIn(config));
   const locked = lockedPots(config);
   const payments = new Map(db.prepare('SELECT category, count(*) AS n FROM transactions WHERE category IS NOT NULL GROUP BY category').all().map((r) => [r.category, r.n]));
   const top = payees ? topPayees() : null;
   const item = (name, on) => {
     const kind = kindOf(config, name);
     const chosen = config.pots?.[name] ?? {};
+    // A default pot you never had: the rules it gets when you switch it on.
+    const firstOn = neverHad(config, name);
     return {
       name, on, kind,
       locked: locked.has(name),
       own: !builtIn.has(name),
+      ...(firstOn ? { firstOn } : {}),
       color: chosen.color ?? null,
       icon: chosen.icon ?? null,
       description: chosen.description ?? null,
       group: kind === 'spending' ? groupOf(name, config.budgetGroups) : null,
       payments: payments.get(name) ?? 0,
-      rules: config.rules.filter((r) => r.category === name).map((r) => ({ match: r.match, direction: r.direction ?? null, amountCents: r.amountCents ?? null })),
+      rules: (firstOn ? withStarters(config.rules, name) : config.rules).filter((r) => r.category === name).map((r) => ({ match: r.match, direction: r.direction ?? null, amountCents: r.amountCents ?? null })),
       budget: config.budgets?.[name] ?? null,
       ...(top ? { payees: top.get(name) ?? [] } : {}),
     };
@@ -240,7 +238,7 @@ function checkAction(config, name, action) {
   }
   if (lockedPots(config).has(name)) fail(400, `${name} is always on`);
   if (action === 'off' && !config.categories.includes(name)) fail(400, `${name} is already off`);
-  if (action === 'delete' && defaultPots().includes(name)) fail(400, `${name} comes with Munto: you can switch it off, not delete it`);
+  if (action === 'delete' && defaultsIn(config).includes(name)) fail(400, `${name} comes with Munto: you can switch it off, not delete it`);
   if (action !== 'off' && action !== 'delete') fail(400, 'Switch off or delete?');
 }
 
@@ -261,11 +259,18 @@ const deleted = (config, name) => {
 };
 
 // On again: out of `offPots`; a default pot goes back to its place among the others, your own one to the end.
+// A default pot you never had (in neither list) gets its starter rules, once: after that it's in one of the
+// lists, so switching it off and on again, or removing a starter rule, never brings them back. One Munto added
+// later is noted in `addedDefaultPots`, so it stays a default pot (see defaultsIn()).
 // A paused fund starts again this month with what it kept (in the month it was paused, it just carries on).
 const switchedOn = (config, name, month) => {
   const next = structuredClone(config);
+  const order = defaultsIn(config);
+  if (neverHad(config, name)) {
+    next.rules = withStarters(next.rules, name);
+    if (laterDefaults().includes(name)) next.addedDefaultPots = [...(next.addedDefaultPots ?? []).filter((n) => n !== name), name];
+  }
   if (next.offPots) next.offPots = next.offPots.filter((c) => c !== name);
-  const order = defaultPots();
   const before = order.includes(name) ? next.categories.findIndex((c) => order.indexOf(c) > order.indexOf(name)) : -1;
   if (before >= 0) next.categories.splice(before, 0, name); else next.categories.push(name);
   const f = next.funds?.[name];
@@ -425,9 +430,11 @@ export function switchPots(list) {
   return { changed: changes.length, ...applyRules() };
 }
 
+// `payments`: how many it holds now (for a default pot you never had, what its starter rules sorted into it).
 export function switchPot(name, on) {
   const { matched, uncategorised } = switchPots([{ name, on }]);
-  return { name, on, matched, uncategorised };
+  const payments = db.prepare("SELECT count(*) AS n FROM transactions WHERE category = ? AND category_source IS NOT 'mirror'").get(name).n;
+  return { name, on, matched, uncategorised, payments };
 }
 
 // Only your own pots. Its rules, budget, budget history, need or want, look, description and fund go; its
