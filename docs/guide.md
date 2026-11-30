@@ -86,8 +86,8 @@ Every category is a *pot*: a jar that fills as you spend. It works on a laptop a
 - **Where to cut:** tips from your last 12 months: subscriptions, price rises, pots that crept up, small
   payments that add up, possible double charges. Each has a yearly figure. Mark one *It's worth it*, *Hide*,
   or *I'll cancel it* (Munto then tells you if it's charged again). The AI can rank them.
-- **Subscriptions:** what you pay for, linked to its payments by a bit of text in them: the total a month and
-  a year, what's still due before payday, and a flag for a price change or one that stopped.
+- **Recurring costs:** rent, insurance, subscriptions and anything else you pay again and again, each linked to
+  its payments by a bit of text in them: the total a month and a year, what's still due before payday, and a flag for a price change or one that stopped.
 - **Income:** who pays you (salary, other income, not income), one-off payments, when your month starts, and
   the income you expect.
 - **Savings:** a plan per savings account, its expected return, and a **Growth** chart of where the plan takes
@@ -98,19 +98,19 @@ Every category is a *pot*: a jar that fills as you spend. It works on a laptop a
 - **Pots:** every pot, on or off. **New pot** needs only a name; optionally what goes in it (sent to the AI to
   help it suggest the pot), rules ("any payment containing *tom&co*"), a colour, an icon, and need or want. The
   form shows, per rule, which payments it would sort and which pots they come from, before you save. New rules
-  go before older ones, but rules with an amount and your subscriptions still win. **Edit** changes all of that
+  go before older ones, but rules with an amount and your recurring costs still win. **Edit** changes all of that
   except the name.
   - **Switch off** a pot you don't use: its payments, the ones you sorted by hand included, go back to Unsorted
     (or to the pot of another rule that matches them), and its rules, budget and look are kept for when you switch
     it on again. A fund keeps its balance while it's off and nothing goes in. Income, the transfer pot,
     Subscriptions and Other are always on.
   - **Delete** is only for your own pots: its rules, budget, budget history, fund and look go, and its
-    subscriptions lose their pot. The pots Munto comes with can only be switched off.
+    recurring costs lose their pot. The pots Munto comes with can only be switched off.
   - Both say first what will happen, with the numbers, and back up your data before they do it (to `backups/`
     in your data folder).
   - **In the setup guide**, the Pots step (after your bank) lists every pot with its payments and the payees it
     has most. Its switches only mark a change, and **Next** makes them all at once: if anything is affected, it
-    first says what happens to payments, budgets, funds and subscriptions, counted for all the changes together,
+    first says what happens to payments, budgets, funds and recurring costs, counted for all the changes together,
     and backs up your data once. **Back** keeps what you marked without making it; leaving the guide any other
     way drops it. **New pot** there saves the pot straight away.
 - **Rules:** your pots, rules and own IBANs, to change by hand. Rules of a switched-off pot are marked *off*.

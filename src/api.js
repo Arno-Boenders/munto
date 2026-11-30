@@ -4,7 +4,7 @@ import { execFile } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { db } from './db.js';
 import * as savingsMaths from '../lib/savings.js';
-import { findInsights } from './insights.js';
+import { findInsights, PLATFORM } from './insights.js';
 import { budgetIn, readiness, runFund } from './funds.js';
 import {
   addCategory, addOwnIbans, addRule, applyRules, deleteRule, escapeRegex, groupUncategorised, incomeSettings, loadConfig,
@@ -868,15 +868,16 @@ export function subscriptions() {
   const hidden = new Set(db.prepare("SELECT id FROM insight_status WHERE status = 'hidden'").all().map((r) => r.id));
   const suggestions = [];
   const suggest = (key, x) => {
-    const match = shortMatch(key);
+    const person = x.byAmount && !PLATFORM.test(key);
+    const match = person ? key.toLowerCase() : shortMatch(key);
     const same = (s) => s.match && (match.includes(s.match) || s.match.includes(match));
     // A payer like PayPal can hold several: then each amount is its own suggestion.
     if (x.byAmount) {
       if (suggestions.some((y) => y.match === match && y.amountCents === x.amountCents)) return;
       if (list.some((s) => same(s) && (!s.byAmount || fitsSub(s, { amount_cents: -x.amountCents, booking_date: x.lastDate })))) return;
     } else if (suggestions.some((y) => y.match === match) || list.some(same)) return;
-    const name = match.charAt(0).toUpperCase() + match.slice(1);
-    suggestions.push({ name: x.byAmount ? `${name} ${(x.amountCents / 100).toLocaleString('nl-BE', { minimumFractionDigits: 2 })}` : name, match, ...x });
+    const name = person ? tidyName(key) : match.charAt(0).toUpperCase() + match.slice(1);
+    suggestions.push({ name: x.byAmount && !person ? `${name} ${(x.amountCents / 100).toLocaleString('nl-BE', { minimumFractionDigits: 2 })}` : name, match, ...x });
   };
   for (const i of found) suggest(i.key, { id: i.id, amountCents: i.amountCents, every: i.interval, category: i.category, lastDate: i.lastDate, byAmount: !!i.byAmount, day: i.day ?? null });
   // Plus anything in the Subscriptions pot that isn't covered yet.
@@ -958,7 +959,7 @@ const tidyName = (key) => (key === key.toUpperCase() ? key.toLowerCase().replace
 
 function subscriptionFrom(body) {
   const name = String(body.name ?? '').trim();
-  if (name.length < 2) throw new HttpError(400, 'Give the subscription a name');
+  if (name.length < 2) throw new HttpError(400, 'Give it a name');
   const amountCents = Math.round(Number(body.amountCents));
   if (!(amountCents > 0)) throw new HttpError(400, 'Type what it costs');
   if (!PER_YEAR[body.every]) throw new HttpError(400, 'Pick how often it’s charged');

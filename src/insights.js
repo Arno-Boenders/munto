@@ -26,7 +26,7 @@ export function findInsights({ today, periods, transferCategory, isIncome, group
   const since = new Date(Date.parse(today) - 400 * DAY).toISOString().slice(0, 10);
   const txs = db
     .prepare(`SELECT id, booking_date, amount_cents, counterparty, description, category FROM transactions
-              WHERE amount_cents < 0 AND booking_date BETWEEN ? AND ? AND category IS NOT NULL AND category IS NOT ?
+              WHERE amount_cents < 0 AND booking_date BETWEEN ? AND ? AND (category IS NULL OR category IS NOT ?)
               ORDER BY booking_date`)
     .all(since, today, transferCategory ?? null)
     .filter((t) => !isIncome(t.category));
@@ -49,6 +49,7 @@ export function findInsights({ today, periods, transferCategory, isIncome, group
   // Subscriptions and price rises: regular gaps, and nearly the same amount each time.
   // A payer that carries many different things (PayPal: every payment just says "PayPal") is split by
   // amount instead, and each amount that comes back around the same day of the month is checked on its own.
+  // The same happens for anyone else whose payments are too mixed to judge together.
   const subscription = (key, list, extra = {}) => {
     if (list.length < 2) return false;
     const gaps = list.slice(1).map((t, i) => dayNum(t.booking_date) - dayNum(list[i].booking_date));
@@ -61,6 +62,7 @@ export function findInsights({ today, periods, transferCategory, isIncome, group
     const before = median(amounts.slice(0, -1));
     const steady = amounts.slice(0, -1).filter((a) => Math.abs(a - before) <= Math.max(50, before * 0.03)).length / (amounts.length - 1);
     if (steady < 0.75) return false; // fuel, groceries and the like vary too much to be a subscription
+    if (last > before * 1.5 || last < before / 1.5) return false; // something else to the same payer, not a new price
     if (amounts.at(-1) < (extra.byAmount ? 200 : 300) || /eating|groceries|transport|food|restaurant/i.test(list.at(-1).category)) return true; // a regular coffee isn't a subscription
     const lastDate = list.at(-1).booking_date;
     if (now - dayNum(lastDate) > gap * 1.6) return true; // stopped already
@@ -79,12 +81,14 @@ export function findInsights({ today, periods, transferCategory, isIncome, group
     if (subscription(key, list)) continue;
     const byCents = new Map();
     for (const t of list) byCents.set(-t.amount_cents, [...(byCents.get(-t.amount_cents) ?? []), t]);
-    if (byCents.size <= 3 || !PLATFORM.test(key)) continue;
+    // Someone who isn't a platform needs the same amount 3 times around the same day: rent among other payments.
+    const platform = PLATFORM.test(key);
     for (const same of byCents.values()) {
-      if (same.length < 2) continue;
+      if (same.length < (platform ? 2 : 3)) continue;
       const days = same.map((t) => Number(t.booking_date.slice(8, 10))).sort((x, y) => x - y);
       const day = days[Math.floor(days.length / 2)];
       const near = same.filter((t) => { const d = Math.abs(Number(t.booking_date.slice(8, 10)) - day); return Math.min(d, 31 - d) <= 4; });
+      if (!platform && near.length < 3) continue;
       // Monthly ones land around the same day; yearly ones only need the same amount.
       subscription(key, near.length >= 3 ? near : same, { byAmount: true, day });
     }
@@ -97,7 +101,7 @@ export function findInsights({ today, periods, transferCategory, isIncome, group
     const earlier = finished.slice(0, 3);
     const inRange = (t, ps) => ps.some((p) => t.booking_date >= p.start && t.booking_date <= p.end);
     const byCat = new Map();
-    for (const t of [...txs, ...back]) {
+    for (const t of [...txs, ...back].filter((x) => x.category)) {
       const which = inRange(t, recent) ? 'recent' : inRange(t, earlier) ? 'earlier' : null;
       if (!which) continue;
       const c = byCat.get(t.category) ?? { recent: 0, earlier: 0, months: [0, 0, 0], merchants: new Map() };
@@ -125,7 +129,7 @@ export function findInsights({ today, periods, transferCategory, isIncome, group
 
   // Small and often: 8+ payments to one merchant in 90 days, under € 20 each. Halving it is the estimate.
   for (const [key, list] of byMerchant) {
-    const recent = list.filter((t) => now - dayNum(t.booking_date) <= 90);
+    const recent = list.filter((t) => t.category && now - dayNum(t.booking_date) <= 90);
     if (recent.length < 8) continue;
     const total = recent.reduce((s, t) => s - t.amount_cents, 0);
     const avg = total / recent.length;
@@ -139,7 +143,7 @@ export function findInsights({ today, periods, transferCategory, isIncome, group
     for (let i = 1; i < list.length; i++) {
       const a = list[i - 1];
       const b = list[i];
-      if (a.amount_cents !== b.amount_cents || -b.amount_cents < 500) continue;
+      if (!b.category || a.amount_cents !== b.amount_cents || -b.amount_cents < 500) continue;
       if (dayNum(b.booking_date) - dayNum(a.booking_date) > 1 || now - dayNum(b.booking_date) > 60) continue;
       add({ id: `duplicate:${b.id}`, kind: 'duplicate', key, category: b.category, amountCents: -b.amount_cents, dates: [a.booking_date, b.booking_date], yearlyCents: -b.amount_cents });
     }
@@ -148,7 +152,7 @@ export function findInsights({ today, periods, transferCategory, isIncome, group
   // Biggest wants, when wants as a whole are over their share: what bringing each in line would save.
   if (finished.length && income > 0) {
     const wants = new Map();
-    for (const t of [...txs, ...back]) {
+    for (const t of [...txs, ...back].filter((x) => x.category)) {
       if (groupOf(t.category) !== 'wants') continue;
       if (!finished.some((p) => t.booking_date >= p.start && t.booking_date <= p.end)) continue;
       wants.set(t.category, (wants.get(t.category) ?? 0) - t.amount_cents);

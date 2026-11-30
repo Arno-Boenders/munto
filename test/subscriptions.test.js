@@ -14,8 +14,8 @@ const txs = [
   paypal('2026-09-29', 1200), paypal('2026-07-24', 1240), paypal('2026-05-12', 1170),
   // Shopping through PayPal.
   paypal('2026-05-26', 98765), paypal('2026-07-28', 12345), paypal('2026-08-05', 4500),
-  // A friend you pay now and then, sometimes the same amount: not a platform, so never split by amount.
-  ...monthsBetween('2026-04', '2026-09').map((m) => ({ date: `${m}-01`, cents: -2000, who: 'DOE JANE', category: 'Friends & gifts' })),
+  // A friend you pay now and then, sometimes the same amount, on no particular day.
+  ...['2026-04-03', '2026-04-19', '2026-06-27', '2026-09-24'].map((date) => ({ date, cents: -2000, who: 'DOE JANE', category: 'Friends & gifts' })),
   { date: '2026-06-14', cents: -3000, who: 'DOE JANE', category: 'Friends & gifts' },
   { date: '2026-08-19', cents: -1500, who: 'DOE JANE', category: 'Friends & gifts' },
   { date: '2026-09-09', cents: -5000, who: 'DOE JANE', category: 'Friends & gifts' },
@@ -66,7 +66,7 @@ test('the payment matcher: amount within 5%, day within 4 (wrapping around the m
   assert.ok(api.fitsSub({ ...sub, every: 'year' }, t('2026-03-12', 1000)), 'a yearly one ignores the day');
 });
 
-test('found automatically: PayPal split by amount, a friend never', () => {
+test('found automatically: PayPal split by amount, a friend paid now and then never', () => {
   setConfig({ subscriptions: [] });
   const found = api.insights({ skipSubscriptions: true }).items.filter((i) => i.kind === 'subscription');
   const byId = Object.fromEntries(found.map((i) => [i.id, i]));
