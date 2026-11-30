@@ -10,11 +10,11 @@ const unsorted = to('POE PAT', null);
 const txs = [
   // Rent on the 1st, among other payments to the same person.
   ...monthsBetween('2026-01', '2026-10').map((m) => landlord(`${m}-01`, 61000)),
-  ...['2026-02-14', '2026-03-23', '2026-05-24', '2026-07-21', '2026-08-23'].map((d, i) => landlord(d, 1500 + i * 700)),
+  ...['2026-02-11', '2026-03-17', '2026-05-19', '2026-07-13', '2026-08-27'].map((d, i) => landlord(d, 1500 + i * 700)),
   landlord('2026-10-12', 150000),
   // Only rent, then one big payment right after.
   ...monthsBetween('2026-03', '2026-10').map((m) => owner(`${m}-03`, 72000)),
-  owner('2026-10-14', 200000),
+  owner('2026-10-14', 234567),
   // Never sorted into a pot.
   ...monthsBetween('2026-05', '2026-10').map((m) => unsorted(`${m}-05`, 4500)),
 ];

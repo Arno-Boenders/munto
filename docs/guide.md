@@ -106,6 +106,13 @@ Every category is a *pot*: a jar that fills as you spend. It works on a laptop a
     Subscriptions and Other are always on.
   - **Delete** is only for your own pots: its rules, budget, budget history, fund and look go, and its
     recurring costs lose their pot. The pots Munto comes with can only be switched off.
+  - **Sports** and **Taxes** came with a later version. A new install has them on, with starter rules: gyms,
+    fitness and sports clubs for Sports; FOD Financiën, municipal, road and property tax (in Dutch and French) for
+    Taxes. If you started before, they show as switched off and nothing changes until you switch one on. Then its
+    starter rules are added after all of yours, so a rule of yours that matches the same payment (an older gym rule
+    for Subscriptions, say) still wins, and payments you sorted by hand stay where they are. Switching it off and on
+    again doesn't add them twice, and a starter rule you remove stays removed. A pot of your own called Sports or
+    Taxes (in any capitals) stays yours: you keep it, it can still be deleted, and no second one is added.
   - Both say first what will happen, with the numbers, and back up your data before they do it (to `backups/`
     in your data folder).
   - **In the setup guide**, the Pots step (after your bank) lists every pot with its payments and the payees it
@@ -127,7 +134,8 @@ picks another port.
 pattern checked against the counterparty and description, for example `delhaize|colruyt|aldi` → Groceries.
 The first rule that matches wins. Every sync applies the rules, so after the first round of sorting, new
 transactions mostly sort themselves. On a first start, the file is copied from
-`config/categories.example.json`, with common Belgian merchants already in.
+`config/categories.example.json`, with common Belgian merchants already in: each pot's rules there are its
+starter rules.
 
 Manual choices are never overwritten by rules. **Transfers between your own accounts** aren't spending:
 linked accounts are recognised automatically, and other IBANs you mark as yours are kept in `ownIbans`.

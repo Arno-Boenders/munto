@@ -33,8 +33,8 @@ export function Pots({ data }) {
   async function switchOn(pot) {
     setBusy(pot.name);
     try {
-      await api('/api/pots/switch', { method: 'POST', body: { name: pot.name, on: true } });
-      toast(`${pot.name} is on again`);
+      const { payments } = await api('/api/pots/switch', { method: 'POST', body: { name: pot.name, on: true } });
+      toast(`${pot.name} is on${pot.firstOn ? '' : ' again'}${payments ? ` · ${plural(payments, 'payment')} in it` : ''}`);
       changed();
     } catch (err) { toast(err.message); }
     setBusy(null);

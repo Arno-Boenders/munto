@@ -11,12 +11,18 @@
     "Shopping",
     "Health",
     "Insurance",
+    "Taxes",
     "Leisure",
+    "Sports",
     "Travel",
     "Friends & gifts",
     "Cash",
     "Savings & transfers",
     "Other"
+  ],
+  "addedDefaultPots": [
+    "Sports",
+    "Taxes"
   ],
   "incomeCategories": [
     "Income"
@@ -61,7 +67,7 @@
       "category": "Transport"
     },
     {
-      "match": "spotify|netflix|disney|basic-fit|youtube|icloud|apple\\.com|\\bgym\\b|fitness",
+      "match": "spotify|netflix|disney|youtube|icloud|apple\\.com",
       "category": "Subscriptions"
     },
     {
@@ -77,8 +83,16 @@
       "category": "Insurance"
     },
     {
+      "match": "\\bfod fin|\\bspf fin|\\bminfin\\b|belastingdienst|belasting(en)?\\b|\\bvlabel\\b|onroerende voorheffing|pr[eé]compte immobilier|\\bimp[oô]ts?\\b|\\btaxes? (de circulation|de mise en circulation|communales?|provinciales?|r[eé]gionales?)|(bruxelles|spw) fiscalit|brussel fiscaliteit",
+      "category": "Taxes"
+    },
+    {
       "match": "kinepolis|cinema|bioscoop|ticketmaster|eventbrite|bowling|zwembad",
       "category": "Leisure"
+    },
+    {
+      "match": "basic[- ]?fit|fitness|\\bgym\\b|crossfit|sportclub|sportvereniging|sportcentrum|sportschool|sporthal|sportoase|sport vlaanderen|centre sportif|complexe sportif|club sportif|salle de sport|\\bpadel|tennisclub|tennis club",
+      "category": "Sports"
     },
     {
       "match": "geldopname|cash withdrawal",

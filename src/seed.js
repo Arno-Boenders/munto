@@ -85,6 +85,7 @@ MONTHS.forEach(([y, m], i) => {
   add(CHECKING, iso(y, m, 7), -5000, { description: `GELDOPNAME MET DEBETKAART BANCONTACT ${pick(CITIES)} ${be(y, m, 7)}` });
   add(CHECKING, iso(y, m, 14), -between(15, 45), { counterparty: pick(['Lotte Janssens', 'Pieter De Smet']), iban: 'BE00000000000606', description: `PAYCONIQ ${pick(['etentje', 'cinema', 'cadeau Sarah', 'concert tickets'])}` });
   if (i !== 1) add(CHECKING, iso(y, m, 20), between(12, 30), { counterparty: 'CM CHRISTELIJKE MUTUALITEIT', iban: 'BE00000000000707', description: 'TERUGBETALING GENEESKUNDIGE VERSTREKKINGEN' });
+  if (i === 2) add(CHECKING, iso(y, m, 9), -8500, { counterparty: 'GEMEENTE VOORBEELDDORP', iban: 'BE00000000000808', description: `AANSLAGBILJET GEMEENTEBELASTING ${y}` });
 });
 
 removeSampleData();

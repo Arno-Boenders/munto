@@ -117,7 +117,7 @@ test('the always-on pots can’t be switched off or deleted, and default pots ca
   await assert.rejects(post('/api/pots/delete', { name: 'Groceries' }), /switch it off, not delete it/);
   await assert.rejects(post('/api/pots/impact', { name: 'Groceries', action: 'delete' }), /not delete it/);
   await assert.rejects(post('/api/pots/delete', { name: 'Nope' }), /no pot called/);
-  assert.equal(config().categories.length, 16, 'nothing changed');
+  assert.deepEqual(config().categories, pots.defaultPots(), 'nothing changed');
 });
 
 test('switching off: payments move on or go to Unsorted, hand-sorted ones too; rules and subscriptions are kept but skipped', async () => {

@@ -12,13 +12,12 @@ budgets and funds, subscriptions, a savings plan with projections, tips on where
 
 **What's next**, in suggested order (details in the sections):
 
-1. Sports and Taxes as default pots with starter rules (§5b, step 3 of choosing your pots)
-2. Numbered database migrations and a changelog (§5d)
-3. Try it on a real Windows PC, and a Node-only certificate for browser mode (§5c)
-4. AI keys in the system keychain (§6)
-5. Other countries, then Dutch and French (§5c)
-6. One-command start (§5b)
-7. Signed downloads and auto-updates (§6, stage 3)
+1. Numbered database migrations and a changelog (§5d)
+2. Try it on a real Windows PC, and a Node-only certificate for browser mode (§5c)
+3. AI keys in the system keychain (§6)
+4. Other countries, then Dutch and French (§5c)
+5. One-command start (§5b)
+6. Signed downloads and auto-updates (§6, stage 3)
 
 ---
 
@@ -314,8 +313,11 @@ can guide it:
 - [x] **Choosing your pots in the setup guide** (built, step 2): a Pots step after your bank, with each pot's
       payments and most frequent payees. Switches only mark a change; Next makes them all at once, after one
       summary counted for all the changes together and one backup. **New pot** works there too, and as a
-      "+ New pot" link by the Overview's Pots heading. Still to do: Sports and Taxes as default pots with starter
-      rules (step 3).
+      "+ New pot" link by the Overview's Pots heading.
+- [x] **Sports and Taxes as default pots** (built, step 3): on with their starter rules in a new install (gym and
+      fitness moved from Subscriptions to Sports). A config from before shows them switched off and doesn't change
+      until you switch one on; then its starter rules go after all of yours, once (`addedDefaultPots` notes it). A
+      pot of your own with the same name, in any capitals, stays yours.
 - [x] **Demo mode** (built): *Try with sample data* on the first screen and under Settings. The sample runs
       from three months back up to today, and linking your own bank removes it.
 - [x] **CSV import** (built: Accounts → *Import a CSV*, `src/csvimport.js`. One importer for every bank instead
@@ -562,7 +564,7 @@ no custom link was needed. Step 5 is partly done: unsigned downloads, CSV import
 | **2** | Budget, rule-based and AI (§3) | Built |
 | **3** | Local detection → Insights → AI ranking (§4), upcoming bills | Built |
 | **4** | Open-source cleanup (§5a), tests, CI | Built |
-| **5** | Setup guide, demo mode, CSV import (§5b) | Built, except the Sports and Taxes pots and one-command start |
+| **5** | Setup guide, demo mode, CSV import (§5b) | Built, except one-command start |
 | **5** | Languages and other countries (§5c) | To do |
 | **6** | Desktop app (§6) | Built; keychain and signed downloads to do |
 | Later | Goals (§2d) | Built |
