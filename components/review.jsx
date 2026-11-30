@@ -1,8 +1,9 @@
 'use client';
 import Link from 'next/link';
 import { useEffect, useRef, useState } from 'react';
-import { cleanDesc, fmtDate, fmtIban, fmtMoney, fmtShort, plural, signed, tidy } from '@/lib/format.js';
+import { cleanDesc, fmtIban, fmtMoney, plural, signed, tidy } from '@/lib/format.js';
 import { api, useApp } from './app.jsx';
+import { TransactionPanel, shortDate } from './details.jsx';
 import { CategoryChip, Icon, Jar, Money, Spinner, useKey } from './ui.jsx';
 
 const PAGE = 20;
@@ -15,6 +16,9 @@ export function Review({ groups }) {
   const [limit, setLimit] = useState(PAGE);
   // Merchants sorted on this page: hidden straight away, before the refreshed list arrives.
   const [done, setDone] = useState(() => new Set());
+  // The merchant in the side panel, and the transaction it opened on (null: the list).
+  const [open, setOpen] = useState(null);
+  const shown = open && groups.find((g) => g.key === open.key);
   const list = useRef(null);
   useEffect(() => { loadSuggestions(groups); }, [groups]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -42,6 +46,16 @@ export function Review({ groups }) {
   }
   const remaining = groups.reduce((n, g) => n + g.count, 0);
   const categoryOf = (g) => picked[g.key] ?? suggestions[g.key]?.category ?? '';
+  // From the panel a transaction is sorted on its own, and leaves its merchant: the page's refreshed groups
+  // keep the panel and the card up to date, and the panel stays when the last one is sorted.
+  const panel = open ? (
+    <TransactionPanel ids={shown?.ids ?? []} group={shown ?? null} name={tidy(open.key)} start={open.start}
+      stamp={groups} onClose={() => setOpen(null)} fallback={() => {
+        // Its card left: focus goes to the card that took its place.
+        const names = list.current?.querySelectorAll('.sort-card button.sort-who') ?? [];
+        return names[open.index] ?? names[names.length - 1];
+      }} />
+  ) : null;
 
   const head = (
     <div className="page-head">
@@ -60,6 +74,7 @@ export function Review({ groups }) {
       <div>
         {head}
         <div className="empty"><Jar fill={1} className="jar-empty" /><strong>Every euro is in a pot</strong>New transactions are sorted by your rules when you sync. Anything new ends up here.</div>
+        {panel}
       </div>
     );
   }
@@ -120,7 +135,8 @@ export function Review({ groups }) {
         {visible.slice(0, limit).map((g, i) => (
           <SortCard key={g.key} group={g} category={categoryOf(g)}
             onPick={(c) => setPicked((p) => ({ ...p, [g.key]: c }))}
-            onGone={(hadFocus) => gone(i, hadFocus)} setDone={(on) => setDoneFor(g.key, on)} />
+            onGone={(hadFocus) => gone(i, hadFocus)} setDone={(on) => setDoneFor(g.key, on)}
+            onOpen={(start) => setOpen({ key: g.key, start, index: i })} />
         ))}
       </div>
       {visible.length > limit || skipped.size ? (
@@ -133,6 +149,7 @@ export function Review({ groups }) {
           {skipped.size ? `${skipped.size} skipped for now` : null}
         </p>
       ) : null}
+      {panel}
     </div>
   );
 }
@@ -144,12 +161,10 @@ const MissingAiHelp = () => (
   </p>
 );
 
-// "21 Sep", with the year only when it isn't this year.
-const shortDate = (iso) => (iso.slice(0, 4) === String(new Date().getFullYear()) ? fmtShort(iso) : fmtDate(iso));
-
 // One merchant to sort. Picking a pot saves it (the toast can undo it); a pot the AI suggested is
-// taken with Accept. Only a transfer to what may be your own account asks first, with Save.
-function SortCard({ group, category, onPick, onGone, setDone }) {
+// taken with Accept. Only a transfer to what may be your own account asks first, with Save. The name opens
+// all its transactions in the side panel (`onOpen()`), an example line that one (`onOpen(id)`).
+function SortCard({ group, category, onPick, onGone, setDone, onOpen }) {
   const { config, suggestions, aiLoading, toast, refresh, skip, unskip } = useApp();
   const { transferCategory } = config;
   const suggestion = suggestions[group.key];
@@ -225,14 +240,15 @@ function SortCard({ group, category, onPick, onGone, setDone }) {
     <div className={`sort-slot${leaving ? ' is-leaving' : ''}`}>
       <article className="sort-card" aria-label={name} ref={card} inert={leaving || undefined}>
         <div>
-          <div className="sort-who">{name}</div>
+          <button className="sort-who" type="button" aria-haspopup="dialog" onClick={() => onOpen(null)}>{name}</button>
           <div className="sort-meta">
             {plural(group.count, 'transaction')}{' · '}
             <span className={incoming ? 'is-in' : ''}>{incoming ? `${signed(group.totalCents)} came in` : `${fmtMoney(-group.totalCents)} out`}</span>
           </div>
           <ul className="sort-examples">
-            {group.examples.map((e, i) => (
-              <li key={i}>
+            {group.examples.map((e) => (
+              // A pointer shortcut to one of them; from the keyboard, the name opens the list with all of them.
+              <li key={e.id} onClick={() => { if (!window.getSelection()?.toString()) onOpen(e.id); }}>
                 <span className="date">{shortDate(e.date)}</span>
                 <Money cents={e.cents} sign className={e.cents > 0 ? 'is-in' : ''} />
                 <span className="desc" title={e.description ?? ''}>{cleanDesc(e.description)}</span>

@@ -25,6 +25,13 @@ test('money is shown the Belgian way, with a real minus', () => {
   assert.equal(clean(signed(500)), '+€ 5,00');
 });
 
+test('money in another currency shows that currency', () => {
+  const clean = (s) => s.replace(/\s/g, ' ');
+  assert.equal(clean(signed(-1250, 'USD')), '−US$ 12,50');
+  assert.equal(clean(fmtMoney(1250, 'EUR')), '€ 12,50');
+  assert.equal(clean(fmtMoney(1250, 'not a code')), 'not a code 12,50');
+});
+
 test('ruleWords shows a rule as words, and anything more regex as written', async () => {
   const { ruleWords } = await import('../lib/format.js');
   assert.deepEqual(ruleWords('\\bloon\\b|salaris'), [{ text: 'loon', whole: true }, { text: 'salaris', whole: false }]);

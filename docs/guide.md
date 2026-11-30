@@ -65,10 +65,13 @@ Every category is a *pot*: a jar that fills as you spend. It works on a laptop a
   bank access that's about to end, and last month's look-back. **+ New pot** beside the Pots heading opens the
   Pots page's form; a new pot shows here once it has payments this month.
 - **Transactions:** grouped by day; filter by month, pot, in or out, or search. Change a pot inline and turn
-  it into a rule with one click (*Always for …*).
+  it into a rule with one click (*Always for …*). Click a transaction for all its details in a side panel:
+  the full description, IBANs, dates, status, and what sorted it.
 - **Unsorted:** everything no rule caught, one merchant at a time. Pick a pot and it becomes a rule, so next
   month sorts itself. With an AI chosen under Settings, every merchant gets a suggested pot with a short
-  reason; check them and **Accept all**. Keys: `j`/`k` move between merchants, `Enter` saves.
+  reason; check them and **Accept all**. Keys: `j`/`k` move between merchants, `Enter` saves. Click a
+  merchant's name for all its transactions, or an example line for that one; a pot picked there sorts only
+  that transaction.
 - **Budget:** a monthly limit per pot. Each row shows the last 6 months and this month as small bars, what's
   typical, and a suggestion: from your own numbers (the latest amount for fixed costs, the median for
   flexible ones, the average for irregular ones), or from the AI with a reason. Once set, the pots count

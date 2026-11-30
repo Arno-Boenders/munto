@@ -7,8 +7,8 @@ import * as savingsMaths from '../lib/savings.js';
 import { findInsights, PLATFORM } from './insights.js';
 import { budgetIn, readiness, runFund } from './funds.js';
 import {
-  addCategory, addOwnIbans, addRule, applyRules, deleteRule, escapeRegex, groupUncategorised, incomeSettings, loadConfig,
-  featureSettings, fitsSub, matchesAll, merchantKey, normIban, removeOwnIbans, saveConfig, saveFeatures, saveIncomeSettings, setIncomingCategory, setManualCategory,
+  addCategory, addOwnIbans, addRule, applyRules, compile, deleteRule, escapeRegex, groupUncategorised, incomeSettings, loadConfig,
+  featureSettings, fitsSub, matchFor, matchesAll, merchantKey, normIban, removeOwnIbans, saveConfig, saveFeatures, saveIncomeSettings, setIncomingCategory, setManualCategory,
 } from './categories.js';
 import { restoreRule } from './categories.js';
 import { endingSoon } from './reminders.js';
@@ -337,6 +337,29 @@ export function transactions({ month, day, category, q, account, direction, iban
     `)
     .all(...params)
     .map((t) => ({ ...t, merchant: merchantKey(t) }));
+}
+
+// Transactions in full, for the side panel on Transactions and Unsorted: every field a person can read, but
+// never the bank's raw JSON. `sortedBy` says what put a rule-sorted one in its pot: { rule } (its pattern),
+// { recurring } (the recurring cost's name) or { transfer: true } (your own account); null otherwise, and
+// when the rules would no longer put it there.
+export function transactionDetails(ids) {
+  const compiled = compile(loadConfig());
+  return db
+    .prepare(`
+      SELECT t.id, t.booking_date, t.value_date, t.amount_cents, t.currency, t.counterparty, t.counterparty_iban, t.description,
+             t.status, t.category, t.category_source, t.one_off, a.name AS account_name, a.iban AS account_iban
+      FROM transactions t JOIN accounts a ON a.uid = t.account_uid
+      WHERE t.id IN (SELECT value FROM json_each(?))
+      ORDER BY t.booking_date DESC, t.id
+    `)
+    .all(JSON.stringify(ids))
+    .map((t) => {
+      const match = t.category_source === 'rule' ? matchFor(t, compiled) : null;
+      const by = match?.category === t.category ? match.by : null;
+      const sortedBy = by === 'transfer' ? { transfer: true } : by?.re ? { rule: by.match } : by?.name ? { recurring: by.name } : null;
+      return { ...t, merchant: merchantKey(t), sortedBy };
+    });
 }
 
 // Who pays you: every payer in an income pot over the last 6 months, plus anyone else who paid you
@@ -981,7 +1004,7 @@ export function reviewGroups() {
     totalCents: txs.reduce((s, t) => s + t.amount_cents, 0),
     ibans: [...new Set(txs.map((t) => t.counterparty_iban).filter(Boolean).map(normIban))],
     examples: txs.slice(0, 3).map((t) => ({
-      date: t.booking_date, cents: t.amount_cents, counterparty: t.counterparty, description: t.description,
+      id: t.id, date: t.booking_date, cents: t.amount_cents, counterparty: t.counterparty, description: t.description,
     })),
   }));
 }
@@ -1477,6 +1500,13 @@ export async function api(method, path, query, body) {
     if (!Array.isArray(body.ids) || body.ids.length === 0) throw new HttpError(400, 'No transactions given');
     setManualCategory(body.ids, body.category ?? null);
     return { ok: true };
+  }
+
+  // The side panel: transactions in full, by id (POST, as a merchant on Unsorted can have many).
+  if (route === 'POST /api/transactions/details') {
+    const { ids } = body;
+    if (!Array.isArray(ids) || ids.length === 0 || ids.length > 5000 || !ids.every((id) => typeof id === 'string')) throw new HttpError(400, 'No transactions given');
+    return { transactions: transactionDetails(ids) };
   }
 
   // Review: categorise a merchant group as a rule, by hand, or as transfers to your own accounts. With

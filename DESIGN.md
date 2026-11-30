@@ -203,6 +203,9 @@ Each pot with a budget is a row: name, "spent of budget", a small jar, and a lin
 ### Unsorted panel
 Salmon, plum text, dashed rules between merchants, white-washed buttons, and an ink *Sort all* button.
 
+### Side panel
+One transaction in full, or all of an unsorted merchant's: in from the right on a wide screen, a sheet from the bottom on a phone. The amount and who at the top, then label-and-value rows on hairlines; empty fields are left out. Back and × in a bar that stays while the body scrolls. Escape, × or a click outside closes it; toasts show above it.
+
 ### Navigation
 The coin and the name *Munto* in the same typeface; items with line icons; the current page as a solid ink bar. Unsorted carries a salmon count badge. Phone: bottom tab bar.
 

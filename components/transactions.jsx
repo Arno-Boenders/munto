@@ -1,8 +1,9 @@
 'use client';
 import { useEffect, useRef, useState } from 'react';
 import { fmtDay, fmtMoney, tidy, txLink } from '@/lib/format.js';
-import { api, useApp } from './app.jsx';
-import { CategoryChip, Icon, Jar, Money, MonthStepper, Segmented, Swatch, useKey } from './ui.jsx';
+import { useApp } from './app.jsx';
+import { PotPick, TransactionPanel, usePot } from './details.jsx';
+import { Icon, Jar, Money, MonthStepper, Segmented, Swatch, useKey } from './ui.jsx';
 
 const hasFilters = (f) => Boolean(f.month || f.category || f.q || f.direction || f.iban || f.day);
 
@@ -14,6 +15,8 @@ export function Transactions({ filters, months, rows }) {
   const searchInput = useRef(null);
   useKey('/', () => searchInput.current?.focus()); // / jumps to the search field
   useEffect(() => setQ(filters.q), [filters.q]);
+  const [open, setOpen] = useState(null); // the transaction in the side panel
+  const opened = useRef(0); // its place in the list
 
   // A bank payment that only moved money to PayPal is counted as the PayPal payment, so not in the sums.
   const counted = (t) => t.category_source !== 'mirror';
@@ -68,60 +71,41 @@ export function Transactions({ filters, months, rows }) {
           {[...days].map(([day, txs]) => (
             <section className="day" aria-label={fmtDay(day)} key={day}>
               <div className="day-head"><span className="stamp">{fmtDay(day)}</span><Money cents={txs.filter(counted).reduce((sum, t) => sum + t.amount_cents, 0)} sign /></div>
-              {txs.map((t) => <TransactionRow key={t.id} t={t} />)}
+              {txs.map((t) => <TransactionRow key={t.id} t={t} onOpen={() => { opened.current = rows.indexOf(t); setOpen(t.id); }} />)}
             </section>
           ))}
         </div>
       )}
+      {/* A row can leave while it's open (a pot filter): then focus goes to the row now in its place. */}
+      {open ? <TransactionPanel ids={[open]} stamp={rows} onClose={() => setOpen(null)}
+        fallback={() => { const names = document.querySelectorAll('.daybook .tx-who'); return names[opened.current] ?? names[names.length - 1]; }} /> : null}
     </div>
   );
 }
 
-function TransactionRow({ t }) {
-  const { toast, refresh } = useApp();
-  const [category, setCategory] = useState(t.category ?? '');
-  useEffect(() => setCategory(t.category ?? ''), [t.category]);
+// The name is the row's button (keyboard, screen readers); a click anywhere else on the row opens it too,
+// except on the pot picker, or when it ends a text selection.
+function TransactionRow({ t, onOpen }) {
+  const [category, change] = usePot(t);
   const title = tidy(t.counterparty) || tidy(t.merchant);
-
-  async function change(next) {
-    const previous = category;
-    setCategory(next);
-    try {
-      await api('/api/transactions/category', { method: 'POST', body: { ids: [t.id], category: next || null } });
-      refresh();
-      if (!next) return toast('Back to unsorted; rules will apply again.');
-      toast(`Put in ${next}.`, {
-        label: `Always for ${tidy(t.merchant)}`,
-        run: async () => {
-          try {
-            await api('/api/rules', { method: 'POST', body: { match: t.merchant, category: next } });
-            toast(`Rule added: ${tidy(t.merchant)} → ${next}`);
-            refresh();
-          } catch (err) { toast(err.message); }
-        },
-      });
-    } catch (err) {
-      setCategory(previous);
-      toast(err.message);
-    }
-  }
+  const click = (e) => { if (!e.target.closest('button, select, input, form') && !window.getSelection()?.toString()) onOpen(); };
 
   return (
-    <div className={`tx${t.category_source === 'mirror' ? ' is-mirror' : ''}`}>
+    <div className={`tx${t.category_source === 'mirror' ? ' is-mirror' : ''}`} onClick={click}>
       <Swatch category={category || null} />
       <div className="tx-main">
-        <div className="tx-who" title={t.description ? `${title}\n${t.description}` : title}>
+        <button className="tx-who" type="button" aria-haspopup="dialog" title={t.description ? `${title}\n${t.description}` : title} onClick={onOpen}>
           {title}
           {t.status === 'RJCT' ? <span className="pill" title="PayPal reversed it; the refund is its own line">Reversed</span>
             : t.status !== 'BOOK' ? <span className="pill">{t.status === 'PDNG' ? 'Pending' : 'Scheduled'}</span> : null}
           {t.category_source === 'mirror' ? <span className="manual-mark" title="This only moved the money to PayPal. It counts once, as the PayPal payment with the real merchant.">counted in PayPal</span> : null}
           {t.one_off ? <span className="manual-mark" title="One-off income: left out of averages and paydays">one-off</span> : null}
-        </div>
+        </button>
       </div>
       {t.category_source === 'mirror'
         ? <span className="tx-mirror">PayPal</span>
-        : <CategoryChip label={`Category for ${title}`} value={category} onChange={change} />}
-      <div className={`tx-amt${t.amount_cents > 0 ? ' is-in' : ''}`}><Money cents={t.amount_cents} sign /></div>
+        : <PotPick className="tx-pick" label={`Category for ${title}`} value={category} onChange={change} />}
+      <div className={`tx-amt${t.amount_cents > 0 ? ' is-in' : ''}`}><Money cents={t.amount_cents} currency={t.currency} sign /></div>
     </div>
   );
 }
