@@ -30,3 +30,16 @@ test('one daily backup a day; automatic ones keep the last 14, yours are kept', 
   assert.ok(names.includes('2026-10-16_073000-manual'), 'the one you made is kept');
   assert.ok(!names.includes('2026-10-01_070000-daily'), 'the oldest daily ones are gone');
 });
+
+test('backups before pot changes have their own limit: they never push out daily or update ones', () => {
+  const named = (reason) => readdirSync(backupsDir()).filter((n) => n.endsWith(`-${reason}`));
+  backup('update', new Date(2026, 9, 21, 7, 0, 0));
+  const kept = [...named('daily'), ...named('update')].sort();
+  for (let m = 0; m < 20; m++) backup('pots', new Date(2026, 9, 22, 9, m, 0));
+  assert.equal(named('pots').length, 14);
+  assert.ok(!named('pots').includes('2026-10-22_090000-pots'), 'the oldest pot ones are gone');
+  // Daily and update ones share their 14: the update one made the oldest daily one make room, the pot ones nothing.
+  assert.deepEqual([...named('daily'), ...named('update')].sort(), kept);
+  assert.equal(kept.length, 14);
+  assert.ok(named('manual').length >= 1, 'the one you made is kept');
+});
