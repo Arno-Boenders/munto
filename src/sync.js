@@ -132,7 +132,11 @@ for (const account of accounts) {
   if (skipped) console.log(`! ${label}: skipped ${skipped} transactions without an amount`);
   } catch (err) {
     failed++;
-    console.log(`! ${label}: ${safe(err.message)}`);
+    // The bank itself failed. The raw answer helps nobody, and holds the account's id: say what to do,
+    // with only the bank's name (no IBAN, so the message is safe to pass on).
+    console.log(err.code === 'ASPSP_ERROR'
+      ? `! ${safe(account.bank)}: your bank didn’t respond properly. Try again later. If it keeps happening, connect it again: Accounts, then Connect a bank.`
+      : `! ${label}: ${safe(err.message)}`);
   }
 }
 
