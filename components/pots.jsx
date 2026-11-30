@@ -1,6 +1,7 @@
 'use client';
 // The Pots page: every pot, on or off; a form to make one or change it (with a preview of what its rules
-// would sort); and the warnings before switching one off or deleting it.
+// would sort); and the warnings before switching one off or deleting it. The setup guide's Pots step and the
+// Overview's "+ New pot" use the row, the form and the summary of several switches from here.
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { POT_COLORS, POT_ICONS, defaultLook, look } from '@/lib/look.js';
 import { fmtMoney, fmtShort, plural, ruleWords, tidy } from '@/lib/format.js';
@@ -83,24 +84,27 @@ export function Pots({ data }) {
   );
 }
 
-function PotRow({ pot, busy, onSwitch, onEdit, onDelete }) {
+// `on`: what the switch shows (the setup guide marks a change before making it); `counts`: show the number of
+// payments; `lines`: more lines under the name, e.g. [{ text, strong }].
+export function PotRow({ pot, on = pot.on, counts = on, lines = [], busy, onSwitch, onEdit, onDelete }) {
   const l = look(pot.name);
   const meta = [
     groupName(pot.group),
-    pot.on ? (pot.payments ? plural(pot.payments, 'payment') : 'no payments') : null,
+    counts ? (pot.payments ? plural(pot.payments, 'payment') : 'no payments') : null,
     pot.rules.length ? plural(pot.rules.length, 'rule') : null,
     pot.own ? 'your pot' : null,
   ].filter(Boolean).join(' · ');
   return (
-    <li className={`pot-row${pot.on ? '' : ' is-off'}`}>
-      <span className="swatch" style={{ '--c': pot.on ? l.color : 'var(--muted)' }}><Icon name={l.icon} /></span>
+    <li className={`pot-row${on ? '' : ' is-off'}`}>
+      <span className="swatch" style={{ '--c': on ? l.color : 'var(--muted)' }}><Icon name={l.icon} /></span>
       <span className="pot-row-text">
         <b>{pot.name}</b>
         {meta ? <span className="sub">{meta}</span> : null}
+        {lines.filter((x) => x?.text).map((x) => <span key={x.text} className={`sub${x.strong ? ' pot-row-mark' : ''}`}>{x.text}</span>)}
       </span>
       {pot.locked ? <span className="sub pot-row-always">Always on</span> : (
-        <button className="switch" type="button" role="switch" aria-checked={pot.on} aria-label={pot.name}
-          title={pot.on ? `Switch ${pot.name} off` : `Switch ${pot.name} on`} aria-disabled={busy || undefined} onClick={() => { if (!busy) onSwitch(); }}>
+        <button className="switch" type="button" role="switch" aria-checked={on} aria-label={pot.name}
+          title={on ? `Switch ${pot.name} off` : `Switch ${pot.name} on`} aria-disabled={busy || undefined} onClick={() => { if (!busy) onSwitch(); }}>
           <span />
         </button>
       )}
@@ -113,12 +117,14 @@ function PotRow({ pot, busy, onSwitch, onEdit, onDelete }) {
 // A native modal dialog: it keeps focus inside, Escape closes it, and focus goes back where it was. A layout
 // effect, so it closes while still in the page (a passive effect's cleanup runs after React removed it, and
 // focus would fall to the page itself).
-function Dialog({ labelledBy, alert = false, className = '', onClose, children }) {
+export function Dialog({ labelledBy, alert = false, className = '', onClose, children }) {
   const ref = useRef(null);
   useLayoutEffect(() => {
     const d = ref.current;
     const back = document.activeElement;
     if (!d.open) d.showModal();
+    // The dialog would focus its first button, the ×: start where you'd type, or on Cancel.
+    d.querySelector('[data-autofocus]')?.focus();
     return () => {
       if (d.open) d.close();
       if (back?.isConnected && back !== document.body) back.focus();
@@ -127,6 +133,8 @@ function Dialog({ labelledBy, alert = false, className = '', onClose, children }
   return (
     <dialog ref={ref} className={`modal ${className}`.trim()} role={alert ? 'alertdialog' : undefined} aria-labelledby={labelledBy}
       onCancel={(e) => { e.preventDefault(); onClose(); }}>
+      {/* Stays in the corner while a long form scrolls. */}
+      <div className="modal-close"><button className="btn btn-sm btn-icon" type="button" aria-label="Close" title="Close" onClick={onClose}>×</button></div>
       {children}
     </dialog>
   );
@@ -134,7 +142,9 @@ function Dialog({ labelledBy, alert = false, className = '', onClose, children }
 
 // ---------- the form ----------
 
-function PotForm({ pot, names, onClose, onSaved, onDelete }) {
+// `note`: a line under the rules' numbers (the setup guide says they don't count switches not made yet).
+// `onCreated(name, moves)`: instead of the usual toast after making a pot.
+export function PotForm({ pot, names, note, onClose, onSaved, onDelete, onCreated }) {
   const { config, toast } = useApp();
   const editing = !!pot;
   const id = useId();
@@ -196,7 +206,8 @@ function PotForm({ pot, names, onClose, onSaved, onDelete }) {
         toast(`${pot.name} saved${moves ? ` · ${plural(moves, 'payment')} moved` : ''}`);
       } else {
         await api('/api/pots', { method: 'POST', body: { name: name.trim(), description: description.trim() || null, color, icon, group, rules } });
-        toast(`${name.trim()} is a pot now${moves ? ` · ${plural(moves, 'payment')} sorted into it` : ''}`);
+        if (onCreated) onCreated(name.trim(), moves);
+        else toast(`${name.trim()} is a pot now${moves ? ` · ${plural(moves, 'payment')} sorted into it` : ''}`);
       }
       onClose();
       onSaved();
@@ -217,18 +228,18 @@ function PotForm({ pot, names, onClose, onSaved, onDelete }) {
 
         {editing ? null : (
           <label className="field-col pot-field"><span>Name</span>
-            <input type="text" value={name} maxLength={80} autoFocus autoComplete="off" onChange={(e) => setName(e.target.value)} /></label>
+            <input type="text" value={name} maxLength={80} data-autofocus autoComplete="off" onChange={(e) => setName(e.target.value)} /></label>
         )}
         <label className="field-col pot-field"><span>What goes in here? <i>Optional</i></span>
-          <input type="text" value={description} maxLength={200} placeholder="e.g. Food, the vet and toys for the dog" onChange={(e) => setDescription(e.target.value)} />
+          <input type="text" value={description} maxLength={200} data-autofocus={editing || undefined} placeholder="e.g. Food, the vet and toys for the dog" onChange={(e) => setDescription(e.target.value)} />
           <span className="pot-note">{config.aiConfigured
-            ? `Sent to ${config.aiSentTo ?? 'your AI'} with the pot’s name, to help it suggest this pot. It doesn’t sort anything by itself.`
-            : 'Only for AI suggestions, which are off. It doesn’t sort anything by itself.'}</span>
+            ? `Sent to ${config.aiSentTo ?? 'your AI'} with the pot’s name, for its suggestions.`
+            : 'For AI suggestions, which are off.'}</span>
         </label>
 
         <section className="pot-form-section" aria-labelledby={`${id}r`}>
           <h3 id={`${id}r`}>Sort automatically <i>Optional</i></h3>
-          <p className="pot-form-lead">Add a shop or payee, or a word from the payment’s description. Any payment containing it goes into this pot.</p>
+          <p className="pot-form-lead">Payments containing a shop, payee or word go into this pot.</p>
           <div className="pot-rule-add">
             <input type="text" aria-label="Shop, payee or word" placeholder="Shop, payee or word" value={draft} maxLength={100} autoComplete="off"
               onChange={(e) => setDraft(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); addRule(); } }} />
@@ -260,17 +271,18 @@ function PotForm({ pot, names, onClose, onSaved, onDelete }) {
           ) : null}
           {seen && editing && seen.leaving ? <p className="pot-note">{`${plural(seen.leaving, 'payment')} leave this pot: back to Unsorted, or to the pot of another rule that matches.`}</p> : null}
           {preview.error && preview.key === key ? <p className="pot-note is-error" role="alert">{preview.error}</p> : null}
+          {note && wanted ? <p className="pot-note">{note}</p> : null}
 
-          <div className="pot-how">
-            <b>How rules work</b>
+          <details className="pot-how">
+            <summary><span className="pot-how-mark" aria-hidden="true">?</span>How rules work</summary>
             <ul>
-              <li>The text can be anywhere in the payee name or description. Capitals don’t matter. At least 3 characters.</li>
-              <li>One matching rule is enough. Your new rules go before older ones; rules with an amount still go first.</li>
-              <li>They apply to money out and in, so a refund lands in the same pot.</li>
-              <li>Payments you sorted by hand stay where they are. So do your subscriptions’ payments.</li>
+              <li>Matches the payee name or description, ignoring capitals. At least 3 characters.</li>
+              <li>One matching rule is enough. New rules go before older ones, but after rules with an amount.</li>
+              <li>Works for money out and in, so refunds land here too.</li>
+              <li>Hand-sorted and subscription payments don’t move.</li>
+              <li>Without rules, sort by hand or approve AI suggestions.</li>
             </ul>
-          </div>
-          <p className="pot-note">No rules? Sort payments yourself, or approve AI suggestions.</p>
+          </details>
         </section>
 
         <section className="pot-form-section" aria-labelledby={`${id}l`}>
@@ -301,7 +313,7 @@ function PotForm({ pot, names, onClose, onSaved, onDelete }) {
             <div className="pot-pick">
               <span className="pot-pick-label" id={`${id}g`}>Need or want</span>
               <Segmented label="Need or want" options={GROUPS} value={group} onChange={setGroup} />
-              <span className="pot-note">Used by the budget check and savings tips.</span>
+              <span className="pot-note">For the budget check and tips.</span>
             </div>
           ) : null}
         </section>
@@ -400,7 +412,7 @@ function Warning({ pot, action, impact, onCancel, onConfirm }) {
         ) : (
           <>
             <li>Its rules, budget and look are kept. Switch it on again and the rules sort matching payments again.</li>
-            {impact.byHand ? <li><b>{`${plural(impact.byHand, 'payment')} you sorted by hand`}</b> won’t come back by themselves.</li> : null}
+            {impact.byHand ? <li><b>{`${plural(impact.byHand, 'payment')} you sorted by hand`}</b>{` won’t come back by ${impact.byHand === 1 ? 'itself' : 'themselves'}.`}</li> : null}
             {impact.fund ? <li>{'Its fund keeps '}<b>{fmtMoney(impact.fund.balance)}</b>{' and nothing goes in while it’s off.'}</li> : null}
             {impact.subscriptions ? <li>{`Its ${impact.subscriptions === 1 ? 'subscription doesn’t' : 'subscriptions don’t'} sort payments while it’s off.`}</li> : null}
           </>
@@ -411,9 +423,73 @@ function Warning({ pot, action, impact, onCancel, onConfirm }) {
       {error ? <p className="pot-note is-error" role="alert">{error}</p> : null}
       <div className="pot-form-foot">
         <span className="pot-form-spacer" />
-        <button className="btn" type="button" onClick={onCancel} autoFocus>Cancel</button>
+        <button className="btn" type="button" onClick={onCancel} data-autofocus>Cancel</button>
         <button className={`btn ${del ? 'btn-over' : 'btn-ink'}${busy ? ' is-busy' : ''}`} type="button" disabled={busy} onClick={go}>
           {del ? 'Delete pot' : 'Switch off'}
+        </button>
+      </div>
+    </Dialog>
+  );
+}
+
+// ---------- several switches at once (the setup guide) ----------
+
+const listOf = (xs) => (xs.length > 1 ? `${xs.slice(0, -1).join(', ')} and ${xs.at(-1)}` : xs[0]);
+const goesTo = (n) => `${n} ${n === 1 ? 'goes' : 'go'}`;
+
+// Before making the marked switches: what happens to payments, budgets, funds and subscriptions, counted for
+// all of them together.
+export function SwitchesSummary({ impact, onCancel, onConfirm }) {
+  const id = useId();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState(null);
+  const { off, on } = impact;
+  const few = off.length + on.length <= 4;
+  const title = [off.length ? `switch off ${few ? listOf(off) : plural(off.length, 'pot')}` : null,
+    on.length ? `switch on ${few ? listOf(on) : plural(on.length, 'pot')}` : null].filter(Boolean).join(', and ');
+  const them = off.length === 1 ? 'it' : 'them';
+  const moved = impact.toPots.map(({ pot: p, count }) => `${goesTo(count)} to ${p}`);
+  async function go() {
+    setBusy(true); setError(null);
+    try { await onConfirm(); } catch (err) { setError(err.message); setBusy(false); }
+  }
+  return (
+    <Dialog labelledBy={`${id}h`} alert className="pot-warning" onClose={onCancel}>
+      <h2 id={`${id}h`}>{`${title[0].toUpperCase()}${title.slice(1)}?`}</h2>
+      {few ? null : <p className="pot-switch-names">{[off.length ? `Off: ${off.join(', ')}.` : null, on.length ? `On: ${on.join(', ')}.` : null].filter(Boolean).join(' ')}</p>}
+      <ul>
+        {off.length ? (impact.payments ? (
+          <li>
+            <b>{plural(impact.payments, 'payment')}</b>
+            {moved.length
+              ? ` leave ${them}, including past months: ${listOf([impact.unsorted ? `${goesTo(impact.unsorted)} back to Unsorted` : null, ...moved].filter(Boolean))}. Another active rule matches those.`
+              : ' go back to Unsorted, including past months.'}
+          </li>
+        ) : <li>{off.length === 1 ? 'It has no payments.' : 'They have no payments.'}</li>) : null}
+        {impact.byHand ? <li><b>{`${plural(impact.byHand, 'payment')} you sorted by hand`}</b>{` won’t come back by ${impact.byHand === 1 ? 'itself' : 'themselves'}.`}</li> : null}
+        {impact.into.map(({ pot: p, count, from }) => (
+          <li key={p}><b>{plural(count, 'payment')}</b>{` ${count === 1 ? 'goes' : 'go'} into ${p}: ${from.map((f) => `${f.count} from ${f.pot ?? 'Unsorted'}`).join(', ')}. Its rules match them.`}</li>
+        ))}
+        {off.length ? (
+          <li>{off.length === 1
+            ? `Its rules, ${impact.budgets.length ? `budget of ${fmtMoney(impact.budgets[0].cents)} a month` : 'budget'} and look are kept. Switch it on again and its rules sort again.`
+            : `Their rules, budgets and look are kept${impact.budgets.length
+              ? `, including ${listOf(impact.budgets.map((b) => `${b.pot}’s budget of ${fmtMoney(b.cents)} a month`))}`
+              : ''}. Switch one on again and its rules sort again.`}</li>
+        ) : null}
+        {impact.funds.map((f) => (
+          <li key={f.pot}>{`${f.pot}’s fund keeps `}<b>{fmtMoney(f.balance)}</b>{' and nothing goes in while it’s off.'}</li>
+        ))}
+        {impact.subscriptions ? <li>{`${impact.subscriptions === 1 ? 'A subscription doesn’t' : `${impact.subscriptions} subscriptions don’t`} sort payments while ${off.length === 1 ? 'it’s' : impact.subscriptions === 1 ? 'its pot is' : 'their pot is'} off.`}</li> : null}
+        {impact.restarted.length ? <li>{`The paused ${impact.restarted.length === 1 ? 'fund' : 'funds'} of ${listOf(impact.restarted)} ${impact.restarted.length === 1 ? 'starts' : 'start'} again.`}</li> : null}
+      </ul>
+      {off.length ? <p className="pot-note">Your data is backed up first.</p> : null}
+      {error ? <p className="pot-note is-error" role="alert">{error}</p> : null}
+      <div className="pot-form-foot">
+        <span className="pot-form-spacer" />
+        <button className="btn" type="button" onClick={onCancel} data-autofocus>Cancel</button>
+        <button className={`btn btn-ink${busy ? ' is-busy' : ''}`} type="button" disabled={busy} onClick={go}>
+          {on.length && off.length ? 'Switch and go on' : off.length ? 'Switch off and go on' : 'Switch on and go on'}
         </button>
       </div>
     </Dialog>

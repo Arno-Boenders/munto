@@ -1,5 +1,5 @@
 // Pots: make your own, change how one looks and what sorts into it, switch one off and on, delete one
-// (the Pots page). In the config:
+// (the Pots page), and switch several at once (the setup guide's Pots step). In the config:
 //   categories  the active pots: every menu, budget, fund and the AI only ever see these
 //   offPots     the switched-off ones: their rules, budget and look are kept, but nothing sorts into them
 //   pots        what you chose per pot: { color, icon, description }, only what you set
@@ -85,11 +85,13 @@ function checkGroup(group) {
 
 // ---------- the list ----------
 
-export function listPots() {
+// { payees: true } adds each pot's three most frequent payees (the setup guide shows them, to help choose).
+export function listPots({ payees = false } = {}) {
   const config = loadConfig();
   const builtIn = new Set(defaultPots());
   const locked = lockedPots(config);
   const payments = new Map(db.prepare('SELECT category, count(*) AS n FROM transactions WHERE category IS NOT NULL GROUP BY category').all().map((r) => [r.category, r.n]));
+  const top = payees ? topPayees() : null;
   const item = (name, on) => {
     const kind = kindOf(config, name);
     const chosen = config.pots?.[name] ?? {};
@@ -104,9 +106,22 @@ export function listPots() {
       payments: payments.get(name) ?? 0,
       rules: config.rules.filter((r) => r.category === name).map((r) => ({ match: r.match, direction: r.direction ?? null, amountCents: r.amountCents ?? null })),
       budget: config.budgets?.[name] ?? null,
+      ...(top ? { payees: top.get(name) ?? [] } : {}),
     };
   };
   return { pots: [...config.categories.map((n) => item(n, true)), ...offList(config).map((n) => item(n, false))] };
+}
+
+function topPayees(n = 3) {
+  const counts = new Map(); // pot → Map(payee → count)
+  for (const t of db.prepare("SELECT category, counterparty, description FROM transactions WHERE category IS NOT NULL AND category_source IS NOT 'mirror'").all()) {
+    const pot = counts.get(t.category) ?? new Map();
+    const key = merchantKey(t);
+    if (key.replace(/[^\p{L}]/gu, '').length < 3) continue; // "Q" (from "Q8 …") says nothing
+    pot.set(key, (pot.get(key) ?? 0) + 1);
+    counts.set(t.category, pot);
+  }
+  return new Map([...counts].map(([pot, m]) => [pot, [...m].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).slice(0, n).map(([who]) => who)]));
 }
 
 // ---------- the form's preview ----------
@@ -245,12 +260,35 @@ const deleted = (config, name) => {
   return next;
 };
 
-// The pot's payments, the ones you sorted by hand included, and where each goes once the change is made:
-// the same rules code as the real change (clear them, save the config, apply the rules).
-function whereTheyGo(next, name) {
-  const byHand = db.prepare("SELECT id, booking_date, amount_cents, counterparty, counterparty_iban, description, category, category_source FROM transactions WHERE category = ? AND category_source = 'manual'").all(name);
-  return sortWith(next, [...sortableTransactions().filter((t) => t.category === name), ...byHand]);
+// On again: out of `offPots`; a default pot goes back to its place among the others, your own one to the end.
+// A paused fund starts again this month with what it kept (in the month it was paused, it just carries on).
+const switchedOn = (config, name, month) => {
+  const next = structuredClone(config);
+  if (next.offPots) next.offPots = next.offPots.filter((c) => c !== name);
+  const order = defaultPots();
+  const before = order.includes(name) ? next.categories.findIndex((c) => order.indexOf(c) > order.indexOf(name)) : -1;
+  if (before >= 0) next.categories.splice(before, 0, name); else next.categories.push(name);
+  const f = next.funds?.[name];
+  if (f?.pausedCents != null && month) {
+    const { pausedCents, pausedMonth, ...rest } = f;
+    // Back in the same month: no payday was missed, so it carries on as it was. Starting it again would
+    // count a payment from today twice: it's in what was kept, and it's in the pot again.
+    next.funds[name] = pausedMonth === month ? rest : { ...rest, since: month, startDate: today(), startCents: pausedCents };
+  }
+  return next;
+};
+
+// Every payment the rules may sort, plus the ones you sorted by hand into the pots in `cleared` (those are
+// cleared first), and where each goes once the change is made: the same rules code as the real change
+// (clear them, save the config, apply the rules).
+function resorted(next, cleared) {
+  const byHand = cleared.length
+    ? db.prepare(`SELECT id, booking_date, amount_cents, counterparty, counterparty_iban, description, category, category_source FROM transactions
+                  WHERE category_source = 'manual' AND category IN (${cleared.map(() => '?').join(', ')})`).all(...cleared)
+    : [];
+  return sortWith(next, [...sortableTransactions(), ...byHand]);
 }
+const whereTheyGo = (next, name) => resorted(next, [name]).filter((m) => m.tx.category === name);
 
 const fundOf = (name) => funds().find((f) => f.category === name) ?? null;
 // What a fund keeps while its pot is off: its balance before this month's budget went in (that goes in again
@@ -279,13 +317,15 @@ export function impact(name, action) {
   };
 }
 
-// Payments out of the pot (hand-sorted ones too) and, for a delete, its tips and look-back decisions gone.
-function clearPayments(name, { forget }) {
+// Payments out of the pots (hand-sorted ones too) and, for a delete, its tips and look-back decisions gone.
+function clearPayments(names, { forget }) {
   db.exec('BEGIN');
   try {
-    db.prepare("UPDATE transactions SET category = NULL, category_source = NULL WHERE category = ? AND category_source IS NOT 'mirror'").run(name);
-    if (forget) {
-      const del = db.prepare('DELETE FROM insight_status WHERE id = ?');
+    const clear = db.prepare("UPDATE transactions SET category = NULL, category_source = NULL WHERE category = ? AND category_source IS NOT 'mirror'");
+    const del = db.prepare('DELETE FROM insight_status WHERE id = ?');
+    for (const name of names) {
+      clear.run(name);
+      if (!forget) continue;
       for (const { id } of db.prepare('SELECT id FROM insight_status').all()) {
         const creep = id.startsWith(`creep:${name}:`) && /^\d{4}-\d{2}$/.test(id.slice(`creep:${name}:`.length));
         const lookback = /^lookback:\d{4}-\d{2}:/.test(id) && id.slice(17) === name;
@@ -299,37 +339,95 @@ function clearPayments(name, { forget }) {
   }
 }
 
-// Off: back up, keep the fund's balance (worked out before the payments move), move the payments, save,
-// sort again. If it stops between moving and saving, the pot is still there and doing it again finishes it.
-// On: its kept rules sort again; payments you sorted by hand don't come back. A paused fund starts again
-// this month with what it kept (in the month it was paused, it just carries on).
-export function switchPot(name, on) {
-  const config = loadConfig();
-  checkAction(config, name, on ? 'on' : 'off');
-  if (on) {
-    if (config.offPots) config.offPots = config.offPots.filter((c) => c !== name);
-    // A default pot goes back to its place among the others; your own one to the end.
-    const order = defaultPots();
-    const before = order.includes(name) ? config.categories.findIndex((c) => order.indexOf(c) > order.indexOf(name)) : -1;
-    if (before >= 0) config.categories.splice(before, 0, name); else config.categories.push(name);
-    const f = config.funds?.[name];
-    const month = budgetPeriods().find((p) => p.end == null)?.month;
-    if (f?.pausedCents != null && month) {
-      const { pausedCents, pausedMonth, ...rest } = f;
-      // Back in the same month: no payday was missed, so it carries on as it was. Starting it again would
-      // count a payment from today twice: it's in what was kept, and it's in the pot again.
-      config.funds[name] = pausedMonth === month ? rest : { ...rest, since: month, startDate: today(), startCents: pausedCents };
-    }
-    saveConfig(config);
-    return { name, on: true, ...applyRules() };
+const thisMonth = () => budgetPeriods().find((p) => p.end == null)?.month;
+
+// [{ name, on }] → the same list, every entry checked before anything changes: one bad entry and nothing does.
+function checkSwitches(config, list) {
+  if (!Array.isArray(list)) fail(400, 'Which pots?');
+  if (list.length > 500) fail(400, 'That’s too many pots at once');
+  const seen = new Set();
+  return list.map((c) => {
+    const name = String(c?.name ?? '');
+    if (typeof c?.on !== 'boolean') fail(400, `Switch ${name} on or off?`);
+    if (seen.has(name)) fail(400, `${name} is in the list twice`);
+    seen.add(name);
+    checkAction(config, name, c.on ? 'on' : 'off');
+    return { name, on: c.on };
+  });
+}
+
+// The config once every change is made. A pot switched off keeps its fund's balance, worked out now, before
+// its payments move (without this month's budget: that goes in again the month it's switched back on).
+function planSwitches(config, changes) {
+  const month = thisMonth();
+  const off = changes.filter((c) => !c.on).map((c) => c.name);
+  const all = off.length ? funds() : [];
+  let next = config;
+  for (const { name, on } of changes) {
+    if (on) { next = switchedOn(next, name, month); continue; }
+    next = switchedOff(next, name);
+    const fund = all.find((f) => f.category === name);
+    if (fund) next.funds[name] = { ...next.funds[name], pausedCents: keptOf(fund), pausedMonth: month };
   }
-  backup('pots');
-  const fund = fundOf(name);
-  clearPayments(name, { forget: false });
-  const next = switchedOff(config, name);
-  if (fund) next.funds[name] = { ...next.funds[name], pausedCents: keptOf(fund), pausedMonth: budgetPeriods().find((x) => x.end == null)?.month };
+  return { next, off, on: changes.filter((c) => c.on).map((c) => c.name), fundsBefore: all };
+}
+
+// The numbers for the setup guide's summary, for all the changes at once (a payment never "moves" to a pot
+// that is being switched off too): the payments that leave the pots going off and where each goes, the
+// payments the pots coming on take, and what happens to budgets, funds and subscriptions.
+export function switchesImpact(list) {
+  const config = loadConfig();
+  const changes = checkSwitches(config, list);
+  const { next, off, on, fundsBefore } = planSwitches(config, changes);
+  const goingOff = new Set(off);
+  const comingOn = new Set(on);
+  const moves = changes.length ? resorted(next, off) : [];
+  const leaving = moves.filter((m) => goingOff.has(m.tx.category));
+  const entering = moves.filter((m) => comingOn.has(m.category) && m.tx.category !== m.category);
+  const count = (list, key) => {
+    const to = new Map();
+    for (const m of list) to.set(key(m), (to.get(key(m)) ?? 0) + 1);
+    return [...to].map(([pot, n]) => ({ pot, count: n })).sort((a, b) => b.count - a.count || String(a.pot).localeCompare(String(b.pot)));
+  };
+  const toPots = count(leaving.filter((m) => m.category), (m) => m.category);
+  const result = {
+    off, on,
+    payments: leaving.length,
+    byHand: leaving.filter((m) => m.tx.category_source === 'manual').length,
+    unsorted: leaving.filter((m) => !m.category).length,
+    toPots,
+    into: count(entering, (m) => m.category).map(({ pot, count: n }) => ({ pot, count: n, from: count(entering.filter((m) => m.category === pot), (m) => m.tx.category ?? null) })),
+    budgets: off.filter((n) => config.budgets?.[n] != null).map((n) => ({ pot: n, cents: config.budgets[n] })),
+    funds: off.map((n) => fundsBefore.find((f) => f.category === n)).filter(Boolean).map((f) => ({ pot: f.category, balance: f.balance })),
+    restarted: on.filter((n) => config.funds?.[n]?.pausedCents != null), // paused funds that start again
+    subscriptions: (config.subscriptions ?? []).filter((s) => goingOff.has(s.category)).length,
+  };
+  // Worth a word before going on: payments that move, or a budget, fund or subscription that's affected.
+  result.affected = !!(result.payments || entering.length || result.budgets.length || result.funds.length || result.restarted.length || result.subscriptions);
+  return result;
+}
+
+// Switch several pots off and on at once: every entry is checked first; one backup if any goes off; the
+// funds' balances worked out before anything moves; then, as for one pot, the payments of the pots going
+// off cleared in one database transaction, the config saved and the rules applied. No changes, nothing
+// happens (no backup either). If it stops between clearing and saving, doing it again finishes it.
+// On: kept rules sort again; payments you sorted by hand don't come back.
+export function switchPots(list) {
+  const config = loadConfig();
+  const changes = checkSwitches(config, list);
+  if (!changes.length) return { changed: 0 };
+  const { next, off } = planSwitches(config, changes);
+  if (off.length) {
+    backup('pots');
+    clearPayments(off, { forget: false });
+  }
   saveConfig(next);
-  return { name, on: false, ...applyRules() };
+  return { changed: changes.length, ...applyRules() };
+}
+
+export function switchPot(name, on) {
+  const { matched, uncategorised } = switchPots([{ name, on }]);
+  return { name, on, matched, uncategorised };
 }
 
 // Only your own pots. Its rules, budget, budget history, need or want, look, description and fund go; its
@@ -338,7 +436,7 @@ export function deletePot(name) {
   const config = loadConfig();
   checkAction(config, name, 'delete');
   backup('pots');
-  clearPayments(name, { forget: true });
+  clearPayments([name], { forget: true });
   saveConfig(deleted(config, name));
   return { name, ...applyRules() };
 }

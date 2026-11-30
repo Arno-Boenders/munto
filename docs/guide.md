@@ -62,7 +62,8 @@ Every category is a *pot*: a jar that fills as you spend. It works on a laptop a
 
 - **Overview:** the month as one line, *Income − Spent − Saved = Left*. Each pot shows what it spent against
   your usual (the 3-month average) or its budget. What needs you sits above the pots: transactions to sort,
-  bank access that's about to end, and last month's look-back.
+  bank access that's about to end, and last month's look-back. **+ New pot** beside the Pots heading opens the
+  Pots page's form; a new pot shows here once it has payments this month.
 - **Transactions:** grouped by day; filter by month, pot, in or out, or search. Change a pot inline and turn
   it into a rule with one click (*Always for …*).
 - **Unsorted:** everything no rule caught, one merchant at a time. Pick a pot and it becomes a rule, so next
@@ -107,6 +108,11 @@ Every category is a *pot*: a jar that fills as you spend. It works on a laptop a
     subscriptions lose their pot. The pots Munto comes with can only be switched off.
   - Both say first what will happen, with the numbers, and back up your data before they do it (to `backups/`
     in your data folder).
+  - **In the setup guide**, the Pots step (after your bank) lists every pot with its payments and the payees it
+    has most. Its switches only mark a change, and **Next** makes them all at once: if anything is affected, it
+    first says what happens to payments, budgets, funds and subscriptions, counted for all the changes together,
+    and backs up your data once. **Back** keeps what you marked without making it; leaving the guide any other
+    way drops it. **New pot** there saves the pot straight away.
 - **Rules:** your pots, rules and own IBANs, to change by hand. Rules of a switched-off pot are marked *off*.
 - **Settings:** Enable Banking, your bank, AI, income, which pages show, sample data and updates.
 

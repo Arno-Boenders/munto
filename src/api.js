@@ -1417,13 +1417,16 @@ export async function api(method, path, query, body) {
   if (path === '/api/pots' || path.startsWith('/api/pots/')) {
     const pots = await import('./pots.js');
     const name = String(body?.name ?? '');
-    if (route === 'GET /api/pots') return pots.listPots();
+    if (route === 'GET /api/pots') return pots.listPots({ payees: query.get('payees') === '1' });
     if (route === 'POST /api/pots/preview') return pots.preview(body ?? {});
     if (route === 'POST /api/pots/impact') return pots.impact(name, String(body?.action ?? ''));
+    // The setup guide: several pots at once, { changes: [{ name, on }] }. All are checked before any changes.
+    if (route === 'POST /api/pots/switches/impact') return pots.switchesImpact(body?.changes);
     const change = {
       'POST /api/pots': () => pots.createPot(body ?? {}),
       'POST /api/pots/update': () => pots.updatePot(body ?? {}),
       'POST /api/pots/switch': () => pots.switchPot(name, body?.on === true),
+      'POST /api/pots/switches': () => pots.switchPots(body?.changes),
       'POST /api/pots/delete': () => pots.deletePot(name),
     }[route];
     if (change) {
