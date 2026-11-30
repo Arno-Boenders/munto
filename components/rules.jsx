@@ -18,6 +18,7 @@ export function Rules() {
     try { await fn(); refresh(); } catch (err) { if (err.message !== 'Cancelled') toast(err.message); }
   };
 
+  const off = new Set(config.offPots ?? []); // rules of switched-off pots are kept, but skipped
   const rules = config.rules.map((r, i) => ({ r, i })).filter(({ r }) => !filter || `${r.match} ${r.category}`.toLowerCase().includes(filter));
 
   return (
@@ -58,7 +59,8 @@ export function Rules() {
                 {r.amountCents != null ? <span className="sub">{`only ${fmtMoney(r.amountCents)}`}</span> : null}
               </span>
               <span className={`rule-dir sub${r.direction ? '' : ' is-both'}`}>{r.direction === 'in' ? 'Money in' : r.direction === 'out' ? 'Money out' : 'In and out'}</span>
-              <span className="cat-inline rule-pot"><Dot category={r.category} />{r.category}</span>
+              <span className="cat-inline rule-pot"><Dot category={r.category} />{r.category}
+                {off.has(r.category) ? <span className="rule-off" title={`${r.category} is switched off under Pots: this rule sorts nothing until it’s on again`}>off</span> : null}</span>
               <button className="btn btn-ghost btn-sm rule-del" type="button" aria-label={`Delete rule ${i + 1}`} onClick={submit(async () => {
                 await api(`/api/rules/${i}`, { method: 'DELETE', body: {} });
                 toast(`Rule ${i + 1} deleted`, {

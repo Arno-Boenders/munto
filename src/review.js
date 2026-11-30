@@ -26,9 +26,11 @@ let suggestions = new Map();
 if (useAi) {
   const { suggestCategories, suggestionInput, aiName } = await import('./suggest.js');
   const { aiSettings } = await import('./ai.js');
+  const { potDescriptions } = await import('./pots.js');
   process.stdout.write(`Asking ${aiName()} for suggestions... `);
   try {
-    suggestions = await suggestCategories(suggestionInput(groups, { amounts: aiSettings().sendAmounts }), loadConfig().categories);
+    const config = loadConfig();
+    suggestions = await suggestCategories(suggestionInput(groups, { amounts: aiSettings().sendAmounts }), config.categories, potDescriptions(config));
     console.log(`got ${suggestions.size}.`);
   } catch (err) {
     console.log(`failed.\n${err.message}\nContinuing without suggestions.`);

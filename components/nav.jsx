@@ -6,12 +6,13 @@ import { useApp } from './app.jsx';
 import { Icon, THEMES, THEME_NAMES, useTheme } from './ui.jsx';
 
 // [href, key, icon, label, onPhone]: on a phone, the last ones move under "More". Trends, Where to cut,
-// Savings and Rules only show when they're switched on under Settings.
+// Savings and Rules only show when they're switched on under Settings; Pots always shows.
 const LINKS = [
   ['/', 'overview', 'jar', 'Overview', true],
   ['/transactions', 'transactions', 'list', 'Transactions', true],
   ['/review', 'review', 'inbox', 'Unsorted', true],
   ['/budget', 'budget', 'budget', 'Budget', true],
+  ['/pots', 'pots', 'pots', 'Pots', false],
   ['/trends', 'trends', 'chart', 'Trends', false],
   ['/cut', 'cut', 'scissors', 'Where to cut', false],
   ['/subscriptions', 'subscriptions', 'subscriptions', 'Subscriptions', false],

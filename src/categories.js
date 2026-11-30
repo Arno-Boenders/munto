@@ -92,56 +92,70 @@ export function fitsSub(sub, t) {
   return true;
 }
 
-function compile(config) {
+// The rules and subscriptions of a switched-off pot (`offPots`) are kept, but skipped. Only those: a rule
+// for a pot that's merely missing from `categories` sorts as it always did.
+export function compile(config) {
+  const off = new Set(config.offPots ?? []);
   // Rules with an amount are the more specific ones, so they go first ("app store, €1,00" before
-  // "app store"); otherwise the first match wins, in the order you added them.
-  const all = config.rules.map((rule) => ({ ...rule, re: new RegExp(rule.match, 'i') }));
+  // "app store"); otherwise the first match wins, in the order you added them. `index` is the rule's place
+  // in the config, so a preview can tell which rule sorted a payment.
+  const all = config.rules.map((rule, index) => ({ ...rule, index, re: new RegExp(rule.match, 'i') })).filter((r) => !off.has(r.category));
   const rules = [...all.filter((r) => r.amountCents != null), ...all.filter((r) => r.amountCents == null)];
   // A subscription sorts its own payments into its pot, before any rule: so a cloud storage
   // plan goes to Subscriptions while the apps you buy from the same store can go elsewhere.
-  const subscriptions = (config.subscriptions ?? []).filter((s) => s.match && s.category);
+  const subscriptions = (config.subscriptions ?? []).filter((s) => s.match && s.category && !off.has(s.category));
   const linked = db.prepare('SELECT iban FROM accounts WHERE iban IS NOT NULL').all().map((r) => r.iban);
   const ownIbans = new Set([...linked, ...(config.ownIbans ?? [])].map(normIban));
   return { rules, subscriptions, ownIbans, transferCategory: config.transferCategory };
 }
 
-function categoryFor(tx, { rules, subscriptions = [], ownIbans, transferCategory }) {
+// Where a transaction goes, and what sent it there (`by`: 'transfer', the subscription, the rule, or null).
+export function matchFor(tx, { rules, subscriptions = [], ownIbans, transferCategory }) {
   // Money moving between your own accounts isn't spending; keep it out of budgets.
   if (transferCategory && tx.counterparty_iban && ownIbans.has(normIban(tx.counterparty_iban))) {
-    return transferCategory;
+    return { category: transferCategory, by: 'transfer' };
   }
   const text = `${tx.counterparty ?? ''} ${tx.description ?? ''}`;
   const direction = tx.amount_cents < 0 ? 'out' : 'in';
   if (direction === 'out' && tx.booking_date) {
     const lower = text.toLowerCase();
     const sub = subscriptions.find((s) => lower.includes(s.match.toLowerCase()) && fitsSub(s, tx));
-    if (sub) return sub.category;
+    if (sub) return { category: sub.category, by: sub };
   }
   for (const rule of rules) {
     if (rule.direction && rule.direction !== direction) continue;
     if (rule.amountCents != null && Math.abs(tx.amount_cents) !== rule.amountCents) continue;
-    if (rule.re.test(text)) return rule.category;
+    if (rule.re.test(text)) return { category: rule.category, by: rule };
   }
-  return null;
+  return { category: null, by: null };
+}
+
+// The transactions the rules may sort: everything not sorted by hand (and not a PayPal mirror).
+export const sortableTransactions = () => db
+  .prepare(`
+    SELECT id, booking_date, amount_cents, counterparty, counterparty_iban, description, category, category_source FROM transactions
+    WHERE category_source IS NULL OR category_source = 'rule'
+  `)
+  .all();
+
+// What the rules in `config` make of each transaction, without saving anything: [{ tx, category, by }].
+// applyRules() writes it; the Pots page's previews and warnings count it, so their numbers come from the
+// same code as the real change.
+export function sortWith(config, transactions = sortableTransactions()) {
+  const compiled = compile(config);
+  return transactions.map((tx) => ({ tx, ...matchFor(tx, compiled) }));
 }
 
 // (Re)applies the rules to every transaction that wasn't categorised by hand.
 // Returns how many transactions are categorised by rules and how many are still uncategorised.
 export function applyRules() {
-  const compiled = compile(loadConfig());
-  const transactions = db
-    .prepare(`
-      SELECT id, booking_date, amount_cents, counterparty, counterparty_iban, description FROM transactions
-      WHERE category_source IS NULL OR category_source = 'rule'
-    `)
-    .all();
+  const results = sortWith(loadConfig());
   const update = db.prepare('UPDATE transactions SET category = ?, category_source = ? WHERE id = ?');
 
   let matched = 0;
   db.exec('BEGIN');
   try {
-    for (const tx of transactions) {
-      const category = categoryFor(tx, compiled);
+    for (const { tx, category } of results) {
       update.run(category, category ? 'rule' : null, tx.id);
       if (category) matched++;
     }
@@ -150,7 +164,7 @@ export function applyRules() {
     db.exec('ROLLBACK');
     throw err;
   }
-  return { matched, uncategorised: transactions.length - matched };
+  return { matched, uncategorised: results.length - matched };
 }
 
 const BELGIAN_CITIES = new Set([
@@ -209,9 +223,28 @@ export function checkCategory(category) {
   return category;
 }
 
+const badRequest = (message) => Object.assign(new Error(message), { status: 400, expose: true });
+
+// A new pot's name: 2 to 80 characters, not one Munto uses itself, and not already a pot, also ignoring
+// capitals and also among the switched-off ones.
+const TAKEN = new Set(['unsorted', '__none', '__new']); // Unsorted is "no pot"; the others are values in the pot menus
+export function checkNewPot(config, name) {
+  checkCategory(name);
+  if (name !== name.trim() || name.length < 2) throw badRequest('A pot’s name needs 2 to 80 characters');
+  if (TAKEN.has(name.toLowerCase())) throw badRequest(`“${name}” is taken by Munto itself. Pick another name`);
+  const off = config.offPots ?? [];
+  const same = [...config.categories, ...off].find((c) => c.toLowerCase() === name.toLowerCase());
+  if (same && off.includes(same)) throw badRequest(`${same} is switched off. Switch it on under Pots first`);
+  if (same) throw badRequest(`There’s already a pot called ${same}`);
+  return name;
+}
+
+// Every route that sorts into a pot comes through here (rules, hand sorts, income, "+ New pot…"). A
+// switched-off pot is refused, so nothing brings it back half on; an unknown one is added.
 function withCategory(config, category) {
   checkCategory(category);
-  if (!config.categories.includes(category)) config.categories.push(category);
+  if ((config.offPots ?? []).includes(category)) throw badRequest(`${category} is switched off. Switch it on under Pots first`);
+  if (!config.categories.includes(category)) config.categories.push(checkNewPot(config, category));
   return config;
 }
 

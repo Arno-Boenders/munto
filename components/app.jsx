@@ -4,6 +4,7 @@
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { errorText } from '@/lib/errors.js';
+import { setPotLooks } from '@/lib/look.js';
 
 export async function api(path, { method = 'GET', body } = {}) {
   let res;
@@ -25,6 +26,9 @@ const AppContext = createContext(null);
 export const useApp = () => useContext(AppContext);
 
 export function AppProvider({ config, uncategorised, children }) {
+  // The colours and icons you chose for pots, for look() everywhere. Set while rendering (not in an effect),
+  // so the first render, on the server too, already has them.
+  setPotLooks(config.pots);
   const router = useRouter();
   const [toastState, setToast] = useState(null); // { message, action, id }
   const toastTimer = useRef();
@@ -90,6 +94,8 @@ export function AppProvider({ config, uncategorised, children }) {
   const value = {
     config, uncategorised, toast, tip, refresh: router.refresh, router,
     suggestions, aiError, aiLoading, loadSuggestions, acceptGroups,
+    // After a pot is made, switched off or deleted, the AI's suggestions are asked again.
+    clearSuggestions: () => { setSuggestions({}); setAiError(null); },
     skipped,
     skip: (key) => setSkipped((s) => new Set(s).add(key)),
     unskip: (key) => setSkipped((s) => { const next = new Set(s); next.delete(key); return next; }),
