@@ -22,6 +22,11 @@ function makeJwt(creds) {
   return `${unsigned}.${signature}`;
 }
 
+// Enable Banking's name for what went wrong ("ASPSP_ERROR": the bank itself failed), when it gives one.
+function errorCode(text) {
+  try { return JSON.parse(text)?.error ?? null; } catch { return null; }
+}
+
 async function request(method, path, body, creds) {
   const res = await fetch(API + path, {
     method,
@@ -32,7 +37,7 @@ async function request(method, path, body, creds) {
     body: body ? JSON.stringify(body) : undefined,
   });
   const text = await res.text();
-  if (!res.ok) throw new Error(`Enable Banking ${method} ${path} failed (${res.status}): ${text}`);
+  if (!res.ok) throw Object.assign(new Error(`Enable Banking ${method} ${path} failed (${res.status}): ${text}`), { code: errorCode(text) });
   return text ? JSON.parse(text) : null;
 }
 
