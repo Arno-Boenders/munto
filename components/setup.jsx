@@ -246,7 +246,8 @@ function BankStep({ state }) {
 }
 
 // Which AI sorts what your rules don't: Claude Code, the Claude API, OpenAI, Gemini, Perplexity, Ollama, or off. Keys are
-// saved in your data folder and only ever sent to that provider; the page only ever sees their last 4 characters.
+// saved in the system keychain (or the data folder without one) and only ever sent to that provider; the page
+// only ever sees their last 4 characters.
 export function AiStep({ onSaved }) {
   const { toast } = useApp();
   const [status, setStatus] = useState(null);
@@ -326,6 +327,7 @@ export function AiStep({ onSaved }) {
           {needsKey ? (
             <label className="field-col"><span>{`${p.name} key`}</span>
               <input type="password" value={key} onChange={(e) => setKey(e.target.value)} placeholder={savedKey ? `Saved (…${savedKey.slice(-4)}): type a new one to replace it` : p.keyHint} autoComplete="off" spellCheck={false} />
+              {status.keyStore?.[provider] ? <span className="sub">{keyPlace(status.keyStore[provider], status.keychain)}</span> : null}
               {p.keysUrl ? <button className="link-btn" type="button" onClick={() => window.open(p.keysUrl, '_blank', 'noopener')} style={{ justifySelf: 'start' }}>Get a key</button> : null}
             </label>
           ) : null}
@@ -359,9 +361,18 @@ export function AiStep({ onSaved }) {
         <button className="btn btn-ink" type="button" onClick={save} disabled={!ready || !!busy}><Icon name="check" />{busy === 'save' ? 'Saving…' : 'Save'}</button>
       </div>
       {result ? <p className={result.ok ? 'setup-note' : 'link-error'} role={result.ok ? 'status' : 'alert'}>{result.ok ? <Icon name="check" /> : null}{result.text}</p> : null}
-      <p className="sub">Keys stay in your data folder and only go to that provider.</p>
+      <p className="sub">Keys stay on this computer and only go to that provider.</p>
     </>
   );
+}
+
+// Where a saved key is kept (src/keychain.js).
+function keyPlace(store, keychain) {
+  if (store === 'keychain') return 'Saved in your Keychain';
+  if (store === 'dpapi') return 'Saved encrypted for your Windows account';
+  if (store === 'secret-service') return 'Saved in your keyring';
+  return keychain === 'file' ? 'Saved in a file in your data folder (no keychain found)'
+    : 'Saved in a file in your data folder: the keychain didn’t take it. Save the key again to try again.';
 }
 
 function IncomeStep() {

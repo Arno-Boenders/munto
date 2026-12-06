@@ -1106,7 +1106,7 @@ export async function api(method, path, query, body) {
     const withSaved = (b) => {
       const s = loadSettings().ai ?? {};
       if (!Object.hasOwn(ai.PROVIDERS, b.provider)) throw new Error('Unknown AI provider');
-      return { provider: b.provider, model: b.model || s.models?.[b.provider] || null, key: b.key || s.keys?.[b.provider] || process.env[ai.ENV_KEYS[b.provider]] || null,
+      return { provider: b.provider, model: b.model || s.models?.[b.provider] || null, key: b.key || ai.savedKey(b.provider) || process.env[ai.ENV_KEYS[b.provider]] || null,
         ollamaUrl: ai.checkOllamaUrl(b.ollamaUrl || s.ollamaUrl || 'http://127.0.0.1:11434') };
     };
     try {

@@ -149,6 +149,13 @@ the Claude API, OpenAI, Google Gemini, Perplexity (each with an API key), or a l
 (nothing leaves your computer). Only merchant names and amounts (or monthly totals) are sent, with your pots'
 names and what you wrote under *What goes in here?*, never IBANs or balances, and every answer is checked before you see it. You approve everything. See `src/ai.js`.
 
+An API key is kept in your system's keychain: the Keychain on macOS, encrypted for your Windows account on
+Windows, and your keyring through `secret-tool` on Linux. Under the key field, Settings says where yours is.
+Without a keychain (Linux without `secret-tool`), it stays in `settings.json` in your data folder. Each data
+folder has its own keys, so a test folder (`MUNTO_DATA_DIR`) never replaces your real one. An environment
+variable (`ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, `GEMINI_API_KEY`, `PERPLEXITY_API_KEY`) still works when no
+key is saved.
+
 ## Months, income and savings
 
 **Months run from payday to payday.** "November" starts the day your November salary lands (the biggest
@@ -243,7 +250,8 @@ What it does by itself:
 
 Everything that's yours lives in one folder, shared by `npm run ui`, the command line and the desktop app:
 `budget.db` (all transactions, accounts and decisions), `categories.json` (pots, rules, budgets,
-subscriptions, funds) and `settings.json` (Enable Banking and AI), with your Enable Banking key next to them.
+subscriptions, funds) and `settings.json` (Enable Banking and AI, but not your AI keys: those are in your
+system's keychain), with your Enable Banking key next to them.
 
 | | |
 |---|---|

@@ -11,9 +11,11 @@
 //   ollama       a local model through Ollama: nothing leaves your computer
 //   off          rules and sorting by hand still do everything
 import { execFileSync, spawn, spawnSync } from 'node:child_process';
+import { randomBytes } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
+import { checkSecret, readSecret, saveSecret, where as keychainWhere } from './keychain.js';
 import { loadSettings, saveSettings } from './settings.js';
 
 export const PROVIDERS = {
@@ -72,12 +74,67 @@ export const claudeCodeFound = () => {
   return cliFound;
 };
 
+// ---------- keys ----------
+// A key goes into the system keychain (keychain.js), under "<keychainId>:<provider>": the id is random per data
+// folder, so a test folder never overwrites your real key, and a copied folder asks for the key again.
+// settings.json keeps only where each key is (keyStore), its last 4 characters for the Settings page
+// (keyHints) and, on Windows, the encrypted key (sealedKeys). Without a keychain, or when it won't take
+// the key, it stays in settings.json (600) under `keys`, as before: a key is never lost.
+
+const keyName = (s, provider) => `${s.keychainId}:${provider}`;
+const hintOf = (key) => `…${key.slice(-4)}`;
+const withoutKey = (map, provider) => {
+  const rest = { ...(map ?? {}) };
+  delete rest[provider];
+  return Object.keys(rest).length ? rest : undefined;
+};
+
+// Puts one key where it's safest, changing the `ai` settings in place (saved by the caller).
+function storeKey(s, provider, key) {
+  if (!/^[0-9a-f]{16}$/.test(s.keychainId ?? '')) s.keychainId = randomBytes(8).toString('hex');
+  let stored = null;
+  try { stored = saveSecret(keyName(s, provider), key, { version: hintOf(key) }); } catch { /* no keychain, locked or refused: the file */ }
+  s.keyStore = { ...(s.keyStore ?? {}), [provider]: stored ? stored.where : 'file' };
+  s.keyHints = { ...(s.keyHints ?? {}), [provider]: hintOf(key) };
+  s.sealedKeys = stored?.sealed ? { ...(s.sealedKeys ?? {}), [provider]: stored.sealed } : withoutKey(s.sealedKeys, provider);
+  s.keys = stored ? withoutKey(s.keys, provider) : { ...(s.keys ?? {}), [provider]: key };
+  for (const k of ['sealedKeys', 'keys']) if (s[k] === undefined) delete s[k];
+}
+
+// Keys an older version left in settings.json (no keyStore yet) move to the keychain, once: each is saved,
+// read back, and only then taken out of the file. One that doesn't make it stays in the file, marked as
+// such, until you save it again. Returns the `ai` settings.
+function loadAi() {
+  const settings = loadSettings();
+  const s = settings.ai ?? {};
+  const old = Object.keys(s.keys ?? {}).filter((p) => Object.hasOwn(ENV_KEYS, p) && !s.keyStore?.[p]);
+  if (!old.length) return s;
+  for (const p of old) {
+    const key = s.keys[p];
+    let fits = typeof key === 'string';
+    try { checkSecret(key); } catch { fits = false; }
+    if (fits) storeKey(s, p, key);
+    else s.keyStore = { ...(s.keyStore ?? {}), [p]: 'file' };
+  }
+  saveSettings(settings);
+  return s;
+}
+
+// The saved key for a provider (from the keychain or the file), or null.
+function keyFrom(s, provider) {
+  const store = s.keyStore?.[provider];
+  if (!store || store === 'file') return s.keys?.[provider] || null;
+  if (store !== keychainWhere() || !s.keychainId) return null; // saved on another kind of system
+  return readSecret(keyName(s, provider), { sealed: s.sealedKeys?.[provider], version: s.keyHints?.[provider] });
+}
+export const savedKey = (provider) => keyFrom(loadAi(), provider);
+
 // The current choice. Off until you choose one on the Settings page, even when Claude Code is installed:
 // nothing about your money goes to an AI you didn't pick.
 export function aiSettings(env = process.env) {
-  const s = loadSettings().ai ?? {};
+  const s = loadAi();
   const provider = known(s.provider) ? s.provider : 'off';
-  const key = PROVIDERS[provider].needsKey ? (s.keys?.[provider] || env[ENV_KEYS[provider]] || null) : null;
+  const key = PROVIDERS[provider].needsKey ? (keyFrom(s, provider) || env[ENV_KEYS[provider]] || null) : null;
   const model = s.models?.[provider] || (provider === 'claude-code' ? env.SUGGEST_MODEL || 'sonnet' : provider === 'anthropic' ? 'claude-opus-5-5' : null);
   return {
     provider, model, key, ollamaUrl: s.ollamaUrl || OLLAMA, chosen: known(s.provider),
@@ -103,32 +160,42 @@ export function aiMissingMessage(ai = aiSettings()) {
   return 'Pick a model under Settings → Sorting with AI.';
 }
 
-// Saves the choice. A key is only replaced when a new one is given; keys stay in settings.json (600).
+// Saves the choice. A key is only replaced when a new one is given, and goes into the keychain (see above).
 export function saveAi({ provider, model, key, ollamaUrl, sendAmounts, auto }) {
   if (!known(provider)) throw new Error('Unknown AI provider');
+  const newKey = key && PROVIDERS[provider].needsKey ? String(key).trim() : null;
+  if (newKey) checkSecret(newKey);
   const settings = loadSettings();
   const ai = settings.ai ?? {};
   ai.provider = provider;
   if (typeof sendAmounts === 'boolean') ai.sendAmounts = sendAmounts;
   if (typeof auto === 'boolean') ai.auto = auto;
   if (model) ai.models = { ...(ai.models ?? {}), [provider]: String(model).trim() };
-  if (key && PROVIDERS[provider].needsKey) ai.keys = { ...(ai.keys ?? {}), [provider]: String(key).trim() };
+  if (newKey) storeKey(ai, provider, newKey);
   if (provider === 'ollama' && ollamaUrl) ai.ollamaUrl = checkOllamaUrl(ollamaUrl);
   settings.ai = ai;
   saveSettings(settings);
 }
 
-// What the Settings page may show about the choice: never the keys themselves.
+// What the Settings page may show about the choice: never the keys themselves. `keyStore` says where each
+// saved key is ('keychain', 'dpapi', 'secret-service' or 'file'), and `keychain` what this computer has.
 export function aiStatus() {
   const ai = aiSettings();
   const s = loadSettings().ai ?? {};
+  const store = (p) => {
+    const where = s.keyStore?.[p] ?? (s.keys?.[p] ? 'file' : null);
+    return where === 'file' ? (s.keys?.[p] ? 'file' : null) : where === keychainWhere() ? where : null;
+  };
   return {
     provider: ai.provider, model: ai.model, chosen: ai.chosen, configured: aiConfigured(ai), name: aiName(ai),
     claudeCode: claudeCodeFound(), ollamaUrl: ai.ollamaUrl, sendAmounts: ai.sendAmounts, auto: ai.auto,
     keys: Object.fromEntries(Object.keys(ENV_KEYS).map((p) => {
-      const k = s.keys?.[p] || process.env[ENV_KEYS[p]];
-      return [p, k ? `…${k.slice(-4)}` : null];
+      const saved = store(p) === 'file' ? hintOf(String(s.keys[p])) : store(p) ? s.keyHints?.[p] : null;
+      const env = process.env[ENV_KEYS[p]];
+      return [p, saved || (env ? hintOf(env) : null)];
     })),
+    keyStore: Object.fromEntries(Object.keys(ENV_KEYS).map((p) => [p, store(p)])),
+    keychain: keychainWhere(),
     models: s.models ?? {},
     providers: Object.entries(PROVIDERS).map(([id, p]) => ({
       id, name: p.name, needsKey: p.needsKey, keyHint: p.keyHint ?? null, keysUrl: p.keysUrl ?? null,

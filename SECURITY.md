@@ -11,8 +11,19 @@ app protects itself, including what it doesn't do.
   only by your account (700, files 600). Backups go in `backups/` inside it, just as private.
 - **Your Enable Banking key** (`enablebanking.pem` in your data folder when set up on the Settings page, or
   `secrets/` with `.env`) is never sent anywhere; it only signs requests to Enable Banking.
-- **AI API keys** (if you use the Claude API, OpenAI, Gemini or Perplexity) are saved in `settings.json` in your data
-  folder (600) and only ever sent to that provider. The app's pages only see their last 4 characters.
+- **AI API keys** (if you use the Claude API, OpenAI, Gemini or Perplexity) are kept in your system's keychain,
+  never on a command line, and only ever sent to that provider (`src/keychain.js`). The app's pages only see
+  their last 4 characters.
+  - **macOS:** your login Keychain, under "Munto".
+  - **Windows:** encrypted for your Windows account (DPAPI); the encrypted text is in `settings.json`, and only
+    your account on that computer can decrypt it.
+  - **Linux:** your keyring (GNOME Keyring or KWallet) through `secret-tool`. Without it, or when the keychain
+    won't take the key, the key stays in `settings.json` in your data folder (600), and the Settings page
+    says so.
+
+  Each data folder has its own keys, so a copy of the folder (a backup, Time Machine, a cloud-synced folder)
+  holds no AI key in plain text, and on another computer Munto asks for the key again. Keys saved by an older version move to the keychain the
+  first time a newer one runs, and are only taken out of the file once the keychain gives them back.
 - There is no Munto server, account or telemetry. Nothing is uploaded.
 
 ## What leaves your computer
@@ -65,8 +76,8 @@ app protects itself, including what it doesn't do.
   opens its page on GitHub. For a copy from source, the Update button only pulls from a GitHub repository over https (the one this
   copy follows), with git's riskier options off, and never over changes of your own; but it trusts that
   repository. Releases signed with a key the app checks are on the roadmap.
-- **Keys are files** (the Enable Banking key and AI API keys, readable only by you) for now; moving them to
-  the system keychain is on the roadmap.
+- **The Enable Banking key is a file** (`enablebanking.pem`, readable only by you) for now; moving it to the
+  system keychain is on the roadmap. On Linux without a keyring, AI keys are files too (see above).
 
 ## Reporting a problem
 
