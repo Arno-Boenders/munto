@@ -1,0 +1,38 @@
+# Changelog
+
+What changed in each version of Munto, newest first. Each version's section is also its release notes on
+GitHub.
+
+## Unreleased
+
+- A new version brings your database up to date once, with a backup from just before
+- This changelog, which is also each release's notes
+
+## 0.5.0 (2026-12-01)
+
+- Click a transaction to see it in full, in a side panel
+- Rent paid to a person is found, and the page is now Recurring costs
+- Sports and Taxes are now pots of their own
+- You choose your pots while setting up, and add one from the Overview
+- Changing pots no longer pushes out your older daily backups
+- When your bank fails during a sync, Munto says so in plain words
+- You can make your own pots, and switch off the ones you don't use
+
+## 0.4.3 (2026-11-25)
+
+- You can see when the AI is busy suggesting pots
+
+## 0.4.2 (2026-11-25)
+
+- The update check only accepts this project's own release pages
+- The bank's window doesn't carry the link's secret, and its tab can't steer Munto's
+- The Download button's tab can't steer Munto's
+- A downloaded copy says when a new version is out, with a link to download it
+
+## 0.4.1 (2026-11-24)
+
+- Connecting a bank in the desktop app opens its own window again, in front
+
+## 0.4.0 (2026-11-24)
+
+- The first public version

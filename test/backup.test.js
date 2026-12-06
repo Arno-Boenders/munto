@@ -43,3 +43,13 @@ test('backups before pot changes have their own limit: they never push out daily
   assert.equal(kept.length, 14);
   assert.ok(named('manual').length >= 1, 'the one you made is kept');
 });
+
+test('backups before a migration share the 14 of the daily and update ones', () => {
+  const named = (reason) => readdirSync(backupsDir()).filter((n) => n.endsWith(`-${reason}`));
+  const oldestDaily = named('daily').sort()[0];
+  for (let m = 0; m < 3; m++) backup('migration', new Date(2026, 9, 23, 8, m, 0));
+  assert.equal(named('migration').length, 3);
+  assert.equal(named('daily').length + named('update').length + named('migration').length, 14);
+  assert.ok(!named('daily').includes(oldestDaily), 'the oldest daily one made room');
+  assert.equal(named('pots').length, 14, 'the pot ones are counted on their own');
+});

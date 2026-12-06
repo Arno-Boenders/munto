@@ -13,12 +13,11 @@ tips on where to cut, and trends. Click a transaction to see all of it in a side
 
 **What's next**, in suggested order (details in the sections):
 
-1. Numbered database migrations and a changelog (§5d)
-2. Try it on a real Windows PC, and a Node-only certificate for browser mode (§5c)
-3. AI keys in the system keychain (§6)
-4. Other countries, then Dutch and French (§5c)
-5. One-command start (§5b)
-6. Signed downloads and auto-updates (§6, stage 3)
+1. Try it on a real Windows PC, and a Node-only certificate for browser mode (§5c)
+2. AI keys in the system keychain (§6)
+3. Other countries, then Dutch and French (§5c)
+4. One-command start (§5b)
+5. Signed downloads and auto-updates (§6, stage 3)
 
 ---
 
@@ -379,9 +378,9 @@ can guide it:
       suggestions", bugs) and a pull request checklist, all asking for made-up data only.
 - [x] **README for strangers** (built; the details moved to `docs/guide.md`): screenshots (with sample data,
       never real data), a 30-second "what is this", a privacy section up front, then setup.
-- [ ] **Versioning + changelog**, and DB migrations that are safe to run on every start. Version numbers and
-      GitHub releases with generated notes exist. Still to do: a `CHANGELOG.md`, and turning the informal
-      `ALTER TABLE` checks in `src/db.js` into a numbered list.
+- [x] **Versioning + changelog**, and DB migrations that are safe to run on every start (built):
+      `CHANGELOG.md`, whose section for a version becomes its release notes, and a numbered list of
+      migrations in `src/migrations.js`, run once per database with a backup first.
 
 ### Open questions
 - Repo name / product name? Settled: **Munto** (see §6).
