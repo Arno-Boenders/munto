@@ -16,7 +16,7 @@ writeFileSync(join(dir, 'enablebanking.pem'), pem);
 writeFileSync(join(dir, 'settings.json'), JSON.stringify({
   enableBanking: { appId: 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee', country: 'BE', redirectUrl: 'https://localhost:3443/callback' },
   ai: { provider: 'openai', models: { openai: 'gpt-x' }, keychainId: '0123456789abcdef', keyStore: { openai: 'dpapi' }, keyHints: { openai: '…1234' },
-    sealedKeys: { openai: 'c2VhbGVk' }, keys: { gemini: 'AIza-made-up-key' } },
+    sealedKeys: { openai: 'c2VhbGVk' }, keys: { gemini: 'fake-gemini-made-up-key' } },
   backup: { id: 'fedcba9876543210', cloud: { folder: '/somewhere/only/here' } },
 }));
 
@@ -49,7 +49,7 @@ test('settings travel without what only works on this computer: no AI keys, no b
   assert.equal(s.enableBanking.appId, 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee');
   assert.deepEqual(s.ai, { provider: 'openai', models: { openai: 'gpt-x' } });
   assert.equal(s.backup, undefined);
-  for (const gone of ['c2VhbGVk', 'AIza-made-up', '0123456789abcdef', '/somewhere/only/here']) assert.ok(!files['settings.json'].includes(gone), gone);
+  for (const gone of ['c2VhbGVk', 'fake-gemini-made-up', '0123456789abcdef', '/somewhere/only/here']) assert.ok(!files['settings.json'].includes(gone), gone);
 });
 
 test('the wrong passphrase opens nothing', async () => {
