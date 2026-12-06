@@ -79,6 +79,19 @@ touched. Money logic (months, budgets, savings, sorting, imports) gets a test wi
   [PRODUCT.md](PRODUCT.md) has the product's principles.
 - **Comments** say why, not what the next line does.
 
+## Changing the database
+
+Every version of Munto has to open the database an older one left behind. The tables are made and changed
+by the numbered list in `src/migrations.js`: a database remembers the last one it had (`PRAGMA user_version`),
+and every start runs the ones it hasn't had yet, once, with a backup first.
+
+- **Add a migration to the end** of the list, with the next number and a short name. Never edit one that's
+  in a release: databases that already ran it won't run it again.
+- **Only add; never drop or rename** a table or column that an older version reads. If an update fails,
+  Munto goes back to the version you had, on a database the new version has already changed.
+- **Add a test** in `test/migrations.test.js` that starts from the shape before your migration (made-up rows
+  only) and checks the shape and the rows after it.
+
 ## Pull requests
 
 - Open an issue first for anything big, so we can agree on the approach.
@@ -99,10 +112,15 @@ touched. Money logic (months, budgets, savings, sorting, imports) gets a test wi
 
 ## Making a release (maintainers)
 
-Set `"version"` in `package.json` in a pull request, merge it, then tag `main` and push the tag
-(`git tag v0.4.0 && git push origin v0.4.0`). The *Release* workflow builds the downloads on macOS, Windows
-and Linux into a draft release, to check and publish by hand. `npm run dist` builds the ones for your own
-computer into `dist/`.
+Set `"version"` in `package.json` in a pull request, and in the same pull request rename `## Unreleased` in
+[CHANGELOG.md](CHANGELOG.md) to the new version and its date (`## 0.6.0 (2026-12-15)`), with a new, empty
+`## Unreleased` above it. Merge it, then tag `main` and push the tag (`git tag v0.6.0 && git push origin
+v0.6.0`). The *Release* workflow builds the downloads on macOS, Windows and Linux into a draft release, with
+that version's section of the changelog as its notes, to check and publish by hand. `npm run dist` builds the
+ones for your own computer into `dist/`.
+
+A pull request that changes something people notice adds a line under `## Unreleased`, the same sentence as
+its commit subject.
 
 ## Security
 

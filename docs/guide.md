@@ -233,9 +233,10 @@ What it does by itself:
   access ends, and when a new version is out. A downloaded copy can't update itself: it opens the new version's
   page on GitHub, and you install it over the old one (your data stays where it is). Built from source,
   **Update** does it for you.
-- **Backups** in `backups/` in your data folder: one before the first sync of each day and one before each
-  update (the last 14 are kept), one before a pot is switched off or deleted (the last 14 of those, counted
-  separately), plus the ones you make from the menu (kept).
+- **Backups** in `backups/` in your data folder: one before the first sync of each day, one before each
+  update and one before a new version changes how the database is laid out (the last 14 of these are kept),
+  one before a pot is switched off or deleted (the last 14 of those, counted separately), plus the ones you
+  make from the menu (kept).
 - **Claude Code** is found the way your terminal finds it, even when Munto is opened from the Dock.
 
 ## Your data folder

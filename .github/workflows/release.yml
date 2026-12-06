@@ -35,12 +35,20 @@ jobs:
     permissions:
       contents: write
     steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.TAG }}
+          persist-credentials: false
+      # The notes are that version's section of CHANGELOG.md (between "## 0.5.0 (…)" and the next "## "),
+      # or GitHub's generated ones if it has none.
       - name: Create the draft release (once)
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          awk -v v="${TAG#v}" '/^## / { if (on) exit; on = ($2 == v); next } on' CHANGELOG.md > "$RUNNER_TEMP/notes.md" || true # a tag from before the changelog
+          if grep -q '[^[:space:]]' "$RUNNER_TEMP/notes.md"; then notes=(--notes-file "$RUNNER_TEMP/notes.md"); else notes=(--generate-notes); fi
           gh release view "$TAG" -R "$GITHUB_REPOSITORY" > /dev/null 2>&1 ||
-            gh release create "$TAG" -R "$GITHUB_REPOSITORY" --draft --generate-notes --verify-tag --title "$TAG"
+            gh release create "$TAG" -R "$GITHUB_REPOSITORY" --draft "${notes[@]}" --verify-tag --title "$TAG"
 
   build:
     needs: draft
