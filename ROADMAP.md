@@ -14,10 +14,9 @@ tips on where to cut, and trends. Click a transaction to see all of it in a side
 **What's next**, in suggested order (details in the sections):
 
 1. Try it on a real Windows PC, and a Node-only certificate for browser mode (§5c)
-2. AI keys in the system keychain (§6)
-3. Other countries, then Dutch and French (§5c)
-4. One-command start (§5b)
-5. Signed downloads and auto-updates (§6, stage 3)
+2. Other countries, then Dutch and French (§5c)
+3. One-command start (§5b)
+4. Signed downloads and auto-updates (§6, stage 3)
 
 ---
 
@@ -348,8 +347,8 @@ can guide it:
       Still to do: formatting already uses `Intl`, so make the locale/currency configurable instead of
       fixed `nl-BE` / EUR.
 - [x] **AI provider choice** (built: Settings → Sorting with AI, `src/ai.js`: Claude Code, the Claude, OpenAI,
-      Gemini and Perplexity APIs, Ollama, or off; subscription CLIs other than Claude Code and the keychain
-      still to do): people use different AI. Support the main ones, chosen in one setting, and
+      Gemini and Perplexity APIs, Ollama, or off, with keys in the system keychain; subscription CLIs other
+      than Claude Code still to do): people use different AI. Support the main ones, chosen in one setting, and
       keep everything working with AI off. See *AI providers* in §6 for the list and how it works.
 - [x] **Windows** (built: points 1–7 and CI on Windows; still to do: try it on a real Windows PC, and point 8, a Node-only certificate for browser mode). Works already:
       the pages, database, data folder (`%APPDATA%\Munto`), backups, bank linking in the app window,
@@ -397,8 +396,10 @@ can guide it:
 > **Status: built**, stages 1 and 2 of *Shipping it* below: `npm run app:install` from source with an
 > **Update** button, the data folder, bank linking in the app window, the menu-bar/tray icon, morning
 > sync, notifications and daily backups. From stage 3: unsigned downloads for macOS, Windows and Linux,
-> which say when a new version is out, and CSV import. **Still to do:** AI keys in the system keychain,
-> signed downloads with auto-updates, and the *Later* items (hosted token server, database encryption).
+> which say when a new version is out, CSV import, and AI keys in the system keychain (`src/keychain.js`:
+> the Keychain on macOS, DPAPI on Windows, `secret-tool` on Linux, else the data folder). **Still to do:**
+> the Enable Banking key in the keychain, signed downloads with auto-updates, and the *Later* items (hosted
+> token server, database encryption).
 
 ### Why
 Before the desktop app you needed a terminal, Node, `npm install`, a `.env` file and a self-signed certificate. A desktop app

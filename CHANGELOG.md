@@ -5,6 +5,7 @@ GitHub.
 
 ## Unreleased
 
+- Your AI key is kept in your system's keychain, not in a file
 - A new version brings your database up to date once, with a backup from just before
 - This changelog, which is also each release's notes
 

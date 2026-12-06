@@ -112,7 +112,7 @@ test('a provider error says who and why, and an answer in the wrong shape is cau
   await assert.rejects(ai.runModel('p', { system: 's', schema: SCHEMA }, { provider: 'openai', key: 'k', model: 'gpt-x' }), /expected format/);
 });
 
-test('saving the choice: the key stays in settings.json, and the status never shows it', () => {
+test('saving the choice: the key goes to the keychain (a fake one here), and the status never shows it', () => {
   ai.saveAi({ provider: 'openai', model: 'gpt-x', key: 'sk-secret-1234' });
   const s = ai.aiSettings();
   assert.deepEqual([s.provider, s.model, s.key, ai.aiConfigured(s), ai.aiName(s)], ['openai', 'gpt-x', 'sk-secret-1234', true, 'OpenAI']);
@@ -121,8 +121,21 @@ test('saving the choice: the key stays in settings.json, and the status never sh
   const status = JSON.stringify(ai.aiStatus());
   assert.ok(!status.includes('sk-secret'), 'never the key itself');
   assert.equal(ai.aiStatus().keys.openai, '…1234');
-  assert.match(readFileSync(join(dir, 'settings.json'), 'utf8'), /"provider": "openai"/);
+  assert.equal(ai.aiStatus().keyStore.openai, 'keychain');
+  const file = readFileSync(join(dir, 'settings.json'), 'utf8');
+  assert.match(file, /"provider": "openai"/);
+  assert.ok(!file.includes('sk-secret'), 'not in settings.json');
   assert.throws(() => ai.saveAi({ provider: 'ollama', ollamaUrl: 'file:///etc' }), /http/);
+});
+
+test('an environment variable still works when no key is saved', () => {
+  ai.saveAi({ provider: 'gemini', model: 'gemini-x' });
+  assert.equal(ai.aiSettings({ GEMINI_API_KEY: 'AIza-env-key-5678' }).key, 'AIza-env-key-5678');
+  process.env.GEMINI_API_KEY = 'AIza-env-key-5678';
+  try {
+    assert.equal(ai.aiStatus().keys.gemini, '…5678');
+    assert.equal(ai.aiStatus().keyStore.gemini, null, 'not saved anywhere by Munto');
+  } finally { delete process.env.GEMINI_API_KEY; }
 });
 
 test('Ollama only on this computer or your own network; odd provider names are refused', () => {
