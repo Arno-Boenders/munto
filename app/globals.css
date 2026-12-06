@@ -663,7 +663,26 @@ button.sort-who { display: block; padding: 0; border: 0; background: none; text-
 .ai-choice > span > span { font-size: 12.5px; color: var(--muted); line-height: 1.4; }
 .setup-sent { margin: 0; font-size: 13px; font-weight: 600; color: var(--ink); }
 .setup-form input[type="password"] { height: 36px; padding: 0 10px; border: 1px solid var(--rule-strong); border-radius: var(--pill); background: var(--sheet); color: var(--ink); font: inherit; width: 100%; }
-.setup-updates, .setup-features { margin-top: 16px; scroll-margin-top: 16px; }
+.setup-updates, .setup-features, .setup-backups { margin-top: 16px; scroll-margin-top: 16px; }
+/* Settings → Backups: three short parts, each a small heading over its text and buttons. */
+.backup-body { display: grid; gap: 10px; font-size: 14px; line-height: 1.55; color: var(--ink-2); }
+.backup-body p { margin: 0; }
+.backup-body b { color: var(--ink); }
+.backup-body h3 { margin: 10px 0 0; font-size: 14px; font-weight: 650; color: var(--ink); }
+.backup-body code { overflow-wrap: anywhere; }
+.backup-warn { margin: 0; color: var(--need) !important; font-weight: 600; }
+.backup-path { display: flex; flex-wrap: wrap; gap: 8px; max-width: 620px; }
+.backup-path input { flex: 1 1 260px; min-width: 0; height: 32px; padding: 0 10px; border: 1px solid var(--rule-strong); border-radius: var(--pill); background: var(--sheet); color: var(--ink); font: inherit; font-size: 13.5px; }
+.welcome-restore { margin: 18px 0 0; font-size: 14px; color: var(--muted); }
+/* The recovery note: on paper only, and then nothing else of the page. */
+.recovery-note { display: none; }
+@media print {
+  body.printing-note * { visibility: hidden; }
+  body.printing-note .recovery-note, body.printing-note .recovery-note * { visibility: visible; }
+  body.printing-note .recovery-note { display: block; position: fixed; inset: 0; padding: 48px; background: #fff; color: #000; font-size: 14pt; line-height: 1.5; }
+  .recovery-note h1 { font-size: 20pt; margin: 0 0 24px; }
+  .recovery-note .recovery-pass { font-family: ui-monospace, "SF Mono", Menlo, monospace; font-size: 18pt; padding: 16px; border: 2px solid #000; overflow-wrap: anywhere; white-space: pre-wrap; }
+}
 .feature-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; }
 .feature-list .check { align-items: flex-start; }
 .feature-list .check input { margin-top: 3px; flex: none; }

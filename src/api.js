@@ -1119,6 +1119,56 @@ export async function api(method, path, query, body) {
     }
   }
 
+  // Backups to take to another computer (Settings → Backups, and Restore in the setup guide): the passphrase,
+  // the cloud folder, Export backup and Restore. The passphrase only ever comes in a request's body, and never
+  // goes back out; the backup file goes both ways as base64.
+  if (path === '/api/backup' || path.startsWith('/api/backup/')) {
+    const cloud = await import('./cloud.js');
+    const bundle = await import('./bundle.js');
+    const typed = (p) => (typeof p === 'string' && p ? p : null);
+    try {
+      if (route === 'GET /api/backup') return cloud.backupStatus();
+      if (route === 'POST /api/backup/passphrase') {
+        cloud.savePassphrase(body?.passphrase);
+        return cloud.backupStatus();
+      }
+      if (route === 'POST /api/backup/export') {
+        const passphrase = typed(body?.passphrase) ?? cloud.savedPassphrase();
+        if (!passphrase) throw new HttpError(400, 'Type the backup passphrase');
+        const file = await bundle.makeBundle(passphrase);
+        return { name: bundle.bundleName(), data: file.toString('base64') };
+      }
+      if (route === 'POST /api/backup/restore') {
+        const data = body?.data;
+        if (typeof data !== 'string' || !data || !/^[A-Za-z0-9+/]+={0,2}$/.test(data)) throw new HttpError(400, 'Choose the backup file (.mbak) to restore');
+        const passphrase = typed(body?.passphrase) ?? cloud.savedPassphrase();
+        if (!passphrase) throw new HttpError(400, 'Type the passphrase this backup was made with');
+        const result = await bundle.restoreBundle(Buffer.from(data, 'base64'), passphrase);
+        suggestionCache.clear();
+        insightAiCache.clear();
+        return { ok: true, app: result.app, safetyBackup: result.safetyBackup };
+      }
+      // The desktop app's folder picker; in the browser the path is typed.
+      if (route === 'POST /api/backup/folder/choose') {
+        if (typeof globalThis.__muntoApp?.chooseFolder !== 'function') throw new HttpError(400, 'Type the folder’s path instead');
+        return { folder: (await globalThis.__muntoApp.chooseFolder()) ?? null };
+      }
+      if (route === 'POST /api/backup/folder') {
+        const folder = body?.folder == null || body.folder === '' ? null : body.folder;
+        cloud.setCloudFolder(folder);
+        if (folder != null) await cloud.copyToCloud(); // the first copy right away, so you see it works
+        return cloud.backupStatus();
+      }
+      if (route === 'POST /api/backup/copy') {
+        await cloud.copyToCloud();
+        return cloud.backupStatus();
+      }
+    } catch (err) {
+      if (err instanceof bundle.BundleError) throw new HttpError(400, err.message);
+      throw err;
+    }
+  }
+
   // Updates: is there a newer version on GitHub, and (in the desktop app) update and restart.
   if (route === 'GET /api/update') {
     const { checkForUpdate } = await import('./updates.js');

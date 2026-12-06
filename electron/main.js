@@ -2,7 +2,7 @@
 // on 127.0.0.1, and opens a window on it. Nothing else changes: the pages, the API and the database code
 // are the web app's. background.js adds the menu-bar icon, the morning sync, notifications and backups.
 // Run with `npm run app` (builds the UI into .next-app/ first), or install it with `npm run app:install`.
-import { app, BrowserWindow, nativeTheme, session, shell } from 'electron';
+import { app, BrowserWindow, dialog, nativeTheme, session, shell } from 'electron';
 import { randomBytes } from 'node:crypto';
 import { startBackground, usePathFromLoginShell } from './background.js';
 import { enableBanking } from '../src/settings.js';
@@ -117,8 +117,16 @@ app.whenReady().then(async () => {
   // Our icon in the Dock while running from source (`npm run app`); a packaged app has it built in.
   const icon = join(root, 'build', 'icon.png');
   if (process.platform === 'darwin' && !app.isPackaged && existsSync(icon)) app.dock.setIcon(icon);
-  // For the API (it runs in this process): the Update button.
-  globalThis.__muntoApp = { startUpdate: () => startUpdate(root) };
+  // For the API (it runs in this process): the Update button, and the folder picker for the cloud copy of
+  // your backups (Settings → Backups). The picker returns a path, or null when you cancel.
+  globalThis.__muntoApp = {
+    startUpdate: () => startUpdate(root),
+    chooseFolder: async () => {
+      const options = { title: 'Choose a folder for your backups', buttonLabel: 'Use this folder', properties: ['openDirectory', 'createDirectory'] };
+      const picked = mainWindow ? await dialog.showOpenDialog(mainWindow, options) : await dialog.showOpenDialog(options);
+      return picked.canceled ? null : picked.filePaths[0] ?? null;
+    },
+  };
   const url = await startServer();
   console.log(`Munto is running at ${url}`);
   const origin = new URL(url).origin;

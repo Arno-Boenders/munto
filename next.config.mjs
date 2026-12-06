@@ -7,7 +7,9 @@ const nextConfig = {
   // Munto has no images to resize: this switches off the /_next/image endpoint altogether.
   images: { unoptimized: true },
   // The dev server's interface for coding agents; Munto doesn't use it (see scripts/dev-server.mjs).
-  experimental: { mcpServer: false },
+  // proxy.js buffers every request body, 10 MB by default, and silently cuts off the rest: a backup file to
+  // restore (Settings → Backups) can be bigger than that. Only this computer's own pages can send one.
+  experimental: { mcpServer: false, proxyClientMaxBodySize: '300mb' },
 };
 
 export default nextConfig;

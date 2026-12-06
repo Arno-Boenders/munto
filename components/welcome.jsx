@@ -9,6 +9,7 @@ import { api, useApp } from './app.jsx';
 import { Icon, Spinner } from './ui.jsx';
 import { PotForm, PotRow, SwitchesSummary } from './pots.jsx';
 import { AiStep, EnableBankingStep } from './setup.jsx';
+import { RestoreForm } from './backups.jsx';
 import { LinkPanel } from './accounts.jsx';
 import { Expected, MonthStart, useIncomeDraft } from './income.jsx';
 
@@ -28,6 +29,7 @@ export function Welcome({ state: initialState, income: initialIncome }) {
   const [state, setState] = useState(initialState);
   const [income, setIncome] = useState(initialIncome);
   const [step, setStep] = useState('welcome');
+  const [restoring, setRestoring] = useState(false); // on the first screen: a backup from another computer
   const [busy, setBusy] = useState(null);
   const [error, setError] = useState(null);
   const at = STEPS.findIndex(([key]) => key === step);
@@ -50,7 +52,7 @@ export function Welcome({ state: initialState, income: initialIncome }) {
     if (step === 'income') api('/api/income').then(setIncome).catch(() => {});
     // The bank step may have brought in payments: each pot shows how many it has now.
     if (step === 'pots') loadPots();
-  }, [step]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [step, restoring]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const go = (key) => { setError(null); setBusy(null); setStep(key); };
   const next = () => go(STEPS[at + 1][0]);
@@ -118,7 +120,7 @@ export function Welcome({ state: initialState, income: initialIncome }) {
   }
 
   const done = { eb: state.enableBanking.configured, bank: state.banks.length > 0, ai: state.aiChosen };
-  const title = step === 'done' && !done.bank ? 'The rest can wait' : STEPS[at][2];
+  const title = step === 'done' && !done.bank ? 'The rest can wait' : step === 'welcome' && restoring ? 'Restore from a backup' : STEPS[at][2];
 
   return (
     <div className="welcome">
@@ -142,7 +144,11 @@ export function Welcome({ state: initialState, income: initialIncome }) {
       <section className="welcome-step" aria-labelledby="welcome-h">
         <h1 id="welcome-h" ref={heading} tabIndex={-1}>{title}</h1>
 
-        {step === 'welcome' ? (
+        {step === 'welcome' && restoring ? (
+          <div className="welcome-body">
+            <RestoreForm onCancel={() => setRestoring(false)} />
+          </div>
+        ) : step === 'welcome' ? (
           <>
             <p className="welcome-lead">Munto sorts your bank’s transactions into pots and shows what’s left until payday.</p>
             <ul className="welcome-facts">
@@ -157,6 +163,10 @@ export function Welcome({ state: initialState, income: initialIncome }) {
               ) : null}
               <button className="btn btn-ghost" type="button" onClick={() => finish('/')} disabled={!!busy}>Skip, set up later</button>
             </div>
+            {!state.banks.length ? (
+              <p className="welcome-restore">{'Used Munto on another computer? '}
+                <button className="link-btn" type="button" onClick={() => setRestoring(true)} disabled={!!busy}>Restore from backup</button></p>
+            ) : null}
           </>
         ) : null}
 

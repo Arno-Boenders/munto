@@ -243,7 +243,8 @@ What it does by itself:
 - **Backups** in `backups/` in your data folder: one before the first sync of each day, one before each
   update and one before a new version changes how the database is laid out (the last 14 of these are kept),
   one before a pot is switched off or deleted (the last 14 of those, counted separately), plus the ones you
-  make from the menu (kept).
+  make from the menu and the one before a restore (kept). With a cloud folder chosen (see *Backups to take
+  with you* below), each daily backup is also copied there, encrypted.
 - **Claude Code** is found the way your terminal finds it, even when Munto is opened from the Dock.
 
 ## Your data folder
@@ -261,6 +262,32 @@ system's keychain), with your Enable Banking key next to them.
 
 Set `MUNTO_DATA_DIR` to use another folder. Back it up by copying the folder. Munto used to be called
 Envelopes: an `…/Envelopes` folder is copied into the Munto folder once, the first time Munto starts.
+
+## Backups to take with you
+
+The daily backups stay in the data folder, so they're gone with it when a computer is lost. **Settings →
+Backups** makes a backup that isn't: one encrypted file, `munto-YYYY-MM-DD.mbak`, with `budget.db`,
+`categories.json`, your settings and your Enable Banking key, so on a new computer bank sync works without
+setting Enable Banking up again. AI keys aren't in it (add yours again after a restore), and neither is what
+only works on this computer, like the cloud folder you chose.
+
+- **The passphrase** locks every backup file (AES-256-GCM, with the key made from the passphrase by scrypt).
+  Use at least 10 characters; a few words work well. **If you forget it, the backups can't be opened**, by you
+  or anyone else, so print the recovery note Settings offers and keep it somewhere safe. It's saved in your
+  system's keychain, like the AI keys, so the daily copy needs no prompt. A new passphrase only applies to new
+  backups: older files still open with the one they were made with.
+- **Copy to a cloud folder:** choose a folder your cloud app keeps in sync (iCloud Drive, Dropbox, OneDrive…).
+  After each daily backup, an encrypted copy goes there, and the last 14 are kept (only Munto's own
+  `munto-….mbak` files are ever removed). When the folder can't be reached (a drive that isn't connected),
+  the backup on this computer is still made, and Settings shows when the last copy was, as a warning.
+- **Export backup** saves a backup file wherever you like.
+- **Restore from backup**, on the first screen of a new install or under Settings: choose the file and type
+  its passphrase. Munto checks all of it before anything changes, keeps a copy of what's there now in
+  `backups/` (`…-restore`), puts the backup in place, and brings a database from an older Munto up to date.
+  A backup from a newer Munto is refused: update Munto first.
+
+Without a keychain (Linux without `secret-tool`), Munto has nowhere safe to keep the passphrase: there's no
+automatic copy, and Export backup asks for the passphrase each time. See `src/bundle.js` and `src/cloud.js`.
 
 ## The database
 
