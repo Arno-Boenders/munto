@@ -24,7 +24,24 @@ app protects itself, including what it doesn't do.
   Each data folder has its own keys, so a copy of the folder (a backup, Time Machine, a cloud-synced folder)
   holds no AI key in plain text, and on another computer Munto asks for the key again. Keys saved by an older version move to the keychain the
   first time a newer one runs, and are only taken out of the file once the keychain gives them back.
-- There is no Munto server, account or telemetry. Nothing is uploaded.
+- **Backup files you take with you** (`.mbak`, Settings → Backups, `src/bundle.js` and `src/cloud.js`) are
+  encrypted with your passphrase: AES-256-GCM, with the key made by scrypt (128 MB, a random salt per file),
+  and the header (format and Munto's version) authenticated too. They hold your database, `categories.json`,
+  `settings.json` without anything tied to this computer, and `enablebanking.pem`; never an AI key.
+  - **The passphrase** is only kept in your system's keychain (as above; on Windows its DPAPI-encrypted text is
+    in `settings.json`), never in a file, never on a command line, in a log, an error message or an address.
+    Without a keychain it isn't kept at all: Munto asks for it each time and doesn't copy by itself. Nobody can
+    recover a forgotten passphrase.
+  - **The cloud folder** you choose must be a folder outside the data folder that Munto can write in. Munto
+    only ever removes its own `munto-YYYY-MM-DD.mbak` files there. What's in the folder is then up to your
+    cloud provider; without the passphrase it's unreadable.
+  - **Restoring** treats a backup file as untrusted: only the four known files, a database that passes SQLite's
+    integrity check with Munto's tables and no triggers or views, settings cleaned the way the Settings page
+    would (a non-local Ollama address is dropped), and an RSA key. Only then is anything replaced, after a
+    backup of what was there; files are written under a temporary name and renamed (600), and the open
+    database is replaced through SQLite's own backup, in one transaction.
+- There is no Munto server, account or telemetry. Nothing is uploaded, except the encrypted backup files to a
+  cloud folder, if you choose one.
 
 ## What leaves your computer
 

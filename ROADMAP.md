@@ -416,6 +416,10 @@ trust when it's a real app on your computer, with your database in your own app 
 - **Everything local:** the database, rules and settings live in the system's app folder
   (`~/Library/Application Support/Munto/` on macOS, `%APPDATA%\Munto\` on Windows). Keys are
   stored in the system keychain, never in a plain file. Export/backup of the database from the menu.
+- [x] **Export and backup** (built: daily backups and *Back up your data* in the menu; Settings → Backups makes
+      an encrypted backup file (`src/bundle.js`) to export, restore (also from the first screen of a new
+      install) and copy to a cloud folder after each daily backup (`src/cloud.js`), with the passphrase in the
+      system keychain).
 
 ### How it could work
 **Shell: Electron.** The app needs Node on the user's machine (SQLite, the Enable Banking calls and

@@ -6,7 +6,7 @@ import { execFile } from 'node:child_process';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { PROJECT, dbPath, privateFile } from './paths.js';
-import { backedUpToday, backup } from './backup.js';
+import { dailyBackup } from './cloud.js';
 import { accessNotifications, loadAppState, localDay, saveAppState } from './reminders.js';
 import { notify } from './notify.js';
 import { safe } from './terminal.js';
@@ -44,7 +44,7 @@ const last = lastSynced();
 if (last && Date.now() - Date.parse(last) < RECENT_MS) {
   log(`Already synced at ${last}: skipped.`);
 } else {
-  if (!backedUpToday()) backup('daily');
+  await dailyBackup(); // and the copy in your cloud folder, if you chose one (cloud.js)
   const before = transactions();
   const result = await runSync();
   log(result.output || (result.ok ? 'Synced.' : 'The sync failed.'));

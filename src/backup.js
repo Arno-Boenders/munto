@@ -3,7 +3,8 @@
 // Daily ones (before the first sync of the day), the ones before an update and the ones before a new version
 // changes the database (see migrations.js) are pruned to the last 14. The ones before a pot is switched off
 // or deleted have 14 of their own, so a few pot changes in a row never push out your older days. The ones
-// you make yourself are kept.
+// you make yourself are kept, and so are the ones before a restore (bundle.js), which also hold settings.json
+// and enablebanking.pem, since a restore replaces those too.
 import { DatabaseSync } from 'node:sqlite';
 import { copyFileSync, existsSync, readdirSync, rmSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -19,7 +20,7 @@ export function backupsDir(db = dbPath()) {
   return join(dirname(db), 'backups');
 }
 
-// reason: 'daily' | 'update' | 'migration' | 'pots' | 'manual'. `db` is the database to copy (migrations.js
+// reason: 'daily' | 'update' | 'migration' | 'pots' | 'manual' | 'restore'. `db` is the database to copy (migrations.js
 // passes the one it opened). Returns the folder it wrote, or null when there's nothing to back up.
 export function backup(reason = 'manual', now = new Date(), db = dbPath()) {
   if (!existsSync(db)) return null;
@@ -34,6 +35,12 @@ export function backup(reason = 'manual', now = new Date(), db = dbPath()) {
   privateFile(join(dir, 'budget.db'));
   const config = configPath();
   if (existsSync(config)) { copyFileSync(config, join(dir, 'categories.json')); privateFile(join(dir, 'categories.json')); }
+  if (reason === 'restore') {
+    const settings = join(dirname(db), 'settings.json');
+    const key = join(dirname(db), 'enablebanking.pem');
+    if (existsSync(settings)) { copyFileSync(settings, join(dir, 'settings.json')); privateFile(join(dir, 'settings.json')); }
+    if (existsSync(key)) { copyFileSync(key, join(dir, 'enablebanking.pem')); privateFile(join(dir, 'enablebanking.pem')); }
+  }
   prune(folder);
   return dir;
 }

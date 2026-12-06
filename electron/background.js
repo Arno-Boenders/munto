@@ -46,9 +46,10 @@ export function startBackground({ origin, showWindow, root, checkForUpdate, last
       const before = await call('/api/app-status');
       if (!before.access.length) return; // no bank linked yet
       if (auto) {
-        // A copy of your data before the first sync of the day.
-        const { backup, backedUpToday } = await import('../src/backup.js');
-        if (!backedUpToday()) backup('daily');
+        // A copy of your data before the first sync of the day, and the encrypted one in your cloud folder if
+        // you chose one (src/cloud.js; a folder that can't be reached never stops the sync).
+        const { dailyBackup } = await import('../src/cloud.js');
+        await dailyBackup();
       }
       const result = await call('/api/sync', 'POST');
       status = await call('/api/app-status');

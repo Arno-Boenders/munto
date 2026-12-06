@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { fmtMoney, plural } from '@/lib/format.js';
 import { api, useApp } from './app.jsx';
 import { Icon } from './ui.jsx';
+import { Backups } from './backups.jsx';
 
 const CONTROL_PANEL = 'https://enablebanking.com/cp';
 const COUNTRIES = [['BE', 'Belgium'], ['NL', 'the Netherlands'], ['LU', 'Luxembourg'], ['FR', 'France'], ['DE', 'Germany'], ['ES', 'Spain'], ['IT', 'Italy'],
@@ -81,6 +82,7 @@ export function Setup({ state: initial }) {
       </ol>
 
       <Features />
+      <Backups />
       <Updates />
     </div>
   );

@@ -85,8 +85,10 @@ anything is saved.
   and you choose your country in setup, but the interface is English and amounts are shown the Belgian way
   (€ 1.234,56). Other languages and currencies are on the [roadmap](ROADMAP.md).
 - **Your data folder** (`~/Library/Application Support/Munto` on macOS, `%APPDATA%\Munto` on Windows,
-  `~/.local/share/munto` on Linux) holds everything that's yours. Back it up by copying it; the desktop app
-  also makes a backup every day.
+  `~/.local/share/munto` on Linux) holds everything that's yours. Munto backs it up every day, in that folder.
+  For when the computer is lost, or to move to a new one: **Settings → Backups** makes an encrypted backup file
+  (your passphrase locks it), copies one to a cloud folder of your choice after each daily backup, and
+  restores one, also from the first screen of a new install.
 - **It's young.** Munto is a personal project in active development. It works every day for its author, but
   expect rough edges, and keep backups.
 
