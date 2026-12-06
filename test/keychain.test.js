@@ -54,7 +54,7 @@ test('each value is read from the keychain once per process', () => {
 
 test('keys an older version left in settings.json move to the keychain, once', () => {
   const chain = fresh();
-  writeSettings({ ai: { provider: 'openai', keys: { openai: 'sk-old-made-up-1111', gemini: 'AIza-old-made-up-2222' } } });
+  writeSettings({ ai: { provider: 'openai', keys: { openai: 'sk-old-made-up-1111', gemini: 'fake-gemini-old-made-up-2222' } } });
   assert.equal(ai.aiSettings().key, 'sk-old-made-up-1111');
   const text = raw();
   assert.ok(!text.includes('old-made-up'), 'gone from the file');
@@ -62,7 +62,7 @@ test('keys an older version left in settings.json move to the keychain, once', (
   assert.deepEqual(s.keyStore, { openai: 'keychain', gemini: 'keychain' });
   assert.deepEqual(s.keyHints, { openai: '…1111', gemini: '…2222' });
   assert.equal(chain.items.size, 2);
-  assert.equal(ai.savedKey('gemini'), 'AIza-old-made-up-2222');
+  assert.equal(ai.savedKey('gemini'), 'fake-gemini-old-made-up-2222');
 });
 
 test('a key the keychain won’t take, or gives back wrong, stays in the file', () => {

@@ -76,10 +76,10 @@ test('Gemini: responseJsonSchema, and the schema in the instructions where a mod
   let calls = 0;
   fake(() => (++calls === 1 ? reply({ error: { message: 'Unknown name "responseJsonSchema"' } }, 400)
     : reply({ candidates: [{ content: { parts: [{ text: '```json\n{"euros":3,"format":"y"}\n```' }] } }] })));
-  const answer = await ai.runModel('prompt', { system: 'sys', schema: SCHEMA }, { provider: 'gemini', key: 'AIza-test', model: 'gemini-x' });
+  const answer = await ai.runModel('prompt', { system: 'sys', schema: SCHEMA }, { provider: 'gemini', key: 'fake-gemini-test', model: 'gemini-x' });
   assert.deepEqual(answer, { euros: 3, format: 'y' });
   const [first, second] = sent.slice(-2);
-  assert.equal(first.headers['x-goog-api-key'], 'AIza-test');
+  assert.equal(first.headers['x-goog-api-key'], 'fake-gemini-test');
   assert.ok(first.body.generationConfig.responseJsonSchema);
   assert.equal(second.body.generationConfig.responseJsonSchema, undefined);
   assert.match(second.body.systemInstruction.parts[0].text, /matching this JSON schema/);
@@ -130,8 +130,8 @@ test('saving the choice: the key goes to the keychain (a fake one here), and the
 
 test('an environment variable still works when no key is saved', () => {
   ai.saveAi({ provider: 'gemini', model: 'gemini-x' });
-  assert.equal(ai.aiSettings({ GEMINI_API_KEY: 'AIza-env-key-5678' }).key, 'AIza-env-key-5678');
-  process.env.GEMINI_API_KEY = 'AIza-env-key-5678';
+  assert.equal(ai.aiSettings({ GEMINI_API_KEY: 'fake-gemini-env-key-5678' }).key, 'fake-gemini-env-key-5678');
+  process.env.GEMINI_API_KEY = 'fake-gemini-env-key-5678';
   try {
     assert.equal(ai.aiStatus().keys.gemini, '…5678');
     assert.equal(ai.aiStatus().keyStore.gemini, null, 'not saved anywhere by Munto');
