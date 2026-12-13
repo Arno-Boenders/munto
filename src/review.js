@@ -6,13 +6,14 @@
 //   npm run review -- --ai    also show a suggestion from Claude for each merchant
 import { createInterface } from 'node:readline';
 import {
-  addCategory, addOwnIbans, addRule, applyRules, groupUncategorised, loadConfig, matchesAll, normIban, setManualCategory,
+  addCategory, addOwnIbans, addRule, applyRules, groupUncategorised, loadConfig, matchesAll, moneySettings, normIban, setManualCategory,
 } from './categories.js';
 import { db } from './db.js';
 import { safe } from './terminal.js';
 
 const useAi = process.argv.includes('--ai');
 const fmt = (cents) => (cents / 100).toFixed(2);
+const { currency } = moneySettings();
 const isOpen = db.prepare('SELECT category IS NULL AS open FROM transactions WHERE id = ?');
 
 applyRules();
@@ -62,7 +63,7 @@ for (const [index, group] of groups.entries()) {
   if (txs.length === 0) continue;
 
   const total = txs.reduce((sum, t) => sum + t.amount_cents, 0);
-  console.log(`\n[${index + 1}/${groups.length}] ${safe(key)}  (${txs.length}×, total ${fmt(total)} EUR)`);
+  console.log(`\n[${index + 1}/${groups.length}] ${safe(key)}  (${txs.length}×, total ${fmt(total)} ${currency})`);
   for (const t of txs.slice(0, 3)) {
     console.log(`   ${t.booking_date}  ${fmt(t.amount_cents).padStart(9)}  ${safe(t.description ?? '')}`);
   }

@@ -9,7 +9,10 @@ import { budgetIn, readiness, runFund } from './funds.js';
 import {
   addCategory, addOwnIbans, addRule, applyRules, compile, deleteRule, escapeRegex, groupUncategorised, incomeSettings, loadConfig,
   featureSettings, fitsSub, matchFor, matchesAll, merchantKey, normIban, removeOwnIbans, saveConfig, saveFeatures, saveIncomeSettings, setIncomingCategory, setManualCategory,
+  currencyLock, moneySettings, saveMoneySettings,
 } from './categories.js';
+import { currencySign, fmtNumber, fmtTight, fmtWhole } from '../lib/format.js';
+import { countryName, currencyUnit } from '../lib/money.js';
 import { restoreRule } from './categories.js';
 import { endingSoon } from './reminders.js';
 import { SAMPLE_SESSION } from './sample.js';
@@ -727,14 +730,22 @@ function potential(open) {
   return other + [...perPot.values()].reduce((a, b) => a + b, 0);
 }
 
+// How the AI's prompts write money: the home currency's sign before a plain number ("€12.99", "CHF 12.99"),
+// what its units are called, and where you live (Belgium when it was never chosen, as before).
+export function aiMoney(config = loadConfig()) {
+  const style = moneySettings(config);
+  const sign = currencySign(style);
+  return { sign: /\p{L}$/u.test(sign) ? `${sign} ` : sign, units: currencyUnit(style.currency, true), country: countryName(style.country) ?? 'Belgium' };
+}
+
 // A one-line, numbers-only description of a finding for the AI.
-function insightFacts(i, euros) {
-  if (i.kind === 'subscription') return `€${(i.amountCents / 100).toFixed(2)} every ${i.interval}, ${i.count} charges since ${i.firstDate}`;
-  if (i.kind === 'price') return `went from €${(i.fromCents / 100).toFixed(2)} to €${(i.amountCents / 100).toFixed(2)} a ${i.interval} (${i.since})`;
-  if (i.kind === 'creep') return `€${euros(i.earlierCents)} a month before, €${euros(i.recentCents)} the last 3 months; most of the rise: ${i.drivers.map((d) => `${d.who} +€${euros(d.deltaCents)}/month`).join(', ')}`;
-  if (i.kind === 'frequent') return `${i.count} payments in 90 days, €${(i.averageCents / 100).toFixed(2)} on average, €${euros(i.monthlyCents)} a month`;
-  if (i.kind === 'duplicate') return `two payments of €${(i.amountCents / 100).toFixed(2)} on ${i.dates.join(' and ')}`;
-  if (i.kind === 'want') return `€${euros(i.monthlyCents)} a month on average (${Math.round(i.shareOfIncome * 100)}% of income); its share of the wants overspend is €${euros(i.cutCents)} a month`;
+function insightFacts(i, euros, { sign: m } = aiMoney()) {
+  if (i.kind === 'subscription') return `${m}${(i.amountCents / 100).toFixed(2)} every ${i.interval}, ${i.count} charges since ${i.firstDate}`;
+  if (i.kind === 'price') return `went from ${m}${(i.fromCents / 100).toFixed(2)} to ${m}${(i.amountCents / 100).toFixed(2)} a ${i.interval} (${i.since})`;
+  if (i.kind === 'creep') return `${m}${euros(i.earlierCents)} a month before, ${m}${euros(i.recentCents)} the last 3 months; most of the rise: ${i.drivers.map((d) => `${d.who} +${m}${euros(d.deltaCents)}/month`).join(', ')}`;
+  if (i.kind === 'frequent') return `${i.count} payments in 90 days, ${m}${(i.averageCents / 100).toFixed(2)} on average, ${m}${euros(i.monthlyCents)} a month`;
+  if (i.kind === 'duplicate') return `two payments of ${m}${(i.amountCents / 100).toFixed(2)} on ${i.dates.join(' and ')}`;
+  if (i.kind === 'want') return `${m}${euros(i.monthlyCents)} a month on average (${Math.round(i.shareOfIncome * 100)}% of income); its share of the wants overspend is ${m}${euros(i.cutCents)} a month`;
   return '';
 }
 
@@ -849,6 +860,7 @@ const textOf = (t) => `${t.counterparty ?? ''} ${t.description ?? ''}`.toLowerCa
 export function subscriptions() {
   const config = loadConfig();
   const { transferCategory } = config;
+  const style = moneySettings(config); // a suggestion's name carries its amount, the home way
   const list = (config.subscriptions ?? []).map((sub) => {
     const charges = chargesFor(sub, transferCategory);
     const last = charges[0] ?? null;
@@ -901,7 +913,7 @@ export function subscriptions() {
       if (list.some((s) => same(s) && (!s.byAmount || fitsSub(s, { amount_cents: -x.amountCents, booking_date: x.lastDate })))) return;
     } else if (suggestions.some((y) => y.match === match) || list.some(same)) return;
     const name = person ? tidyName(key) : match.charAt(0).toUpperCase() + match.slice(1);
-    suggestions.push({ name: x.byAmount && !person ? `${name} ${(x.amountCents / 100).toLocaleString('nl-BE', { minimumFractionDigits: 2 })}` : name, match, ...x });
+    suggestions.push({ name: x.byAmount && !person ? `${name} ${fmtNumber(x.amountCents / 100, { minimumFractionDigits: 2 }, style)}` : name, match, ...x });
   };
   for (const i of found) suggest(i.key, { id: i.id, amountCents: i.amountCents, every: i.interval, category: i.category, lastDate: i.lastDate, byAmount: !!i.byAmount, day: i.day ?? null });
   // Plus anything in the Subscriptions pot that isn't covered yet.
@@ -1051,6 +1063,7 @@ async function setupState() {
     aiProvider: ai.provider,
     aiChosen: ai.chosen,
     income: { expected: incomeSettings(config).expectedMonthlyCents, payers: (config.income?.salary ?? []).length },
+    money: { ...moneySettings(config), currencyLock: currencyLock(config) },
     uncategorised: uncategorisedCount(),
   };
 }
@@ -1232,6 +1245,12 @@ export async function api(method, path, query, body) {
     }
   }
   if (route === 'POST /api/features') return saveFeatures(body ?? {});
+  // The home currency and number style (Settings, and the setup guide). Validated in saveMoneySettings.
+  if (route === 'POST /api/money') {
+    const b = body ?? {};
+    const money = saveMoneySettings(Object.fromEntries(['country', 'currency', 'locale'].filter((k) => k in b).map((k) => [k, b[k]])));
+    return { ...money, currencyLock: currencyLock() };
+  }
 
   if (route === 'GET /api/income') return income();
 
@@ -1244,7 +1263,7 @@ export async function api(method, path, query, body) {
     }
     if ('expectedMonthlyCents' in body) {
       const cents = body.expectedMonthlyCents == null ? null : Math.round(Number(body.expectedMonthlyCents));
-      if (cents != null && !(cents > 0)) throw new HttpError(400, 'Expected income must be more than € 0');
+      if (cents != null && !(cents > 0)) throw new HttpError(400, `Expected income must be more than ${fmtWhole(0, undefined, moneySettings())}`);
       changes.expectedMonthlyCents = cents;
     }
     return saveIncomeSettings(changes);
@@ -1328,14 +1347,16 @@ export async function api(method, path, query, body) {
     const open = data.items.filter((i) => i.status === 'new' || i.status === 'cancelling');
     if (!open.length) return { ranked: [], summary: 'Nothing to look at right now.' };
     const euros = (c) => Math.round(c / 100);
+    const money = aiMoney();
     try {
       const result = await rankInsights({
+        money,
         incomeEuros: euros(data.income),
         rule: data.rule,
         findings: open.map((i) => ({
           id: i.id, kind: i.kind, name: i.kind === 'creep' || i.kind === 'want' ? i.category : i.key, pot: i.category, group: i.group,
           yearlyEuros: euros(i.yearlyCents),
-          facts: insightFacts(i, euros),
+          facts: insightFacts(i, euros, money),
         })),
       });
       insightAiCache.set(open.map((i) => i.id).sort().join('|'), result);
@@ -1436,6 +1457,7 @@ export async function api(method, path, query, body) {
         incomeEuros: euros(b.income),
         savingsEuros: euros(b.plannedSavings),
         rule: { needs, wants, savings: save },
+        money: aiMoney(),
       });
       return { budgets: Object.fromEntries(result.budgets.map((x) => [x.category, { cents: x.euros * 100, reason: x.reason }])), summary: result.summary };
     } catch (err) {
@@ -1524,7 +1546,7 @@ export async function api(method, path, query, body) {
     if (text.length < 3) throw new HttpError(400, 'A match needs at least 3 characters');
     if (!body.category) throw new HttpError(400, 'Pick a category');
     const amountCents = body.amountCents == null ? null : Number(body.amountCents);
-    if (amountCents != null && !(Number.isInteger(amountCents) && amountCents > 0)) throw new HttpError(400, 'The amount should be more than €0');
+    if (amountCents != null && !(Number.isInteger(amountCents) && amountCents > 0)) throw new HttpError(400, `The amount should be more than ${fmtTight(0, {}, moneySettings())}`);
     addRule(text, body.category, { amountCents });
     return loadConfig();
   }
@@ -1659,7 +1681,7 @@ export async function appConfig() {
   const ai = aiSettings();
   const sentTo = aiStatus().providers.find((p) => p.id === ai.provider)?.sentTo ?? null;
   const config = loadConfig();
-  return { ...config, features: featureSettings(config), aiConfigured: aiConfigured(), aiName: aiName(), aiAuto: ai.auto, aiSendsAmounts: ai.sendAmounts, aiSentTo: sentTo };
+  return { ...config, ...moneySettings(config), features: featureSettings(config), aiConfigured: aiConfigured(), aiName: aiName(), aiAuto: ai.auto, aiSendsAmounts: ai.sendAmounts, aiSentTo: sentTo };
 }
 
 // Each bank of your own and when its access ends (its earliest consent), soonest first. Not the sample data,

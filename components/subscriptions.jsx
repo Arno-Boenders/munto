@@ -1,13 +1,13 @@
 'use client';
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
-import { fmtDate, fmtMoney, fmtShort, parseEuros, plural, tidy, txLink } from '@/lib/format.js';
+import { amountText, currencySign, fmtDate, fmtMoney, fmtShort, parseAmount, plural, tidy, txLink } from '@/lib/format.js';
 import { api, useApp } from './app.jsx';
 import { CategoryChip, Icon, Jar, Money, Segmented, Swatch } from './ui.jsx';
 
 const EVERY = [['week', 'Week'], ['month', 'Month'], ['quarter', 'Quarter'], ['year', 'Year']];
 const EVERY_LABEL = { week: 'weekly', month: 'monthly', quarter: 'every 3 months', year: 'yearly' };
-const toText = (c) => (c == null ? '' : (c / 100).toLocaleString('nl-BE', { minimumFractionDigits: c % 100 ? 2 : 0 }));
+const toText = (c) => amountText(c);
 const blank = { id: null, name: '', amount: '', every: 'month', match: '', category: '', byAmount: false, day: '' };
 const ordinal = (d) => `${d}${d % 10 === 1 && d !== 11 ? 'st' : d % 10 === 2 && d !== 12 ? 'nd' : d % 10 === 3 && d !== 13 ? 'rd' : 'th'}`;
 const usesDay = (every) => every === 'month' || every === 'quarter';
@@ -156,7 +156,7 @@ function Form({ draft, setDraft, onDone }) {
   }, [q]);
 
   // Which payments it would link, as you fill it in.
-  const amountNow = parseEuros(draft.amount);
+  const amountNow = parseAmount(draft.amount);
   const day = Number(draft.day) || null;
   const [preview, setPreview] = useState(null);
   useEffect(() => {
@@ -171,9 +171,9 @@ function Form({ draft, setDraft, onDone }) {
 
   async function save(e) {
     e.preventDefault();
-    const amountCents = parseEuros(draft.amount);
+    const amountCents = parseAmount(draft.amount);
     if (!draft.name.trim()) { setError('Give it a name, like Rent'); return; }
-    if (!(amountCents > 0)) { setError('Type what it costs, like 10,99'); return; }
+    if (!(amountCents > 0)) { setError(`Type what it costs, like ${amountText(1099)}`); return; }
     setBusy(true); setError(null);
     try {
       await api('/api/subscriptions', { method: 'POST', body: { id: draft.id, name: draft.name, amountCents, every: draft.every, match: draft.match, category: draft.category || null,
@@ -185,7 +185,7 @@ function Form({ draft, setDraft, onDone }) {
     setBusy(false);
   }
 
-  const amount = parseEuros(draft.amount);
+  const amount = parseAmount(draft.amount);
   const perYear = { week: 52, month: 12, quarter: 4, year: 1 }[draft.every];
   return (
     <section className="panel subs-form" aria-labelledby="form-h">
@@ -195,8 +195,8 @@ function Form({ draft, setDraft, onDone }) {
           <label className="field-col"><span>Name</span>
             <input type="text" placeholder="Rent" value={draft.name} onChange={(e) => set({ name: e.target.value })} autoFocus /></label>
           <label className="field-col"><span>Price</span>
-            <span className="money-input"><span aria-hidden="true">€</span>
-              <input type="text" inputMode="decimal" placeholder="10,99" value={draft.amount} onChange={(e) => set({ amount: e.target.value })} aria-label="Price" /></span></label>
+            <span className="money-input"><span aria-hidden="true">{currencySign()}</span>
+              <input type="text" inputMode="decimal" placeholder={amountText(1099)} value={draft.amount} onChange={(e) => set({ amount: e.target.value })} aria-label="Price" /></span></label>
           <div className="field-col"><span>Charged every</span>
             <Segmented label="Charged every" options={EVERY} value={draft.every} onChange={(every) => set({ every })} /></div>
           <div className="field-col"><span>Pot</span>

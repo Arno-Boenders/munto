@@ -2,6 +2,7 @@
 import Link from 'next/link';
 import { useEffect, useRef, useState } from 'react';
 import { cleanDesc, fmtIban, fmtMoney, plural, signed, tidy } from '@/lib/format.js';
+import { currencyUnit } from '@/lib/money.js';
 import { api, useApp } from './app.jsx';
 import { TransactionPanel, shortDate } from './details.jsx';
 import { CategoryChip, Icon, Jar, Money, Spinner, useKey } from './ui.jsx';
@@ -73,7 +74,7 @@ export function Review({ groups }) {
     return (
       <div>
         {head}
-        <div className="empty"><Jar fill={1} className="jar-empty" /><strong>Every euro is in a pot</strong>New transactions are sorted by your rules when you sync. Anything new ends up here.</div>
+        <div className="empty"><Jar fill={1} className="jar-empty" /><strong>{`Every ${currencyUnit(config.currency)} is in a pot`}</strong>New transactions are sorted by your rules when you sync. Anything new ends up here.</div>
         {panel}
       </div>
     );

@@ -1,6 +1,6 @@
 'use client';
 import { useEffect, useMemo, useState } from 'react';
-import { fmtDate, fmtMoney, fmtMonth, fmtShort, niceStep, parseEuros, plural, tidy, txLink } from '@/lib/format.js';
+import { amountText, currencySign, fmtDate, fmtMoney, fmtMonth, fmtShort, fmtTight, niceStep, parseAmount, plural, tidy, txLink } from '@/lib/format.js';
 import Link from 'next/link';
 import { api, tipHandlers, useApp } from './app.jsx';
 import { CategoryChip, Icon, Money, SaveBar, Segmented, Swatch, usePref, useWidth } from './ui.jsx';
@@ -11,23 +11,26 @@ const KINDS = [['salary', 'Salary'], ['other', 'Other income'], ['none', 'Not in
 // When the month starts and the expected income, edited together and saved with one button (here and in the
 // setup guide): the draft, what changed, and what's wrong with it.
 export function useIncomeDraft(data) {
+  // A changed number style (Settings, or earlier in the setup guide) starts the draft again, written the new
+  // way: "2.500" typed the old way could read as 2,5 the new way.
+  const { locale } = useApp().config;
   const initial = useMemo(() => ({
     calendar: data.paydayFromDay === 0,
     day: String(data.paydayFromDay || 20),
-    expected: data.expectedMonthlyCents ? (data.expectedMonthlyCents / 100).toLocaleString('nl-BE', { minimumFractionDigits: data.expectedMonthlyCents % 100 ? 2 : 0 }) : '',
-  }), [data.paydayFromDay, data.expectedMonthlyCents]);
+    expected: data.expectedMonthlyCents ? amountText(data.expectedMonthlyCents) : '',
+  }), [data.paydayFromDay, data.expectedMonthlyCents, locale]); // eslint-disable-line react-hooks/exhaustive-deps
   const [draft, setDraft] = useState(initial);
   useEffect(() => { setDraft(initial); }, [initial]);
   const change = (patch) => setDraft((d) => ({ ...d, ...patch }));
 
   const day = Number(draft.day);
-  const expectedCents = draft.expected.trim() ? parseEuros(draft.expected) : null;
+  const expectedCents = draft.expected.trim() ? parseAmount(draft.expected) : null;
   const changes = {};
   const nextDay = draft.calendar ? 0 : day;
   if (nextDay !== data.paydayFromDay) changes.paydayFromDay = nextDay;
   if ((expectedCents ?? null) !== (data.expectedMonthlyCents ?? null)) changes.expectedMonthlyCents = expectedCents;
   const problem = !draft.calendar && !(Number.isInteger(day) && day >= 1 && day <= 28) ? 'Payday: pick a day between 1 and 28'
-    : draft.expected.trim() && !(expectedCents > 0) ? 'Expected income: type an amount, like 2.500' : null;
+    : draft.expected.trim() && !(expectedCents > 0) ? `Expected income: type an amount, like ${amountText(250000)}` : null;
   return { draft, change, changes, problem, reset: () => setDraft(initial) };
 }
 
@@ -110,7 +113,7 @@ export function MonthStart({ data, draft, change }) {
 export function Expected({ data, draft, change }) {
   const current = data.expectedMonthlyCents;
   const suggestion = data.suggestedExpectedCents;
-  const typed = draft.expected.trim() ? parseEuros(draft.expected) : null;
+  const typed = draft.expected.trim() ? parseAmount(draft.expected) : null;
   return (
     <section className="panel" aria-labelledby="expected-h" style={{ marginTop: 18 }}>
       <div className="panel-head">
@@ -120,8 +123,8 @@ export function Expected({ data, draft, change }) {
       <p className="income-explain">Fills in what’s left before your salary lands. Leave it empty to count only what comes in.</p>
       <div className="inline-form">
         <label className="money-input">
-          <span aria-hidden="true">€</span>
-          <input type="text" inputMode="decimal" placeholder={suggestion ? (suggestion / 100).toLocaleString('nl-BE') : '2.500'}
+          <span aria-hidden="true">{currencySign()}</span>
+          <input type="text" inputMode="decimal" placeholder={amountText(suggestion || 250000)}
             aria-label="Expected income a month" value={draft.expected} onChange={(e) => change({ expected: e.target.value })} />
           <span className="per">a month</span>
         </label>
@@ -130,7 +133,7 @@ export function Expected({ data, draft, change }) {
       {suggestion && suggestion !== typed ? (
         <p className="sub" style={{ marginTop: 10 }}>
           {'Your usual: '}<b>{fmtMoney(suggestion)}</b>{'. '}
-          <button className="link-btn" type="button" onClick={() => change({ expected: (suggestion / 100).toLocaleString('nl-BE', { minimumFractionDigits: suggestion % 100 ? 2 : 0 }) })}>Use this</button>
+          <button className="link-btn" type="button" onClick={() => change({ expected: amountText(suggestion) })}>Use this</button>
         </p>
       ) : null}
     </section>
@@ -325,8 +328,8 @@ function RunningTotal({ history }) {
   const area = `${line} L${x(points.length - 1)},${y(0)} L${x(0)},${y(0)} Z`;
   // The month each milestone was passed.
   const flags = ticks.slice(1).map((v) => ({ v, i: points.findIndex((p) => p.sum >= v) })).filter((f) => f.i >= 0);
-  const label = (v) => `€${v >= 100000 * 100 ? `${v / 100000}k` : (v / 100).toLocaleString('nl-BE')}`;
-  const short = (v) => (v % 100000 === 0 ? `€${v / 100000}k` : label(v));
+  const label = (v) => (v >= 100000 * 100 ? fmtTight(v / 100000, { suffix: 'k' }) : fmtTight(v / 100));
+  const short = (v) => (v % 100000 === 0 ? fmtTight(v / 100000, { suffix: 'k' }) : label(v));
 
   return (
     <div className="chart" ref={ref}>

@@ -2,7 +2,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { look } from '@/lib/look.js';
-import { fmtMoney, fmtMonth, parseEuros, plural, txLink } from '@/lib/format.js';
+import { amountText, currencySign, fmtMoney, fmtMonth, fmtWhole, parseAmount, plural, txLink } from '@/lib/format.js';
 import { api, tipHandlers, useApp } from './app.jsx';
 import { Icon, Jar, Money, SaveBar, Swatch, useWidth } from './ui.jsx';
 import { fitToRule } from '@/lib/budget.js';
@@ -14,8 +14,8 @@ const KIND = {
   flexible: ['Flexible', 'Changes from month to month'],
   irregular: ['Irregular', 'Big now and then: put aside monthly'],
 };
-const toText = (c) => (c == null ? '' : (c / 100).toLocaleString('nl-BE', { minimumFractionDigits: c % 100 ? 2 : 0 }));
-const whole = (cents) => fmtMoney(Math.round(cents / 100) * 100).replace(/,00$/, '');
+const toText = (c) => amountText(c);
+const whole = (cents) => fmtWhole(Math.round(cents / 100) * 100);
 
 export function Budget({ data }) {
   const { config, toast, refresh } = useApp();
@@ -32,7 +32,7 @@ export function Budget({ data }) {
   const [saving, setSaving] = useState(false);
   const [editing, setEditing] = useState(false);
 
-  const cents = (category) => (values[category]?.trim() ? parseEuros(values[category]) : null);
+  const cents = (category) => (values[category]?.trim() ? parseAmount(values[category]) : null);
   const dirty = data.pots.filter((e) => (cents(e.category) ?? null) !== (e.budget ?? null));
   const regrouped = data.pots.filter((e) => groups[e.category] !== e.group);
   const ruleChanged = rule !== data.rule;
@@ -53,7 +53,7 @@ export function Budget({ data }) {
   async function save(next = values) {
     const body = {};
     for (const e of data.pots) {
-      const v = next[e.category]?.trim() ? parseEuros(next[e.category]) : null;
+      const v = next[e.category]?.trim() ? parseAmount(next[e.category]) : null;
       if ((v ?? null) !== (e.budget ?? null)) body[e.category] = v;
     }
     if (!changes) return;
@@ -293,7 +293,7 @@ function BillRow({ e }) {
 function Row({ e, months, fund, value, suggestion, onChange, invalid, group, onGroup }) {
   const { tip } = useApp();
   const l = look(e.category);
-  const budget = value.trim() ? parseEuros(value) : null;
+  const budget = value.trim() ? parseAmount(value) : null;
   const all = [...e.months, e.spentNow];
   const max = Math.max(1, ...all, budget ?? 0, suggestion.cents ?? 0);
   const h = (c) => `${Math.max(c > 0 ? 6 : 0, (c / max) * 100)}%`;
@@ -340,7 +340,7 @@ function Row({ e, months, fund, value, suggestion, onChange, invalid, group, onG
       </div>
       <div className="budget-input">
         <label className={`money-input${invalid ? ' is-invalid' : ''}`}>
-          <span aria-hidden="true">€</span>
+          <span aria-hidden="true">{currencySign()}</span>
           <input type="text" inputMode="decimal" placeholder="no limit" aria-label={`Budget for ${l.label} a month`}
             value={value} onChange={(ev) => onChange(ev.target.value)} />
         </label>
