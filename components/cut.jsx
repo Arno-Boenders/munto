@@ -2,11 +2,11 @@
 import { useState } from 'react';
 import Link from 'next/link';
 import { look } from '@/lib/look.js';
-import { fmtDate, fmtMoney, plural, tidy, txLink } from '@/lib/format.js';
+import { fmtDate, fmtMoney, fmtWhole, plural, tidy, txLink } from '@/lib/format.js';
 import { api, useApp } from './app.jsx';
 import { Icon, Jar, Money, Segmented, Spinner } from './ui.jsx';
 
-const whole = (cents) => fmtMoney(Math.round(cents / 100) * 100).replace(/,00$/, '');
+const whole = (cents) => fmtWhole(Math.round(cents / 100) * 100);
 const exact = (cents) => fmtMoney(cents);
 const FILTERS = [
   ['all', 'All'], ['subscription', 'Repeating'], ['creep', 'Crept up'], ['frequent', 'Small & often'], ['want', 'Biggest wants'], ['check', 'To check'],
@@ -168,7 +168,7 @@ function Tip({ i, ai, aiName, setStatus }) {
           {ai ? <span className="cut-rank" title={`${aiName}’s ranking`}>{`#${ai.n + 1}`}</span> : null}
         </div>
         <p className="cut-text">{text}</p>
-        {ai?.tip ? <p className="cut-ai"><Icon name="sparkle" />{ai.tip}{ai.monthlyEuros ? <b>{` ≈ ${fmtMoney(ai.monthlyEuros * 100).replace(/,00$/, '')} a month`}</b> : null}</p> : null}
+        {ai?.tip ? <p className="cut-ai"><Icon name="sparkle" />{ai.tip}{ai.monthlyEuros ? <b>{` ≈ ${fmtWhole(ai.monthlyEuros * 100)} a month`}</b> : null}</p> : null}
         {cancelling ? (
           <p className={`cut-follow${i.chargedSince ? ' is-over' : ''}`}>
             {i.chargedSince ? `You said you’d cancel on ${fmtDate(i.statusAt)}, but it was charged again on ${fmtDate(i.chargedSince)}.`

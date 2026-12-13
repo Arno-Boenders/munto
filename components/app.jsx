@@ -6,6 +6,7 @@ import { createPortal } from 'react-dom';
 import { useRouter } from 'next/navigation';
 import { errorText } from '@/lib/errors.js';
 import { setPotLooks } from '@/lib/look.js';
+import { setMoneyStyle } from '@/lib/format.js';
 
 export async function api(path, { method = 'GET', body } = {}) {
   let res;
@@ -30,6 +31,9 @@ export function AppProvider({ config, uncategorised, children }) {
   // The colours and icons you chose for pots, for look() everywhere. Set while rendering (not in an effect),
   // so the first render, on the server too, already has them.
   setPotLooks(config.pots);
+  // The home currency and number style for every amount (lib/format.js), the same way: the server's render
+  // and the browser's start from the same config, and a refresh after a change in Settings brings the new one.
+  setMoneyStyle(config);
   const router = useRouter();
   const [toastState, setToast] = useState(null); // { message, action, id }
   const toastTimer = useRef();

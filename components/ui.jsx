@@ -28,7 +28,7 @@ export function BrandMark() {
 // Something is working in the background. The words next to it say what.
 export const Spinner = () => <span className="spinner" aria-hidden="true" />;
 
-// An amount, with even-width digits so columns line up. Euros, unless a `currency` says otherwise.
+// An amount, with even-width digits so columns line up. The home currency, unless a `currency` says otherwise.
 export function Money({ cents, sign = false, currency, className = '' }) {
   return <span className={`money ${className}`.trim()}>{sign ? signed(cents, currency) : fmtMoney(cents, currency)}</span>;
 }

@@ -9,7 +9,7 @@
 // transactions take over from the first day it has, and the CSV keeps only the history before that.
 import { createHash } from 'node:crypto';
 import { db } from './db.js';
-import { applyRules, normIban } from './categories.js';
+import { applyRules, moneySettings, normIban } from './categories.js';
 import { loadSettings, saveSettings } from './settings.js';
 import { SAMPLE_SESSION, removeSampleData } from './sample.js';
 
@@ -142,6 +142,7 @@ export function toTransactions(header, body, mapping) {
   const format = mapping.date == null ? null : dateFormat(body.map((r) => cell(r, mapping.date)));
   const txs = [];
   const problems = [];
+  const home = moneySettings().currency; // a row without a currency is in yours
   for (const [n, row] of body.entries()) {
     const date = format ? toIso(format, cell(row, mapping.date)) : null;
     let cents = NaN;
@@ -160,7 +161,7 @@ export function toTransactions(header, body, mapping) {
     const description = [cell(row, mapping.description), cell(row, mapping.description2)].filter(Boolean).join(' ') || null;
     txs.push({
       date, cents,
-      currency: (cell(row, mapping.currency) || 'EUR').toUpperCase().slice(0, 3),
+      currency: (cell(row, mapping.currency) || home).toUpperCase().slice(0, 3),
       counterparty: cell(row, mapping.counterparty) || null,
       counterpartyIban: iban && IBAN.test(iban) ? iban : null,
       description,

@@ -1,7 +1,7 @@
 'use client';
 import { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
-import { addDaysIso, fmtDate, fmtMoney, fmtMonth, fmtShort, niceStep, parseEuros, plural, tidy, txLink } from '@/lib/format.js';
+import { addDaysIso, amountText, currencySign, fmtDate, fmtMoney, fmtMonth, fmtNumber, fmtShort, fmtTight, fmtWhole, niceStep, parseAmount, plural, tidy, txLink } from '@/lib/format.js';
 import { balanceNow, DEFAULT_INFLATION, extraNeeded, monthlyDeposit, monthsToGoal, project, projectEach, returnOf } from '@/lib/savings.js';
 import { api, useApp } from './app.jsx';
 import { Icon, Jar, Money, SaveBar, Segmented, usePref, useWidth } from './ui.jsx';
@@ -15,8 +15,8 @@ const RETURNS = [
   [0.05, '5%'], [0.06, '6% · stocks (ETF)'], [0.07, '7%'], [0.08, '8%'],
 ];
 const pct = (r) => `${Math.round(r * 1000) / 10}%`;
-// "€ 98.400" without cents, for big round projections.
-const round = (cents) => fmtMoney(Math.round(cents / 10000) * 10000).replace(/,00$/, '');
+// "€ 98.400": without cents, for big round projections.
+const round = (cents) => fmtWhole(Math.round(cents / 10000) * 10000);
 
 export function Savings({ data }) {
   const active = data.pots.filter((p) => p.plan?.mode !== 'off');
@@ -102,7 +102,7 @@ function Growth({ data, active }) {
       <div className="what-if">
         <label htmlFor="what-if">
           <span className="stamp">What if</span>
-          <span>{extra === 0 ? 'I saved the same' : `I saved ${fmtMoney(Math.abs(extra) * 100).replace(/,00$/, '')} ${extra > 0 ? 'more' : 'less'} a month`}</span>
+          <span>{extra === 0 ? 'I saved the same' : `I saved ${fmtWhole(Math.abs(extra) * 100)} ${extra > 0 ? 'more' : 'less'} a month`}</span>
         </label>
         <input id="what-if" type="range" min={-Math.floor(monthly / 100 / 25) * 25} max={1000} step={25} value={extra}
           onChange={(e) => setExtra(Number(e.target.value))} />
@@ -221,18 +221,18 @@ function GrowthChart({ past, future, base, months, today, goals = [] }) {
   );
 }
 
-// Axis labels: € 40.000, € 120k, € 1,2M.
+// Axis labels: €40.000, €120k, €1,2M.
 const axis = (top) => (v) => {
   const e = v / 100;
-  if (e === 0) return '€0';
-  if (top >= 100_000_000 && e >= 1_000_000) return `€${(e / 1_000_000).toLocaleString('nl-BE', { maximumFractionDigits: 1 })}M`;
-  if (top >= 10_000_000) return `€${Math.round(e / 1000)}k`;
-  return `€${e.toLocaleString('nl-BE')}`;
+  if (e === 0) return fmtTight(0);
+  if (top >= 100_000_000 && e >= 1_000_000) return fmtTight(e / 1_000_000, { suffix: 'M', maximumFractionDigits: 1 });
+  if (top >= 10_000_000) return fmtTight(Math.round(e / 1000), { suffix: 'k' });
+  return fmtTight(e);
 };
 
 // ---------- the plan: one row per savings account, saved together ----------
 
-const toText = (c) => (c == null ? '' : (c / 100).toLocaleString('nl-BE', { minimumFractionDigits: c % 100 ? 2 : 0 }));
+const toText = (c) => amountText(c);
 // What a row's fields start as: the saved plan, or a sensible default.
 const draftOf = (p) => ({
   mode: p.plan?.mode ?? 'average',
@@ -254,15 +254,15 @@ function Plan({ data }) {
   // The pots as they'd be with the unsaved changes, so the "in N years" numbers follow your edits.
   const withDraft = (p) => {
     const d = drafts[p.key];
-    return { ...p, plan: { mode: d.mode, monthlyCents: parseEuros(d.monthly) ?? 0, annualReturn: d.ret, balanceCents: d.balance.trim() ? parseEuros(d.balance) : null, balanceDate: p.plan?.balanceDate ?? data.today } };
+    return { ...p, plan: { mode: d.mode, monthlyCents: parseAmount(d.monthly) ?? 0, annualReturn: d.ret, balanceCents: d.balance.trim() ? parseAmount(d.balance) : null, balanceDate: p.plan?.balanceDate ?? data.today } };
   };
   const each = useMemo(() => new Map(projectEach(data.pots.map(withDraft), Number(years) * 12, { today: data.today }).map((e) => [e.key, e])), [data, years, drafts]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const changed = data.pots.filter((p) => !same(drafts[p.key], initial[p.key]));
   const problems = changed.map((p) => {
     const d = drafts[p.key];
-    if (d.mode === 'fixed' && !(parseEuros(d.monthly) > 0)) return `${nameOf(p)}: type an amount a month`;
-    if (d.balance.trim() && parseEuros(d.balance) == null) return `${nameOf(p)}: type the balance, like 12.500`;
+    if (d.mode === 'fixed' && !(parseAmount(d.monthly) > 0)) return `${nameOf(p)}: type an amount a month`;
+    if (d.balance.trim() && parseAmount(d.balance) == null) return `${nameOf(p)}: type the balance, like ${amountText(1250000)}`;
     return null;
   }).filter(Boolean);
 
@@ -270,10 +270,10 @@ function Plan({ data }) {
     const plans = {};
     for (const p of changed) {
       const d = drafts[p.key];
-      const balanceCents = d.balance.trim() ? parseEuros(d.balance) : null;
+      const balanceCents = d.balance.trim() ? parseAmount(d.balance) : null;
       plans[p.key] = {
         mode: d.mode,
-        monthlyCents: d.mode === 'fixed' ? parseEuros(d.monthly) : undefined,
+        monthlyCents: d.mode === 'fixed' ? parseAmount(d.monthly) : undefined,
         annualReturn: d.ret,
         balanceCents,
         balanceDate: balanceCents != null && balanceCents === p.plan?.balanceCents ? p.plan.balanceDate : data.today,
@@ -343,7 +343,7 @@ function PlanRow({ pot: p, draft, changed, inYears, projected, onChange }) {
           <div className="plan-fields">
             {draft.mode === 'fixed' ? (
               <label className="money-input">
-                <span aria-hidden="true">€</span>
+                <span aria-hidden="true">{currencySign()}</span>
                 <input type="text" inputMode="decimal" placeholder="300" aria-label={`Put aside in ${name} a month`} value={draft.monthly} onChange={(e) => onChange({ monthly: e.target.value })} />
                 <span className="per">a month</span>
               </label>
@@ -357,7 +357,7 @@ function PlanRow({ pot: p, draft, changed, inYears, projected, onChange }) {
             <label className="field">
               <span>Balance</span>
               <span className="money-input">
-                <span aria-hidden="true">€</span>
+                <span aria-hidden="true">{currencySign()}</span>
                 <input type="text" inputMode="decimal" placeholder="today" aria-label={`Balance of ${name} today`} value={draft.balance} onChange={(e) => onChange({ balance: e.target.value })} />
                 {p.plan?.balanceCents != null ? <span className="per">{`on ${fmtShort(p.plan.balanceDate)}`}</span> : null}
               </span>
@@ -390,7 +390,7 @@ function Goals({ data, active }) {
       {data.goals.length ? (
         <ul className="goal-list">
           {data.goals.map((g) => <Goal key={g.id} g={g} data={data} active={active}
-            onEdit={() => setForm({ id: g.id, name: g.name, target: (g.targetCents / 100).toLocaleString('nl-BE'), byDate: g.byDate ?? '', accounts: g.accounts })} />)}
+            onEdit={() => setForm({ id: g.id, name: g.name, target: fmtNumber(g.targetCents / 100), byDate: g.byDate ?? '', accounts: g.accounts })} />)}
         </ul>
       ) : !form ? <p className="empty-line">No goals yet.</p> : null}
     </section>
@@ -423,7 +423,7 @@ function Goal({ g, data, active, onEdit }) {
           : <>{'At your plan: around '}<b>{monthName(addMonths(data.today, n))}</b>{` (in ${inWords(n)})`}</>}
         {g.byDate && !reached ? (
           extra === 0 ? <span className="is-in">{` · on track for ${monthName(g.byDate)} ✓`}</span>
-            : extra ? <span className="is-over">{` · ${fmtMoney(extra).replace(/,00$/, '')} more a month to make it by ${monthName(g.byDate)}`}</span> : null
+            : extra ? <span className="is-over">{` · ${fmtWhole(extra)} more a month to make it by ${monthName(g.byDate)}`}</span> : null
         ) : null}
       </p>
       <p className="goal-meta">
@@ -441,9 +441,9 @@ function GoalForm({ draft, setDraft, pots, onDone }) {
   const set = (patch) => setDraft((d) => ({ ...d, ...patch }));
   async function save(e) {
     e.preventDefault();
-    const targetCents = parseEuros(draft.target);
+    const targetCents = parseAmount(draft.target);
     if (!draft.name.trim()) { setError('Give it a name, like Emergency fund'); return; }
-    if (!(targetCents > 0)) { setError('Type how much you want to have, like 10.000'); return; }
+    if (!(targetCents > 0)) { setError(`Type how much you want to have, like ${amountText(1000000)}`); return; }
     try {
       await api('/api/savings/goals', { method: 'POST', body: { id: draft.id, name: draft.name, targetCents, byDate: draft.byDate || null, accounts: draft.accounts } });
       toast(draft.id ? 'Goal updated' : `Goal added: ${draft.name}`);
@@ -457,7 +457,7 @@ function GoalForm({ draft, setDraft, pots, onDone }) {
       <div className="subs-fields">
         <label className="field-col"><span>Goal</span><input type="text" placeholder="Emergency fund" value={draft.name} onChange={(e) => set({ name: e.target.value })} autoFocus /></label>
         <label className="field-col"><span>Amount</span>
-          <span className="money-input"><span aria-hidden="true">€</span><input type="text" inputMode="decimal" placeholder="10.000" value={draft.target} onChange={(e) => set({ target: e.target.value })} aria-label="Goal amount" /></span></label>
+          <span className="money-input"><span aria-hidden="true">{currencySign()}</span><input type="text" inputMode="decimal" placeholder={amountText(1000000)} value={draft.target} onChange={(e) => set({ target: e.target.value })} aria-label="Goal amount" /></span></label>
         <label className="field-col"><span>By (optional)</span><input type="month" value={draft.byDate} onChange={(e) => set({ byDate: e.target.value })} /></label>
       </div>
       <div className="field-col goal-accounts">

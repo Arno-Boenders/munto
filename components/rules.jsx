@@ -1,6 +1,7 @@
 'use client';
 import { useState } from 'react';
-import { fmtIban, fmtMoney, parseEuros, ruleWords } from '@/lib/format.js';
+import { fmtIban, fmtMoney, parseAmount, ruleWords } from '@/lib/format.js';
+import { currencyUnit } from '@/lib/money.js';
 import { api, useApp } from './app.jsx';
 import { Dot, Icon, Swatch } from './ui.jsx';
 
@@ -72,8 +73,8 @@ export function Rules() {
           ))}
         </ol>
         <form className="inline-form" onSubmit={submit(async () => {
-          const amountCents = ruleAmount.trim() ? parseEuros(ruleAmount) : null;
-          if (ruleAmount.trim() && !(amountCents > 0)) throw new Error('That amount isn’t a number of euros');
+          const amountCents = ruleAmount.trim() ? parseAmount(ruleAmount) : null;
+          if (ruleAmount.trim() && !(amountCents > 0)) throw new Error(`That amount isn’t a number of ${currencyUnit(config.currency, true)}`);
           await api('/api/rules', { method: 'POST', body: { match: ruleText, category: ruleCategory, amountCents } });
           toast('Rule added');
           setRuleText('');

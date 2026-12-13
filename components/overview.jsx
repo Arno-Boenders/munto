@@ -2,7 +2,7 @@
 import { useState } from 'react';
 import Link from 'next/link';
 import { look } from '@/lib/look.js';
-import { fmtDate, fmtMoney, fmtMonth, fmtPeriod, plural, signed, tidy, txLink } from '@/lib/format.js';
+import { fmtDate, fmtMoney, fmtMonth, fmtNumber, fmtPeriod, fmtWhole, plural, signed, tidy, txLink } from '@/lib/format.js';
 import { api, useApp } from './app.jsx';
 import { Icon, Jar, Money, MonthStepper, Swatch, SyncButton, useGrown } from './ui.jsx';
 import { LookBackPrompt } from './lookback.jsx';
@@ -199,7 +199,7 @@ function PotCard({ e, month, grown, focus }) {
   const label = `${l.label}${overBudget ? ', over budget' : ''}: ${fmtMoney(e.net)} net${e.back ? `, ${fmtMoney(e.back)} paid back` : ''}${diff != null ? `, ${Math.abs(diff)}% ${diff >= 0 ? 'above' : 'below'} usual` : ''}`;
   const usualText = diff == null ? 'no usual yet'
     : diff === 0 ? 'right on usual'
-    : diff >= 200 ? `${(e.net / e.usual).toFixed(e.net / e.usual >= 10 ? 0 : 1).replace('.', ',')}× usual`
+    : diff >= 200 ? `${fmtNumber(e.net / e.usual, { minimumFractionDigits: e.net / e.usual >= 10 ? 0 : 1, maximumFractionDigits: e.net / e.usual >= 10 ? 0 : 1, useGrouping: false })}× usual`
     : `${Math.abs(diff)}% ${diff > 0 ? 'above' : 'below'} usual`;
 
   if (unsorted) {
@@ -218,7 +218,7 @@ function PotCard({ e, month, grown, focus }) {
       href={txLink({ month, category: e.category })} style={{ '--c': l.color }} {...focus.handlers} aria-label={label}>
       <div className="pot-name"><Swatch category={e.category} size="sm" /><span>{l.label}</span></div>
       <Jar fill={room > 0 ? e.net / room : e.net > 0 ? 1 : 0} usual={hasBudget && e.usual > 0 ? e.usual / room : null}
-        usualText={`usual ${fmtMoney(e.usual).replace(/,00$/, '')}`} over={overBudget} grown={grown} />
+        usualText={`usual ${fmtWhole(e.usual)}`} over={overBudget} grown={grown} />
       {left != null ? (
         <div className={`pot-amt${left < 0 ? ' is-over' : ''}`}>
           <Money cents={left} sign={left < 0} />

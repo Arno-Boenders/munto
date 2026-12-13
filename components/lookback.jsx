@@ -2,11 +2,11 @@
 import { useState } from 'react';
 import Link from 'next/link';
 import { look } from '@/lib/look.js';
-import { fmtMoney, fmtMonth, fmtShort, plural, txLink } from '@/lib/format.js';
+import { fmtMoney, fmtMonth, fmtShort, fmtWhole, plural, txLink } from '@/lib/format.js';
 import { api, useApp } from './app.jsx';
 import { Icon, Money, Swatch } from './ui.jsx';
 
-const whole = (cents) => fmtMoney(Math.round(cents / 100) * 100).replace(/,00$/, '');
+const whole = (cents) => fmtWhole(Math.round(cents / 100) * 100);
 const monthName = (m) => fmtMonth(m, 'long').split(' ')[0];
 const list = (items) => (items.length <= 1 ? items.join('') : `${items.slice(0, -1).join(', ')} and ${items.at(-1)}`);
 

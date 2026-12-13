@@ -8,7 +8,7 @@
 // Everything in it is made up: the people, the IBANs (all BE00…, which no real account has) and the shops
 // that aren't big chains.
 import { db } from './db.js';
-import { applyRules } from './categories.js';
+import { applyRules, moneySettings } from './categories.js';
 import { SAMPLE_SESSION, removeSampleData } from './sample.js';
 
 const CHECKING = { uid: 'sample-checking', iban: 'BE00000000000101', name: 'Zichtrekening (sample)' };
@@ -95,22 +95,24 @@ db.prepare('INSERT INTO sessions (id, bank, valid_until) VALUES (?, ?, ?)').run(
 );
 const insertAccount = db.prepare(`
   INSERT INTO accounts (uid, session_id, bank, iban, name, currency, balance_cents, balance_date, last_synced)
-  VALUES (?, ?, 'Sample Bank', ?, ?, 'EUR', ?, ?, ?)
+  VALUES (?, ?, 'Sample Bank', ?, ?, ?, ?, ?, ?)
 `);
 const insertTx = db.prepare(`
   INSERT INTO transactions (id, account_uid, booking_date, value_date, amount_cents, currency, counterparty, counterparty_iban, description, status, raw)
-  VALUES (?, ?, ?, ?, ?, 'EUR', ?, ?, ?, 'BOOK', '{}')
+  VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'BOOK', '{}')
 `);
+// In your home currency, so the sample looks like your own would (the same numbers whatever the currency).
+const { currency } = moneySettings();
 
 db.exec('BEGIN');
 const syncedAt = new Date().toISOString();
 const balances = { [CHECKING.uid]: 241375, [SAVINGS.uid]: 1250000 };
 for (const account of [CHECKING, SAVINGS]) {
-  insertAccount.run(account.uid, SAMPLE_SESSION, account.iban, account.name, balances[account.uid], today, syncedAt);
+  insertAccount.run(account.uid, SAMPLE_SESSION, account.iban, account.name, currency, balances[account.uid], today, syncedAt);
 }
 transactions
   .sort((a, b) => a.date.localeCompare(b.date))
-  .forEach((t, i) => insertTx.run(`${t.account.uid}:${i}`, t.account.uid, t.date, t.date, t.cents, t.counterparty, t.iban, t.description));
+  .forEach((t, i) => insertTx.run(`${t.account.uid}:${i}`, t.account.uid, t.date, t.date, t.cents, currency, t.counterparty, t.iban, t.description));
 db.exec('COMMIT');
 
 const { matched, uncategorised } = applyRules();
