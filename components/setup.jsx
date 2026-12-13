@@ -2,6 +2,7 @@
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { fmtMoney, plural } from '@/lib/format.js';
+import { COUNTRIES as HOME_COUNTRIES, CURRENCIES, NUMBER_STYLES, isCountry, moneyFor } from '@/lib/money.js';
 import { api, useApp } from './app.jsx';
 import { Icon } from './ui.jsx';
 import { Backups } from './backups.jsx';
@@ -81,10 +82,82 @@ export function Setup({ state: initial }) {
         ))}
       </ol>
 
+      <MoneyPanel money={state.money} />
       <Features />
       <Backups />
       <Updates />
     </div>
+  );
+}
+
+// The home currency and number style, and the country that suggests them: choosing a country fills in the
+// other two, and either can be changed after. Saved with save(); `changes` is what differs from the saved.
+// `guess`: with no country chosen yet, start from the browser's language region (en-GB: the United Kingdom).
+export function useMoneyDraft(money, { guess = false } = {}) {
+  const [saved, setSaved] = useState(money);
+  const [draft, setDraft] = useState({ country: money.country ?? '', currency: money.currency, locale: money.locale });
+  const lock = saved.currencyLock;
+  const pick = (country) => setDraft((d) => {
+    const s = moneyFor(country);
+    return { country, locale: country ? s.locale : d.locale, currency: country && !lock ? s.currency : d.currency };
+  });
+  useEffect(() => {
+    if (!guess || money.country) return;
+    const region = (navigator.languages ?? [navigator.language]).map((l) => l?.split('-')[1]?.toUpperCase()).find(isCountry);
+    if (region) pick(region);
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  const changes = Object.fromEntries(['country', 'currency', 'locale']
+    .filter((k) => (draft[k] || null) !== (saved[k] ?? null)).map((k) => [k, draft[k] || null]));
+  async function save() {
+    const next = await api('/api/money', { method: 'POST', body: changes });
+    setSaved(next);
+    setDraft({ country: next.country ?? '', currency: next.currency, locale: next.locale });
+    return next;
+  }
+  return { draft, pick, change: (patch) => setDraft((d) => ({ ...d, ...patch })), changes, lock, save };
+}
+
+export function MoneyFields({ draft, pick, change, lock }) {
+  return (
+    <div className="setup-form">
+      <label className="field-col"><span>Country</span>
+        <select value={draft.country} onChange={(e) => pick(e.target.value)}>
+          {draft.country ? null : <option value="">Choose…</option>}
+          {HOME_COUNTRIES.map(([code, name]) => <option key={code} value={code}>{name}</option>)}
+        </select></label>
+      <label className="field-col"><span>Currency</span>
+        <select value={draft.currency} onChange={(e) => change({ currency: e.target.value })} disabled={!!lock}>
+          {CURRENCIES.map(([code, name]) => <option key={code} value={code}>{`${name} (${code})`}</option>)}
+        </select>
+        {lock ? <span>{lock}</span> : null}</label>
+      <label className="field-col"><span>Number style</span>
+        <select value={draft.locale} onChange={(e) => change({ locale: e.target.value })}>
+          {NUMBER_STYLES.map(([locale, name]) => <option key={locale} value={locale}>{name}</option>)}
+        </select></label>
+      <p className="sub">{'Amounts look like '}<b className="money">{fmtMoney(123456, draft.currency, draft)}</b>.</p>
+    </div>
+  );
+}
+
+function MoneyPanel({ money }) {
+  const { toast, refresh } = useApp();
+  const m = useMoneyDraft(money);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState(null);
+  async function save() {
+    setBusy(true); setError(null);
+    try { await m.save(); toast('Country and currency saved'); refresh(); } catch (err) { setError(err.message); }
+    setBusy(false);
+  }
+  return (
+    <section className="panel setup-money" aria-labelledby="money-h">
+      <div className="panel-head"><h2 id="money-h">Country and currency</h2></div>
+      <MoneyFields {...m} />
+      <div className="link-row" style={{ marginTop: 10 }}>
+        <button className="btn btn-sm btn-ink" type="button" onClick={save} disabled={busy || !Object.keys(m.changes).length}><Icon name="check" />{busy ? 'Saving…' : 'Save'}</button>
+      </div>
+      {error ? <p className="link-error" role="alert">{error}</p> : null}
+    </section>
   );
 }
 
@@ -174,7 +247,9 @@ export function EnableBankingStep({ state, onSaved }) {
   const eb = state.enableBanking;
   const [appId, setAppId] = useState('');
   const [key, setKey] = useState(null); // { name, text }
-  const [country, setCountry] = useState(eb.country || 'BE');
+  // Not set up yet: the country you chose for your money, when Enable Banking covers it.
+  const home = state.money?.country;
+  const [country, setCountry] = useState(!eb.configured && COUNTRIES.some(([c]) => c === home) ? home : eb.country || 'BE');
   const [redirectUrl, setRedirectUrl] = useState(eb.redirectUrl);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);

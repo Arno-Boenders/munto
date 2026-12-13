@@ -3,13 +3,13 @@
 import { useState } from 'react';
 import Link from 'next/link';
 import { look } from '@/lib/look.js';
-import { addDaysIso, avg, fmtDay, fmtMoney, fmtMonth, fmtShort, niceStep, plural, previousMonth, signed, txLink } from '@/lib/format.js';
+import { addDaysIso, avg, fmtDay, fmtMoney, fmtMonth, fmtShort, fmtTight, fmtWhole, niceStep, plural, previousMonth, signed, txLink } from '@/lib/format.js';
 import { tipHandlers, useApp } from './app.jsx';
 import { Money, Segmented, usePref, useWidth } from './ui.jsx';
 
 // Rounded so the server and the browser draw identical paths (trig can differ in the last digit).
 const r2 = (v) => Math.round(v * 100) / 100;
-const axisMoney = (v) => `${v < 0 ? '−' : ''}€${(Math.abs(v) / 100).toLocaleString('nl-BE')}`;
+const axisMoney = (v) => fmtTight(v / 100);
 
 // ---------- pace: cumulative spending since payday, this month against last ----------
 
@@ -455,9 +455,9 @@ function Calendar({ pace, perDay, max, biggest }) {
         return (
           <Link key={iso} className={`cal-day l${level(v)}${i === biggest && v > 0 ? ' is-top' : ''}`} href={txLink({ day: iso })}
             aria-label={`${fmtDay(iso)}: ${v > 0 ? fmtMoney(v) + ' spent' : v < 0 ? signed(-v) + ' back' : 'nothing spent'}`}
-            {...tipHandlers(tip, (e) => tip.show(e, fmtDay(iso), [{ value: v > 0 ? fmtMoney(v) : v < 0 ? signed(-v) : '€ 0', label: v > 0 ? 'spent' : v < 0 ? 'came back' : 'no spending' }]))}>
+            {...tipHandlers(tip, (e) => tip.show(e, fmtDay(iso), [{ value: v > 0 ? fmtMoney(v) : v < 0 ? signed(-v) : fmtWhole(0), label: v > 0 ? 'spent' : v < 0 ? 'came back' : 'no spending' }]))}>
             <span className="cal-n">{dom}</span>
-            {v > 0 ? <span className="cal-v">{`€${Math.round(v / 100)}`}</span> : null}
+            {v > 0 ? <span className="cal-v">{fmtTight(Math.round(v / 100), { useGrouping: false })}</span> : null}
           </Link>
         );
       })}

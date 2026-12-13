@@ -2,12 +2,12 @@
 import { useState } from 'react';
 import Link from 'next/link';
 import { look } from '@/lib/look.js';
-import { fmtDate, fmtMoney, fmtMonth, parseEuros, plural, txLink } from '@/lib/format.js';
+import { amountText, currencySign, fmtDate, fmtMoney, fmtMonth, fmtWhole, parseAmount, plural, txLink } from '@/lib/format.js';
 import { api, tipHandlers, useApp } from './app.jsx';
 import { Icon, Money, Swatch } from './ui.jsx';
 
-const toText = (c) => (c == null || c === 0 ? '' : (c / 100).toLocaleString('nl-BE', { minimumFractionDigits: c % 100 ? 2 : 0 }));
-const whole = (cents) => fmtMoney(Math.round(cents / 100) * 100).replace(/,00$/, '');
+const toText = (c) => (c === 0 ? '' : amountText(c));
+const whole = (cents) => fmtWhole(Math.round(cents / 100) * 100);
 
 // Sinking funds on the Budget page: pots that keep what's left over, so the big months (a trip, the
 // yearly gym) are paid from what earlier months didn't spend instead of landing all at once.
@@ -53,10 +53,10 @@ export function Funds({ data, budgetOf }) {
       {open ? (
         <FundForm open={open} setOpen={setOpen} busy={busy}
           onSave={() => {
-            const startCents = open.start.trim() ? parseEuros(open.start) : 0;
+            const startCents = open.start.trim() ? parseAmount(open.start) : 0;
             if (startCents == null) return toast('Type what you already set aside, or leave it empty');
             if (open.editing) return send({ category: open.category, startCents }, `${open.category}: start amount saved`);
-            const budgetCents = parseEuros(open.budget);
+            const budgetCents = parseAmount(open.budget);
             if (!(budgetCents > 0)) return toast(`Type how much goes into ${open.category} a month`);
             send({ category: open.category, budgetCents, startCents }, `${open.category} is a fund now · ${whole(budgetCents)} goes in every payday`);
           }} />
@@ -150,14 +150,14 @@ function FundForm({ open, setOpen, onSave, busy }) {
       {!open.editing ? (
         <label>
           <span>Goes in every payday</span>
-          <span className="money-input"><span aria-hidden="true">€</span>
+          <span className="money-input"><span aria-hidden="true">{currencySign()}</span>
             <input type="text" inputMode="decimal" value={open.budget} onChange={set('budget')} aria-label={`What goes into ${open.category} a month`} autoFocus />
             <span className="per">a month</span></span>
         </label>
       ) : null}
       <label>
         <span>Already set aside for it</span>
-        <span className="money-input"><span aria-hidden="true">€</span>
+        <span className="money-input"><span aria-hidden="true">{currencySign()}</span>
           <input type="text" inputMode="decimal" placeholder="0" value={open.start} onChange={set('start')} aria-label={`Already set aside for ${open.category}`} autoFocus={open.editing} /></span>
       </label>
       <p className="fund-form-note">

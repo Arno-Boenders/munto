@@ -5,10 +5,11 @@
 import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { fmtMoney, plural, tidy } from '@/lib/format.js';
+import { countryName } from '@/lib/money.js';
 import { api, useApp } from './app.jsx';
 import { Icon, Spinner } from './ui.jsx';
 import { PotForm, PotRow, SwitchesSummary } from './pots.jsx';
-import { AiStep, EnableBankingStep } from './setup.jsx';
+import { AiStep, EnableBankingStep, MoneyFields, useMoneyDraft } from './setup.jsx';
 import { RestoreForm } from './backups.jsx';
 import { LinkPanel } from './accounts.jsx';
 import { Expected, MonthStart, useIncomeDraft } from './income.jsx';
@@ -16,6 +17,7 @@ import { Expected, MonthStart, useIncomeDraft } from './income.jsx';
 // [key, label in the progress line, heading]
 const STEPS = [
   ['welcome', null, 'Welcome to Munto'],
+  ['money', 'Country', 'Your country and currency'],
   ['eb', 'Enable Banking', 'Your Enable Banking application'],
   ['bank', 'Your bank', 'Connect your bank'],
   ['pots', 'Pots', 'Choose your pots'],
@@ -25,7 +27,7 @@ const STEPS = [
 ];
 
 export function Welcome({ state: initialState, income: initialIncome }) {
-  const { toast, router, clearSuggestions } = useApp();
+  const { toast, router, refresh, clearSuggestions } = useApp();
   const [state, setState] = useState(initialState);
   const [income, setIncome] = useState(initialIncome);
   const [step, setStep] = useState('welcome');
@@ -34,6 +36,7 @@ export function Welcome({ state: initialState, income: initialIncome }) {
   const [error, setError] = useState(null);
   const at = STEPS.findIndex(([key]) => key === step);
   const incomeDraft = useIncomeDraft(income);
+  const money = useMoneyDraft(state.money, { guess: true });
   // The Pots step: switches only mark a change (name → on); Next makes them all at once. Kept when you go
   // back a step, so nothing is made, or lost, without Next.
   const [pots, setPots] = useState(null);
@@ -59,8 +62,8 @@ export function Welcome({ state: initialState, income: initialIncome }) {
   const back = () => go(STEPS[at - 1][0]);
   const reload = () => api('/api/setup').then((s) => { setState(s); return s; });
   // Where an earlier, unfinished setup stopped.
-  const resume = !state.enableBanking.configured ? 'eb' : !state.banks.length ? 'bank' : 'pots';
-  const started = state.enableBanking.configured || state.banks.length > 0;
+  const resume = !state.money.country ? 'money' : !state.enableBanking.configured ? 'eb' : !state.banks.length ? 'bank' : 'pots';
+  const started = !!state.money.country || state.enableBanking.configured || state.banks.length > 0;
 
   // Finished or skipped: the guide doesn't open by itself again.
   async function finish(href) {
@@ -77,6 +80,18 @@ export function Welcome({ state: initialState, income: initialIncome }) {
       toast('Sample data added · have a look around');
       router.push('/');
     } catch (err) { setError(err.message); setBusy(null); }
+  }
+  // Next on the Country step: saves the choice, and the pages show amounts that way from now on.
+  async function saveMoney() {
+    if (Object.keys(money.changes).length) {
+      setBusy('money');
+      try {
+        const saved = await money.save();
+        setState((s) => ({ ...s, money: saved }));
+        refresh();
+      } catch (err) { setError(err.message); setBusy(null); return; }
+    }
+    next();
   }
   async function saveIncome() {
     const { changes, problem } = incomeDraft;
@@ -119,7 +134,7 @@ export function Welcome({ state: initialState, income: initialIncome }) {
     });
   }
 
-  const done = { eb: state.enableBanking.configured, bank: state.banks.length > 0, ai: state.aiChosen };
+  const done = { money: !!state.money.country, eb: state.enableBanking.configured, bank: state.banks.length > 0, ai: state.aiChosen };
   const title = step === 'done' && !done.bank ? 'The rest can wait' : step === 'welcome' && restoring ? 'Restore from a backup' : STEPS[at][2];
 
   return (
@@ -168,6 +183,13 @@ export function Welcome({ state: initialState, income: initialIncome }) {
                 <button className="link-btn" type="button" onClick={() => setRestoring(true)} disabled={!!busy}>Restore from backup</button></p>
             ) : null}
           </>
+        ) : null}
+
+        {step === 'money' ? (
+          <div className="welcome-body">
+            <p>Your country fills in the currency and how amounts are written. Change either if they don’t suit you.</p>
+            <MoneyFields {...money} />
+          </div>
         ) : null}
 
         {step === 'eb' ? (
@@ -221,6 +243,7 @@ export function Welcome({ state: initialState, income: initialIncome }) {
         {step === 'done' ? (
           <>
             <ul className="welcome-summary">
+              <Summary ok label="Country" value={`${countryName(state.money.country) ?? 'Not chosen'} · amounts like ${fmtMoney(123456, state.money.currency, state.money)}`} />
               <Summary ok={done.eb} label="Enable Banking" value={done.eb ? 'Set up' : 'Not yet: under Settings'} />
               <Summary ok={done.bank} label="Bank" value={done.bank ? `${state.banks.join(', ')} · ${plural(state.transactions, 'transaction')}` : 'Not yet: under Accounts'} />
               <Summary ok label="Month" value={income.paydayFromDay === 0 ? 'Starts on the 1st' : `Starts on payday, on or after day ${income.paydayFromDay}`} />
@@ -245,11 +268,13 @@ export function Welcome({ state: initialState, income: initialIncome }) {
 
       {step !== 'welcome' && step !== 'done' ? (
         <footer className="welcome-foot">
-          <button className="btn btn-ghost" type="button" onClick={back} disabled={busy === 'income' || busy === 'pots'}><Icon name="left" />Back</button>
+          <button className="btn btn-ghost" type="button" onClick={back} disabled={busy === 'income' || busy === 'pots' || busy === 'money'}><Icon name="left" />Back</button>
           <span className="welcome-count">{`Step ${at} of ${STEPS.length - 2}`}</span>
           {step === 'pots' ? (
             // Not `disabled` while it asks: the button keeps focus, so it gets it back when the summary closes.
             <button className="btn btn-ink" type="button" onClick={savePots} aria-disabled={busy === 'pots' || undefined}>{busy === 'pots' ? 'One moment…' : 'Next'}<Icon name="right" /></button>
+          ) : step === 'money' ? (
+            <button className="btn btn-ink" type="button" onClick={saveMoney} disabled={busy === 'money'}>{busy === 'money' ? 'Saving…' : 'Next'}<Icon name="right" /></button>
           ) : step === 'income' ? (
             <button className="btn btn-ink" type="button" onClick={saveIncome} disabled={busy === 'income'}>{busy === 'income' ? 'Saving…' : 'Next'}<Icon name="right" /></button>
           ) : done[step] ? (

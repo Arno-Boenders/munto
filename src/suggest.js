@@ -77,13 +77,16 @@ export async function suggestCategories(groups, categories, descriptions = {}) {
 
 // ---------- budget ----------
 
-const BUDGET_SYSTEM = `You help one person in Belgium set a realistic monthly budget per spending pot.
+// money: how to write amounts and where you live (api.js aiMoney); euros in Belgium unless you chose otherwise.
+const EURO = { sign: '€', units: 'euros', country: 'Belgium' };
+
+const budgetSystem = (money) => `You help one person in ${money.country} set a realistic monthly budget per spending pot.
 You get, per pot, the net spend (after money paid back) of each of the last finished months, oldest
 first, and how the app classified it: fixed (the same every month: rent, insurance, subscriptions),
 flexible (varies: groceries, eating out) or irregular (big now and then: travel, gifts, car).
 Also the expected monthly income and the planned monthly savings.
 
-For each pot suggest a monthly budget in whole euros:
+For each pot suggest a monthly budget in whole ${money.units}:
 - fixed: what it costs now (the latest typical amount), no buffer.
 - flexible: close to the median, with a small buffer; if recent months crept up, say so and aim
   a little lower than the peak, but stay achievable.
@@ -98,7 +101,7 @@ how the needs and wants totals compare with their targets.
 Give each a reason of at most 12 words in English, and a summary of at most 2 sentences.`;
 
 // pots: [{ category, kind, months: [euros...] }]; returns { budgets: [{ category, euros, reason }], summary }
-export async function suggestBudget({ pots, incomeEuros, savingsEuros, rule }) {
+export async function suggestBudget({ pots, incomeEuros, savingsEuros, rule, money = EURO }) {
   if (!aiConfigured()) throw new Error(aiMissingMessage());
   const categories = pots.map((e) => e.category);
   const schema = {
@@ -124,10 +127,11 @@ export async function suggestBudget({ pots, incomeEuros, savingsEuros, rule }) {
   };
   const pct = (x) => `${Math.round(x * 100)}%`;
   const target = (x) => Math.round(incomeEuros * x);
-  const prompt = `Expected income a month: €${incomeEuros}\nPlanned savings a month: €${savingsEuros}\n`
-    + `Rule: needs ${pct(rule.needs)} (€${target(rule.needs)}), wants ${pct(rule.wants)} (€${target(rule.wants)}), savings ${pct(rule.savings)} (€${target(rule.savings)})\n\n`
+  const m = money.sign;
+  const prompt = `Expected income a month: ${m}${incomeEuros}\nPlanned savings a month: ${m}${savingsEuros}\n`
+    + `Rule: needs ${pct(rule.needs)} (${m}${target(rule.needs)}), wants ${pct(rule.wants)} (${m}${target(rule.wants)}), savings ${pct(rule.savings)} (${m}${target(rule.savings)})\n\n`
     + `Pots:\n${JSON.stringify(pots, null, 2)}`;
-  const result = await runModel(prompt, { system: BUDGET_SYSTEM, schema });
+  const result = await runModel(prompt, { system: budgetSystem(money), schema });
   return {
     budgets: (result.budgets ?? []).filter((b) => categories.includes(b.category) && Number.isFinite(b.euros) && b.euros >= 0),
     summary: String(result.summary ?? ''),
@@ -136,17 +140,17 @@ export async function suggestBudget({ pots, incomeEuros, savingsEuros, rule }) {
 
 // ---------- where could I cut ----------
 
-const CUT_SYSTEM = `You help one person in Belgium find realistic ways to spend less. You get findings the app
+const cutSystem = (money) => `You help one person in ${money.country} find realistic ways to spend less. You get findings the app
 detected in their own transactions (subscriptions, price rises, pots that crept up, small frequent
 payments, possible double charges, their biggest wants), each with a yearly figure.
 
 Rank them by what is most worth doing: big yearly impact, easy to act on, and not essential. Skip anything
 that looks like a necessity (rent, insurance, health, groceries basics) unless it really stands out, and say
 nothing judgemental. For each kept finding write a short title (at most 7 words) and one concrete tip of at
-most 22 words, in plain friendly English, with a realistic monthly saving in whole euros (0 if it is
+most 22 words, in plain friendly English, with a realistic monthly saving in whole ${money.units} (0 if it is
 just worth checking, e.g. a possible double charge). Also a summary of at most 2 sentences.`;
 
-export async function rankInsights({ incomeEuros, rule, findings }) {
+export async function rankInsights({ incomeEuros, rule, findings, money = EURO }) {
   if (!aiConfigured()) throw new Error(aiMissingMessage());
   const ids = findings.map((f) => f.id);
   const schema = {
@@ -171,8 +175,8 @@ export async function rankInsights({ incomeEuros, rule, findings }) {
     required: ['ranked', 'summary'],
     additionalProperties: false,
   };
-  const prompt = `Income a month: €${incomeEuros}. Budget rule: ${rule.replace(/-/g, '/')} (needs/wants/savings).\n\nFindings:\n${JSON.stringify(findings, null, 2)}`;
-  const result = await runModel(prompt, { system: CUT_SYSTEM, schema });
+  const prompt = `Income a month: ${money.sign}${incomeEuros}. Budget rule: ${rule.replace(/-/g, '/')} (needs/wants/savings).\n\nFindings:\n${JSON.stringify(findings, null, 2)}`;
+  const result = await runModel(prompt, { system: cutSystem(money), schema });
   return {
     ranked: (result.ranked ?? []).filter((r) => ids.includes(r.id)).map((r) => ({ ...r, monthlyEuros: Math.max(0, Math.round(Number(r.monthlyEuros) || 0)) })),
     summary: String(result.summary ?? ''),

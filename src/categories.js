@@ -12,6 +12,7 @@ import { copyFileSync, existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { PROJECT, configPath, privateDir, privateFile } from './paths.js';
 import { db } from './db.js';
+import { DEFAULT_MONEY, isCountry, isCurrency, isNumberStyle } from '../lib/money.js';
 
 if (process.env.NODE_TEST_CONTEXT && !process.env.CONFIG_PATH) throw new Error('Tests must set CONFIG_PATH (import test/fixture.js and await setup() first)');
 const CONFIG_PATH = configPath(); // the app's data folder (see paths.js), or CONFIG_PATH for tests
@@ -45,6 +46,58 @@ export function saveIncomeSettings(changes) {
   delete config.paydayFromDay;
   saveConfig(config);
   return config.income;
+}
+
+// The home currency and number style (ROADMAP §5c), and the country they came from (null: never chosen). A
+// config from before there was a choice stays on euros written the Belgian way.
+export function moneySettings(config = loadConfig()) {
+  return {
+    country: isCountry(config.country) ? config.country : null,
+    currency: isCurrency(config.currency) ? config.currency : DEFAULT_MONEY.currency,
+    locale: isNumberStyle(config.locale) ? config.locale : DEFAULT_MONEY.locale,
+  };
+}
+
+// Why the currency can't change now, or null. Munto doesn't convert amounts yet (step 3 of §5c), so a new
+// currency would only put another sign on the same numbers: it can change only while there's nothing to
+// relabel, no transactions and no amounts you typed.
+export function currencyLock(config = loadConfig()) {
+  if (db.prepare("SELECT 1 FROM transactions WHERE account_uid LIKE 'sample-%' LIMIT 1").get()) return 'Remove the sample data to change the currency. Munto can’t convert amounts yet.';
+  if (db.prepare('SELECT 1 FROM transactions LIMIT 1').get()) return 'Munto can’t convert amounts yet, so the currency can only change before there are transactions.';
+  const typed = Object.values(config.budgets ?? {}).some((c) => c != null)
+    || Object.keys(config.budgetHistory ?? {}).length || Object.keys(config.funds ?? {}).length
+    || (config.savingsGoals ?? []).length || Object.values(config.savingsPlan ?? {}).some((p) => p?.monthlyCents || p?.balanceCents)
+    || config.income?.expectedMonthlyCents != null || (config.subscriptions ?? []).length
+    || (config.rules ?? []).some((r) => r.amountCents != null);
+  return typed ? 'Munto can’t convert amounts yet, so the currency can only change before you’ve typed budgets, goals or other amounts.' : null;
+}
+
+// Checks and saves a choice from Settings or the setup guide: { country?, currency?, locale? }.
+export function saveMoneySettings(changes) {
+  const config = loadConfig();
+  const now = moneySettings(config);
+  const next = { ...now };
+  if ('country' in changes) {
+    if (changes.country != null && !isCountry(changes.country)) throw badRequest('Pick a country from the list');
+    next.country = changes.country ?? null;
+  }
+  if ('currency' in changes) {
+    if (!isCurrency(changes.currency)) throw badRequest('Pick a currency from the list');
+    next.currency = changes.currency;
+  }
+  if ('locale' in changes) {
+    if (!isNumberStyle(changes.locale)) throw badRequest('Pick a number style from the list');
+    next.locale = changes.locale;
+  }
+  if (next.currency !== now.currency) {
+    const lock = currencyLock(config);
+    if (lock) throw Object.assign(badRequest(lock), { status: 409 });
+  }
+  if (next.country) config.country = next.country; else delete config.country;
+  config.currency = next.currency;
+  config.locale = next.locale;
+  saveConfig(config);
+  return moneySettings(config);
 }
 
 // Pages you can switch off under Settings. A config from before there were features has them all on;
