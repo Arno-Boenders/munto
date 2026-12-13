@@ -207,10 +207,10 @@ Salmon, plum text, dashed rules between merchants, white-washed buttons, and an 
 One transaction in full, or all of an unsorted merchant's: in from the right on a wide screen, a sheet from the bottom on a phone. The amount and who at the top, then label-and-value rows on hairlines; empty fields are left out. Back and × in a bar that stays while the body scrolls. Escape, × or a click outside closes it; toasts show above it.
 
 ### Navigation
-The coin and the name *Munto* in the same typeface; items with line icons; the current page as a solid ink bar. Unsorted carries a salmon count badge. Phone: bottom tab bar.
+The jar and the name *Munto* in the same typeface; items with line icons; the current page as a solid ink bar. Unsorted carries a salmon count badge. Phone: bottom tab bar.
 
-### The coin
-One mark everywhere: the browser tab, the menu, the app icon (the coin on a plum square) and the menu bar (the same coin as a black outline, a macOS template image). A deep rose face (#a9505f) with a darker edge and inner ring (#7a3442) and a pale pink € (#fde8eb), the same in both themes: visible on light and dark tab bars without being the bright salmon of "needs you".
+### The jar
+One mark everywhere: the browser tab, the menu, the app icon (the jar on a plum square) and the menu bar (the same jar in black, a macOS template image). A lidded jar about half full of coins, with no currency sign, so it suits every home currency. Deep rose lid, coins and glass (#a9505f) with darker lines between the coin rows (#7a3442), the same in both themes: visible on light and dark tab bars without being the bright salmon of "needs you". On the app icon's plum the glass is pale pink (#fde8eb).
 
 ## Do's and Don'ts
 

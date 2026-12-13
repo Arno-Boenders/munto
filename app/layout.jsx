@@ -12,7 +12,7 @@ const familjen = localFont({ src: './fonts/familjen-grotesk.ttf', weight: '400 7
 export const metadata = {
   title: { template: '%s · Munto', default: 'Munto' },
   icons: {
-    icon: "data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><circle cx='16' cy='16' r='14.2' fill='%23a9505f' stroke='%237a3442' stroke-width='1.6'/><circle cx='16' cy='16' r='10.2' fill='none' stroke='%237a3442' stroke-opacity='.55' stroke-width='1'/><path d='M19.6 11.8a5.2 5.2 0 1 0 0 8.4M10.8 14.6h6.4M10.8 17.4h6.4' fill='none' stroke='%23fde8eb' stroke-width='2.5' stroke-linecap='round'/></svg>",
+    icon: "data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><path d='M5 19h22v7.5a3.5 3.5 0 0 1-3.5 3.5h-15A3.5 3.5 0 0 1 5 26.5z' fill='%23a9505f'/><path d='M6 22.7h20M6 26.3h20' stroke='%237a3442' stroke-width='1'/><path d='M10.5 7h11v1.5c0 1.5 5 3 5.5 6.5v11.5a3.5 3.5 0 0 1-3.5 3.5h-15A3.5 3.5 0 0 1 5 26.5V15c.5-3.5 5.5-5 5.5-6.5z' fill='none' stroke='%23a9505f' stroke-width='2' stroke-linejoin='round'/><rect x='9' y='2' width='14' height='4.5' rx='1.5' fill='%23a9505f'/></svg>",
   },
 };
 

@@ -10,6 +10,7 @@ GitHub.
 - A new version brings your database up to date once, with a backup from just before
 - This changelog, which is also each release's notes
 - A payment your bank corrects after booking it is no longer counted twice, and keeps its pot
+- A new logo: a jar with coins in it, like your pots, in place of the euro coin
 
 ## 0.5.0 (2026-12-01)
 

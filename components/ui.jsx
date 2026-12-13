@@ -13,6 +13,18 @@ export function Icon({ name }) {
   );
 }
 
+// Munto's mark: a jar with coins in it, the same in the browser tab and the app icon (build/icon.svg).
+export function BrandMark() {
+  return (
+    <svg className="brand-mark" viewBox="0 0 32 32" aria-hidden="true">
+      <path className="coins" d="M5 19h22v7.5a3.5 3.5 0 0 1-3.5 3.5h-15A3.5 3.5 0 0 1 5 26.5z" />
+      <path className="rows" d="M6 22.7h20M6 26.3h20" />
+      <path className="glass" d="M10.5 7h11v1.5c0 1.5 5 3 5.5 6.5v11.5a3.5 3.5 0 0 1-3.5 3.5h-15A3.5 3.5 0 0 1 5 26.5V15c.5-3.5 5.5-5 5.5-6.5z" />
+      <rect className="lid" x="9" y="2" width="14" height="4.5" rx="1.5" />
+    </svg>
+  );
+}
+
 // Something is working in the background. The words next to it say what.
 export const Spinner = () => <span className="spinner" aria-hidden="true" />;
 

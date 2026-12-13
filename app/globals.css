@@ -153,10 +153,10 @@ h2 { font-weight: 650; font-size: 17px; line-height: 1.25; letter-spacing: -0.01
   text-decoration: none; font-weight: 700; font-size: 20px; letter-spacing: -0.02em;
 }
 .brand-mark { width: 26px; height: 26px; }
-/* The coin: the same in the browser tab and the app icon, and the same in both themes. */
-.brand-mark .coin { fill: #a9505f; stroke: #7a3442; stroke-width: 1.6; }
-.brand-mark .rim { fill: none; stroke: #7a3442; stroke-opacity: 0.55; stroke-width: 1; }
-.brand-mark path { fill: none; stroke: #fde8eb; stroke-width: 2.5; stroke-linecap: round; }
+/* The jar: the same in the browser tab and the app icon, and the same in both themes. */
+.brand-mark .coins, .brand-mark .lid { fill: #a9505f; }
+.brand-mark .rows { fill: none; stroke: #7a3442; stroke-width: 1; }
+.brand-mark .glass { fill: none; stroke: #a9505f; stroke-width: 2; stroke-linejoin: round; }
 .nav a[data-nav] {
   display: flex; align-items: center; gap: 11px;
   padding: 9px 14px; border-radius: var(--pill);
