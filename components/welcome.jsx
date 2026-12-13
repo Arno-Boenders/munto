@@ -7,7 +7,7 @@ import Link from 'next/link';
 import { fmtMoney, plural, tidy } from '@/lib/format.js';
 import { countryName } from '@/lib/money.js';
 import { api, useApp } from './app.jsx';
-import { Icon, Spinner } from './ui.jsx';
+import { BrandMark, Icon, Spinner } from './ui.jsx';
 import { PotForm, PotRow, SwitchesSummary } from './pots.jsx';
 import { AiStep, EnableBankingStep, MoneyFields, useMoneyDraft } from './setup.jsx';
 import { RestoreForm } from './backups.jsx';
@@ -141,7 +141,7 @@ export function Welcome({ state: initialState, income: initialIncome }) {
     <div className="welcome">
       <header className="welcome-head">
         <span className="welcome-brand">
-          <svg className="brand-mark" viewBox="0 0 32 32" aria-hidden="true"><circle className="coin" cx="16" cy="16" r="14.2" /><circle className="rim" cx="16" cy="16" r="10.2" /><path d="M19.6 11.8a5.2 5.2 0 1 0 0 8.4M10.8 14.6h6.4M10.8 17.4h6.4" /></svg>
+          <BrandMark />
           Munto
         </span>
         {STEPS[at][1] ? (

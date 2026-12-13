@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useApp } from './app.jsx';
-import { Icon, THEMES, THEME_NAMES, useTheme } from './ui.jsx';
+import { BrandMark, Icon, THEMES, THEME_NAMES, useTheme } from './ui.jsx';
 
 // [href, key, icon, label, onPhone]: on a phone, the last ones move under "More". Trends, Where to cut,
 // Savings and Rules only show when they're switched on under Settings; Pots always shows.
@@ -66,7 +66,7 @@ export function Nav() {
   return (
     <nav className={`nav${moreOpen ? ' is-more-open' : ''}`} aria-label="Main">
       <Link className="brand" href="/" aria-label="Munto, overview">
-        <svg className="brand-mark" viewBox="0 0 32 32" aria-hidden="true"><circle className="coin" cx="16" cy="16" r="14.2" /><circle className="rim" cx="16" cy="16" r="10.2" /><path d="M19.6 11.8a5.2 5.2 0 1 0 0 8.4M10.8 14.6h6.4M10.8 17.4h6.4" /></svg>
+        <BrandMark />
         <span>Munto</span>
       </Link>
       {links.map(link)}

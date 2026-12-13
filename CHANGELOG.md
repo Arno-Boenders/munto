@@ -12,6 +12,7 @@ GitHub.
 - A payment your bank corrects after booking it is no longer counted twice, and keeps its pot
 - Choose your country, currency and number style in the setup guide or under Settings. Munto can’t convert
   amounts yet, so the currency can only change before there are transactions or typed amounts
+- A new logo: a jar with coins in it, like your pots, in place of the euro coin
 
 ## 0.5.0 (2026-12-01)
 
