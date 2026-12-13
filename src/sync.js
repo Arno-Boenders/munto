@@ -29,12 +29,79 @@ if (accounts.length === 0) {
   process.exit(0);
 }
 
+// What a transaction from the bank says, in the database's terms.
+function fromBank(tx) {
+  const outgoing = tx.credit_debit_indicator === 'DBIT';
+  const counterparty = outgoing ? tx.creditor : tx.debtor;
+  const counterpartyAccount = outgoing ? tx.creditor_account : tx.debtor_account;
+  return {
+    ref: tx.entry_reference || tx.transaction_id || null,
+    bookingDate: cleanDate(tx.booking_date) ?? cleanDate(tx.transaction_date) ?? cleanDate(tx.value_date),
+    valueDate: cleanDate(tx.value_date),
+    amountCents: toCents(tx.transaction_amount.amount) * (outgoing ? -1 : 1),
+    currency: tx.transaction_amount.currency,
+    counterparty: counterparty?.name ?? null,
+    counterpartyIban: counterpartyAccount?.iban ?? null,
+    description: (tx.remittance_information ?? []).join(' ').trim() || null,
+  };
+}
+
+// A stored row as the bank last sent it (its raw JSON), not as its columns are now: Munto changes some of
+// those (a PayPal payment in another currency gets the euros it cost).
+function asStored(row) {
+  let tx = null;
+  try { tx = JSON.parse(row.raw); } catch { /* not JSON: its columns, then */ }
+  const sent = Number.isFinite(Number(tx?.transaction_amount?.amount)) ? fromBank(tx)
+    : { ref: null, amountCents: row.amount_cents, currency: row.currency, counterparty: row.counterparty, description: row.description };
+  return { ...sent, id: row.id, bookingDate: row.booking_date };
+}
+
+// Pairs the booked transactions just fetched with the stored rows they are, one to one. A bank that corrects
+// a booking (its date, the order within a day) may give it a new reference, or give its old one to another
+// payment, so a reference alone doesn't say which is which. First the same reference and content, then the
+// same content under another reference (the nearest booking date first), then the same reference and amount
+// (the bank corrected the text). Each row is paired once at most, so two identical payments stay two.
+// Returns fetched transaction -> the id of its row.
+const sameAmount = (a, b) => a.amountCents === b.amountCents && a.currency === b.currency;
+const sameContent = (a, b) => sameAmount(a, b) && a.counterparty === b.counterparty && a.description === b.description;
+const daysApart = (a, b) => {
+  const ms = Math.abs(Date.parse(a?.slice(0, 10)) - Date.parse(b?.slice(0, 10)));
+  return Number.isNaN(ms) ? Infinity : ms;
+};
+function pair(fetched, stored) {
+  const pairs = new Map();
+  const free = new Set(stored);
+  const pass = (fits) => {
+    for (const t of fetched) {
+      if (pairs.has(t)) continue;
+      let best = null;
+      for (const s of free) if (fits(t, s) && (!best || daysApart(t.bookingDate, s.bookingDate) < daysApart(t.bookingDate, best.bookingDate))) best = s;
+      if (best) { free.delete(best); pairs.set(t, best.id); }
+    }
+  };
+  pass((t, s) => t.ref && t.ref === s.ref && sameContent(t, s));
+  pass(sameContent);
+  pass((t, s) => t.ref && t.ref === s.ref && sameAmount(t, s));
+  return pairs;
+}
+
 const upsertTx = db.prepare(`
   INSERT INTO transactions
     (id, account_uid, booking_date, value_date, amount_cents, currency, counterparty, counterparty_iban, description, status, raw)
   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
   ON CONFLICT(id) DO UPDATE SET
     booking_date = excluded.booking_date, status = excluded.status, raw = excluded.raw
+`);
+// The booked rows a fetch may already have: those of the days fetched again, and older ones by reference (a
+// booking date the bank moved into those days). Never deleted, also when the bank stops sending one.
+const storedBooked = db.prepare("SELECT id, booking_date, amount_cents, currency, counterparty, description, raw FROM transactions WHERE account_uid = ? AND status = 'BOOK' AND booking_date >= ?");
+const bookedById = db.prepare("SELECT id, booking_date, amount_cents, currency, counterparty, description, raw FROM transactions WHERE id = ? AND status = 'BOOK'");
+const isBooked = db.prepare("SELECT 1 FROM transactions WHERE id = ? AND status = 'BOOK'");
+// A booked transaction paired with its row: the bank's latest date, text and JSON. Not the amount, which
+// pairing keeps the same, and which Munto may have put in euros (see wallets.js).
+const updateBooked = db.prepare(`
+  UPDATE transactions SET booking_date = ?, value_date = ?, counterparty = ?, counterparty_iban = ?, description = ?, status = ?, raw = ?
+  WHERE id = ?
 `);
 // Only booked (BOOK) transactions are final. Pending (PDNG) and scheduled ones (some banks
 // return future standing orders as OTHR) are replaced on every sync, and must not move the
@@ -75,37 +142,38 @@ for (const account of accounts) {
     try {
       // Unbooked transactions often get a new id once booked; drop old ones, the fresh fetch has them all.
       deleteUnbooked.run(account.uid, isoDate(from));
+      const booked = [];
       for (const tx of transactions) {
         // Without an amount there is nothing to record: skip it rather than lose the whole account.
         if (!Number.isFinite(Number(tx?.transaction_amount?.amount))) { skipped++; continue; }
-        const outgoing = tx.credit_debit_indicator === 'DBIT';
-        const counterparty = outgoing ? tx.creditor : tx.debtor;
-        const counterpartyAccount = outgoing ? tx.creditor_account : tx.debtor_account;
-        const amountCents = toCents(tx.transaction_amount.amount) * (outgoing ? -1 : 1);
-        const description = (tx.remittance_information ?? []).join(' ').trim() || null;
-        const bookingDate = cleanDate(tx.booking_date) ?? cleanDate(tx.transaction_date) ?? cleanDate(tx.value_date);
+        const t = { ...fromBank(tx), status: tx.status ?? null, raw: JSON.stringify(tx) };
 
-        let id = tx.entry_reference || tx.transaction_id;
+        let id = t.ref;
         if (!id) {
-          const fingerprint = [account.uid, bookingDate, amountCents, counterparty?.name, description].join('|');
+          const fingerprint = [account.uid, t.bookingDate, t.amountCents, t.counterparty, t.description].join('|');
           const n = (seen.get(fingerprint) ?? 0) + 1;
           seen.set(fingerprint, n);
           id = 'h_' + createHash('sha256').update(`${fingerprint}|${n}`).digest('hex').slice(0, 32);
         }
+        t.id = `${account.uid}:${id}`;
+        if (t.status === 'BOOK') booked.push(t);
+        else upsertTx.run(t.id, account.uid, t.bookingDate, t.valueDate, t.amountCents, t.currency, t.counterparty, t.counterpartyIban, t.description, t.status, t.raw);
+      }
 
-        upsertTx.run(
-          `${account.uid}:${id}`,
-          account.uid,
-          bookingDate,
-          cleanDate(tx.value_date),
-          amountCents,
-          tx.transaction_amount.currency,
-          counterparty?.name ?? null,
-          counterpartyAccount?.iban ?? null,
-          description,
-          tx.status ?? null,
-          JSON.stringify(tx),
-        );
+      // Booked ones are matched to the rows they already have, which they keep (and with it their category).
+      const stored = storedBooked.all(account.uid, isoDate(from));
+      for (const t of booked) if (!stored.some((s) => s.id === t.id)) stored.push(...bookedById.all(t.id));
+      const pairs = pair(booked, stored.map(asStored));
+      for (const t of booked) {
+        const row = pairs.get(t);
+        if (row) {
+          updateBooked.run(t.bookingDate, t.valueDate, t.counterparty, t.counterpartyIban, t.description, t.status, t.raw, row);
+          continue;
+        }
+        // A new one, whose reference may still be another booked row's (references that shifted): a row of its own.
+        let id = t.id;
+        for (let n = 2; isBooked.get(id); n++) id = `${t.id}#${n}`;
+        upsertTx.run(id, account.uid, t.bookingDate, t.valueDate, t.amountCents, t.currency, t.counterparty, t.counterpartyIban, t.description, t.status, t.raw);
       }
       db.exec('COMMIT');
   } catch (err) {
