@@ -111,7 +111,7 @@ export function saveSession(session, bankName, validUntil) {
     ON CONFLICT(uid) DO UPDATE SET session_id = excluded.session_id`);
   const moveTx = db.prepare('UPDATE transactions SET id = ? || substr(id, ?), account_uid = ? WHERE account_uid = ?');
   const moveMirrors = db.prepare('UPDATE transactions SET mirror_of = ? || substr(mirror_of, ?) WHERE mirror_of LIKE ?');
-  const copyState = db.prepare(`UPDATE accounts SET balance_cents = o.balance_cents, balance_date = o.balance_date, last_synced = o.last_synced
+  const copyState = db.prepare(`UPDATE accounts SET balance_cents = o.balance_cents, balance_home_cents = o.balance_home_cents, balance_date = o.balance_date, last_synced = o.last_synced
                                 FROM (SELECT * FROM accounts WHERE uid = ?) AS o WHERE accounts.uid = ?`);
   const linked = [];
   db.exec('BEGIN');

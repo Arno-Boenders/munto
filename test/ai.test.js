@@ -149,8 +149,11 @@ test('Ollama only on this computer or your own network; odd provider names are r
 
 test('sorting without amounts: the AI only learns whether money went in or out', async () => {
   const { suggestionInput } = await import('../src/suggest.js');
-  const groups = [{ key: 'SHOP', txs: [{ booking_date: '2026-10-01', amount_cents: -1250, counterparty: 'Shop', description: 'card' }, { booking_date: '2026-10-02', amount_cents: 500, counterparty: 'Shop', description: 'refund' }] }];
+  const groups = [{ key: 'SHOP', txs: [{ booking_date: '2026-10-01', amount_cents: -1250, home_cents: -1250, counterparty: 'Shop', description: 'card' }, { booking_date: '2026-10-02', amount_cents: 500, home_cents: 500, counterparty: 'Shop', description: 'refund' }] }];
   assert.equal(suggestionInput(groups)[0].examples[0].amount, '-12.50');
+  // In your currency: one in dollars as what it counts as, and one without a rate yet only by its direction.
+  const abroad = [{ key: 'SHOP', txs: [{ booking_date: '2026-10-01', amount_cents: -1300, home_cents: -1204, counterparty: 'Shop' }, { booking_date: '2026-10-02', amount_cents: -900, home_cents: null, counterparty: 'Shop' }] }];
+  assert.deepEqual(suggestionInput(abroad)[0].examples.map((e) => e.amount ?? e.direction), ['-12.04', 'out']);
   const plain = suggestionInput(groups, { amounts: false });
   assert.ok(!JSON.stringify(plain).includes('12.5') && !JSON.stringify(plain).includes('amount'));
   assert.deepEqual(plain[0].examples.map((e) => e.direction), ['out', 'in']);

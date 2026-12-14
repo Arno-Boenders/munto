@@ -30,8 +30,9 @@ your own computer.
   move money.
 - **AI is off until you choose one**, and then sees merchant names and amounts, never your IBAN or balances.
   With Ollama it all stays on your computer.
-- Besides your bank (through Enable Banking) and the AI you choose, the only thing Munto contacts is GitHub,
-  to check for updates. The details, and the known limits, are in [SECURITY.md](SECURITY.md).
+- Besides your bank (through Enable Banking) and the AI you choose, Munto only contacts GitHub, to check for
+  updates, and the European Central Bank, for its exchange rates when you have amounts in another currency.
+  Neither request says anything about you. The details, and the known limits, are in [SECURITY.md](SECURITY.md).
 
 ## Get started
 

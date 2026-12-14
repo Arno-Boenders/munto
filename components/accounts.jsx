@@ -8,6 +8,7 @@ import { ImportPanel } from './importer.jsx';
 const isCsv = (a) => a.uid.startsWith('csv-'); // imported from a CSV export (see src/csvimport.js)
 
 export function Accounts({ accounts, connect = false, importing: startImport = false }) {
+  const { config } = useApp();
   const linkedBanks = [...new Set(accounts.filter((a) => !a.uid.startsWith('sample-') && !isCsv(a)).map((a) => a.bank))];
   const [log, setLog] = useState(null);
   const [linking, setLinking] = useState(connect ? '' : null); // null, or the bank to preselect ('' for none)
@@ -37,7 +38,11 @@ export function Accounts({ accounts, connect = false, importing: startImport = f
                   <Swatch category="Savings & transfers" />
                   <div><div className="account-name">{tidy(a.name) || a.bank}</div><div className="sub">{[a.bank, a.iban ? fmtIban(a.iban) : null].filter(Boolean).join(' · ')}</div></div>
                 </div>
-                <div className="account-balance">{a.balance_cents == null ? '—' : <Money cents={a.balance_cents} />}</div>
+                <div className="account-balance">{a.balance_cents == null ? '—' : <Money cents={a.balance_cents} currency={a.currency ?? undefined} />}</div>
+                {a.balance_cents != null && a.currency && a.currency !== config.currency ? (
+                  <p className="sub account-converted">{a.balance_home_cents == null ? 'No exchange rate for it yet' : <>{'≈ '}<Money cents={a.balance_home_cents} />{' at the latest ECB rate'}</>}</p>
+                ) : null}
+                {a.uncounted.length ? <Uncounted list={a.uncounted} /> : null}
                 {isCsv(a) ? (
                   <CsvAccount a={a} onImport={() => { setLinking(null); setImporting({ preset: { name: tidy(a.name) || a.bank, bank: a.bank } }); }} />
                 ) : (
@@ -71,6 +76,26 @@ export function Accounts({ accounts, connect = false, importing: startImport = f
       ) : null}
       {log != null ? <pre className="log">{log}</pre> : null}
     </div>
+  );
+}
+
+// Transactions in another currency that aren't in your totals: waiting for the ECB's rate (the next sync
+// fetches it), or in a currency the ECB has no rate for.
+function Uncounted({ list }) {
+  return (
+    <ul className="account-uncounted">
+      {list.map((u) => {
+        const [are, them] = u.count === 1 ? ['isn’t', 'it'] : ['aren’t', 'them'];
+        return (
+          <li key={u.currency}>
+            <b>{`${plural(u.count, 'transaction')} in ${u.currency}`}</b>
+            {u.convertible
+              ? ` ${are} counted yet: Munto converts ${them} once it has the European Central Bank’s rate for that day. The next sync tries again.`
+              : ` ${are} counted: the European Central Bank has no rate for ${u.currency}.`}
+          </li>
+        );
+      })}
+    </ul>
   );
 }
 

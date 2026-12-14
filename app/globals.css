@@ -522,6 +522,8 @@ button.tx-who { display: block; width: 100%; padding: 0; border: 0; background: 
 button.tx-who:focus-visible { outline: 0; }
 .tx:has(> .tx-main > .tx-who:focus-visible) { outline: 2px solid var(--focus); outline-offset: -2px; }
 .tx-amt { text-align: right; font-weight: 650; font-size: 15px; }
+/* An amount in another currency: what it counts as in yours, under it (components/ui.jsx, Converted). */
+.converted { display: block; font-size: 12px; font-weight: 500; color: var(--ink-2); font-variant-numeric: tabular-nums; }
 .pill { display: inline-block; padding: 0 7px; border-radius: var(--pill); background: var(--paper-2); color: var(--ink-2); font-size: 11.5px; font-weight: 600; margin-left: 6px; vertical-align: 1px; }
 .pill.need { background: var(--need-wash); color: var(--need); }
 
@@ -696,6 +698,8 @@ button.sort-who { display: block; padding: 0; border: 0; background: none; text-
 .consent.is-warn { color: var(--need); font-weight: 600; }
 .consent.is-expired .gauge-fill { background: var(--over-fill); }
 .consent.is-expired { color: var(--over); font-weight: 600; }
+.account-converted { margin: -8px 0 12px; }
+.account-uncounted { margin: 0 0 12px; padding: 0; list-style: none; display: grid; gap: 4px; font-size: 12.5px; color: var(--ink-2); }
 .account-meta { display: flex; gap: 4px 14px; flex-wrap: wrap; font-size: 12.5px; color: var(--muted); margin-top: 12px; }
 pre.log { background: var(--paper-2); border-radius: var(--radius-sm); padding: 12px; font-size: 12px; white-space: pre-wrap; margin: 14px 0 0; max-height: 300px; overflow: auto; }
 code { font-family: ui-monospace, "SF Mono", Menlo, monospace; font-size: 12.5px; background: var(--paper-2); padding: 1px 6px; border-radius: 6px; }

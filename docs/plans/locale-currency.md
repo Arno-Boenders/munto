@@ -28,19 +28,41 @@ Assumed, not confirmed:
 
 ## Step 2: conversion
 
-- Migration 2, adding only: `transactions.home_cents`, `accounts.balance_home_cents`, and a table
-  `rates(date, currency, per_eur)`. Fill `home_cents` from `amount_cents` where the currency is EUR.
-- `amount_cents` and `currency` stay the bank's original. Every total, budget, chart, rule amount and
-  insight reads `home_cents`. `NULL` means not counted.
-- `src/rates.js`: download the ECB history file, only when a foreign amount exists, and refresh it during
-  sync. Convert through EUR. A weekend or holiday uses the last earlier rate.
-- Convert after each sync and CSV import. If the download fails, amounts stay uncounted, the app says so,
-  and the next sync tries again. A sync never fails because of rates.
-- `src/wallets.js`: match in the home currency and write the bank's real amount to `home_cents`, no longer
-  over the original.
-- UI: the original and "≈ converted" in the list and side panel; a note on Accounts for currencies that
-  can't be converted.
-- README, `SECURITY.md` and Settings text: name the new connection to the ECB.
+Decided while planning this step:
+- PayPal payments already overwritten with euros get their original amount and currency back from the stored
+  bank data; the euro figure becomes `home_cents`, so totals don't change. Rows without that data (CSV) stay
+  as they are.
+- A new PayPal payment without a bank match uses the ECB rate. The median-of-matches estimate goes.
+- A rule with an exact amount (and a recurring cost matched by amount) matches the original **or** the
+  converted amount.
+- Uncounted amounts get one line on the Overview and the detail on Accounts.
+
+Database (migration 2):
+- Add `transactions.home_cents`, `accounts.balance_home_cents` and `rates(date, currency, per_eur)`.
+- Restore the PayPal originals. This needs the home currency from the config, which may no longer be EUR.
+- `amount_cents` and `currency` stay the bank's original. `home_cents NULL` means not counted.
+
+Conversion (`src/rates.js`):
+- `convert()` fills every `home_cents` that is NULL: same currency is copied, others go through EUR at the
+  booking date (the last earlier rate on a weekend or holiday). It recomputes foreign balances at the latest
+  rate. A converted amount is not recalculated later.
+- The ECB history file is downloaded only when a foreign amount exists, and again during sync when a newer
+  rate is needed. A failed download never fails a sync or an import.
+- `convert()` runs after a sync, a CSV import and the sample data, and when the app starts (for rows from
+  before the migration). In a sync it runs before wallet matching and the rules.
+- `src/wallets.js` matches in the home currency and writes the bank's real amount to `home_cents`.
+
+Reading:
+- Every total, chart, budget, insight, pot preview, report and AI prompt uses `home_cents` and leaves out
+  NULL. Code to go through: `src/api.js`, `insights.js`, `pots.js`, `categories.js`, `review.js`,
+  `report.js`, `suggest.js`, and the day and filter totals in `components/transactions.jsx`.
+- Uncounted rows still show in Transactions and Unsorted, with their original amount, and can be sorted.
+- List and side panel: the original amount, with "≈ converted" for foreign rows.
+- README, `SECURITY.md` and Settings text name the new connection to the ECB. The request sends nothing
+  about you.
+
+Tests, besides those under "Done when": restoring PayPal originals, an amount rule on a foreign charge, a
+failed download, and a GBP install that gets GBP rows (`home_cents` filled without any download).
 
 ## Step 3: changing the home currency
 

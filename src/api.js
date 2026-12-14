@@ -16,6 +16,7 @@ import { countryName, currencyUnit } from '../lib/money.js';
 import { restoreRule } from './categories.js';
 import { endingSoon } from './reminders.js';
 import { SAMPLE_SESSION } from './sample.js';
+import { startRates, uncounted } from './rates.js';
 
 // Survives Next.js dev reloads, so asking Claude again isn't needed after every code change.
 const suggestionCache = (globalThis.__budgetSuggestions ??= new Map()); // merchant key -> { category, reason }
@@ -32,6 +33,9 @@ export class HttpError extends Error {
 }
 
 // ---------- queries ----------
+// Money is counted in your home currency: `home_cents`, which is NULL for an amount in another currency
+// Munto has no rate for yet (see rates.js); those rows are left out of every total. Queries that only add
+// up money read it as `home_cents AS amount_cents`.
 
 const shiftMonth = (ym, delta) => {
   const [y, m] = ym.split('-').map(Number);
@@ -59,9 +63,9 @@ export function budgetPeriods() {
     const rows = db
       .prepare(`
         SELECT booking_date, counterparty, description FROM transactions
-        WHERE amount_cents > 0 AND booking_date <= ? AND category IN (${incomeCategories.map(() => '?').join(', ')})
+        WHERE home_cents > 0 AND booking_date <= ? AND category IN (${incomeCategories.map(() => '?').join(', ')})
           AND CAST(substr(booking_date, 9, 2) AS INTEGER) >= ? AND NOT one_off
-        ORDER BY amount_cents DESC
+        ORDER BY home_cents DESC
       `)
       .all(today(), ...incomeCategories, paydayFromDay);
     for (const r of rows) {
@@ -100,12 +104,12 @@ export function overview(requestedMonth) {
   const dayRows = db
     .prepare(`
       SELECT booking_date, category,
-             sum(CASE WHEN amount_cents < 0 THEN -amount_cents ELSE 0 END) AS out_cents,
-             sum(CASE WHEN amount_cents > 0 THEN amount_cents ELSE 0 END) AS in_cents,
-             sum(CASE WHEN amount_cents > 0 AND one_off THEN amount_cents ELSE 0 END) AS one_off_cents,
+             sum(CASE WHEN home_cents < 0 THEN -home_cents ELSE 0 END) AS out_cents,
+             sum(CASE WHEN home_cents > 0 THEN home_cents ELSE 0 END) AS in_cents,
+             sum(CASE WHEN home_cents > 0 AND one_off THEN home_cents ELSE 0 END) AS one_off_cents,
              count(*) AS n
       FROM transactions
-      WHERE booking_date <= ? AND category IS NOT ?
+      WHERE booking_date <= ? AND category IS NOT ? AND home_cents IS NOT NULL
       GROUP BY 1, 2
     `)
     .all(today(), transferCategory ?? null);
@@ -131,7 +135,7 @@ export function overview(requestedMonth) {
   const savingsPots = new Map(); // `${month}\0${key}` -> { month, key, name, iban, put, took, count }
   if (transferCategory) {
     const transfers = db
-      .prepare("SELECT booking_date, amount_cents, counterparty, counterparty_iban, description FROM transactions WHERE booking_date <= ? AND category = ? AND category_source IS NOT 'mirror'")
+      .prepare("SELECT booking_date, home_cents AS amount_cents, counterparty, counterparty_iban, description FROM transactions WHERE booking_date <= ? AND category = ? AND category_source IS NOT 'mirror' AND home_cents IS NOT NULL")
       .all(today(), transferCategory);
     for (const t of transfers) {
       const m = periodOf(periods, t.booking_date);
@@ -228,8 +232,8 @@ export function overview(requestedMonth) {
   // Individual transactions of this and last month, for the money-in lists, top merchants and the pace line.
   const txs = db
     .prepare(`
-      SELECT booking_date, amount_cents, counterparty, description, category, one_off FROM transactions
-      WHERE booking_date BETWEEN ? AND ? AND category IS NOT ?
+      SELECT booking_date, home_cents AS amount_cents, counterparty, description, category, one_off FROM transactions
+      WHERE booking_date BETWEEN ? AND ? AND category IS NOT ? AND home_cents IS NOT NULL
     `)
     .all((previousPeriod ?? period).start, period.end ?? today(), transferCategory ?? null);
   const thisMonth = txs.filter((t) => periodOf(periods, t.booking_date) === month);
@@ -305,6 +309,7 @@ export function overview(requestedMonth) {
     pace: { current: cumulative(period), previous: cumulative(previousPeriod) },
     trend: trendMonths.map(withPots),
     uncategorised,
+    uncounted: uncountedCount(),
     lastSynced: lastSynced(),
     accessEnding: endingSoon(bankAccess()),
   };
@@ -331,7 +336,7 @@ export function transactions({ month, day, category, q, account, direction, iban
   }
   return db
     .prepare(`
-      SELECT t.id, t.booking_date, t.amount_cents, t.currency, t.counterparty, t.description, t.status,
+      SELECT t.id, t.booking_date, t.amount_cents, t.currency, t.home_cents, t.counterparty, t.description, t.status,
              t.category, t.category_source, t.one_off, a.name AS account_name, a.iban AS account_iban
       FROM transactions t JOIN accounts a ON a.uid = t.account_uid
       ${where.length ? 'WHERE ' + where.join(' AND ') : ''}
@@ -350,7 +355,7 @@ export function transactionDetails(ids) {
   const compiled = compile(loadConfig());
   return db
     .prepare(`
-      SELECT t.id, t.booking_date, t.value_date, t.amount_cents, t.currency, t.counterparty, t.counterparty_iban, t.description,
+      SELECT t.id, t.booking_date, t.value_date, t.amount_cents, t.currency, t.home_cents, t.counterparty, t.counterparty_iban, t.description,
              t.status, t.category, t.category_source, t.one_off, a.name AS account_name, a.iban AS account_iban
       FROM transactions t JOIN accounts a ON a.uid = t.account_uid
       WHERE t.id IN (SELECT value FROM json_each(?))
@@ -386,8 +391,8 @@ export function income() {
   const since = recent.at(-1)?.start ?? today();
   const txs = db
     .prepare(`
-      SELECT id, booking_date, amount_cents, counterparty, description, category, category_source, one_off
-      FROM transactions WHERE amount_cents > 0 AND booking_date BETWEEN ? AND ? AND category IS NOT ?
+      SELECT id, booking_date, home_cents AS amount_cents, counterparty, description, category, category_source, one_off
+      FROM transactions WHERE home_cents > 0 AND booking_date BETWEEN ? AND ? AND category IS NOT ?
       ORDER BY booking_date DESC
     `)
     .all(since, today(), transferCategory ?? null);
@@ -433,8 +438,8 @@ export function income() {
   const salaryFrom = new Set(settings.salary.length ? settings.salary : [detected].filter(Boolean));
   const months = new Map([...periods].reverse().map((p) => [p.month, { month: p.month, salary: 0, other: 0, oneOff: 0, current: p.end == null }]));
   const allIncome = db
-    .prepare(`SELECT booking_date, amount_cents, counterparty, description, one_off FROM transactions
-              WHERE booking_date <= ? AND category IN (${incomeCategories.map(() => '?').join(', ')})`)
+    .prepare(`SELECT booking_date, home_cents AS amount_cents, counterparty, description, one_off FROM transactions
+              WHERE booking_date <= ? AND category IN (${incomeCategories.map(() => '?').join(', ')}) AND home_cents IS NOT NULL`)
     .all(today(), ...incomeCategories);
   for (const t of allIncome) {
     const m = months.get(periodOf(periods, t.booking_date));
@@ -467,7 +472,7 @@ export function savings() {
   const pots = new Map();
   if (transferCategory) {
     const transfers = db
-      .prepare("SELECT booking_date, amount_cents, counterparty, counterparty_iban, description FROM transactions WHERE booking_date <= ? AND category = ? AND category_source IS NOT 'mirror' ORDER BY booking_date")
+      .prepare("SELECT booking_date, home_cents AS amount_cents, counterparty, counterparty_iban, description FROM transactions WHERE booking_date <= ? AND category = ? AND category_source IS NOT 'mirror' AND home_cents IS NOT NULL ORDER BY booking_date")
       .all(today(), transferCategory);
     for (const t of transfers) {
       const m = periodOf(periods, t.booking_date);
@@ -517,8 +522,8 @@ export function budget() {
   const current = periods.find((p) => p.end == null) ?? null;
   const ov = periods.length ? overview(periods[0].month) : null;
   const rows = finished.length ? db
-    .prepare(`SELECT booking_date, category, amount_cents FROM transactions
-              WHERE booking_date BETWEEN ? AND ? AND category IS NOT NULL AND category IS NOT ?`)
+    .prepare(`SELECT booking_date, category, home_cents AS amount_cents FROM transactions
+              WHERE booking_date BETWEEN ? AND ? AND category IS NOT NULL AND category IS NOT ? AND home_cents IS NOT NULL`)
     .all(finished[0].start, finished.at(-1).end, transferCategory ?? null) : [];
   const net = new Map(); // category -> [cents per finished month]
   for (const r of rows) {
@@ -610,8 +615,8 @@ export function funds() {
   // A fund started mid-month only takes what's spent from that day on (`startDate`).
   const counts = (r, m) => { const f = config.funds[r.category]; return !(m === f.since && f.startDate && r.booking_date < f.startDate); };
   const everyday = new Map(); // category -> { month: net }, everything, for the median month
-  for (const r of db.prepare(`SELECT booking_date, category, amount_cents FROM transactions
-                              WHERE booking_date BETWEEN ? AND ? AND category IN (${all.map(() => '?').join(',')})`)
+  for (const r of db.prepare(`SELECT booking_date, category, home_cents AS amount_cents FROM transactions
+                              WHERE booking_date BETWEEN ? AND ? AND category IN (${all.map(() => '?').join(',')}) AND home_cents IS NOT NULL`)
     .all(from, today(), ...all.map(([c]) => c))) {
     const m = periodOf(periods, r.booking_date);
     if (!m) continue;
@@ -673,8 +678,8 @@ export function lookback() {
   const last = finished.at(-1);
   if (!last || !Object.entries(config.budgets ?? {}).some(([c, cents]) => cents > 0 && config.categories.includes(c))) return null;
   const net = new Map(); // category -> { month: net }
-  for (const r of db.prepare(`SELECT booking_date, category, amount_cents FROM transactions
-                              WHERE booking_date BETWEEN ? AND ? AND category IS NOT NULL AND category IS NOT ?`)
+  for (const r of db.prepare(`SELECT booking_date, category, home_cents AS amount_cents FROM transactions
+                              WHERE booking_date BETWEEN ? AND ? AND category IS NOT NULL AND category IS NOT ? AND home_cents IS NOT NULL`)
     .all(finished[0].start, last.end, transferCategory ?? null)) {
     if (incomeCategories.includes(r.category)) continue;
     const m = periodOf(periods, r.booking_date);
@@ -838,8 +843,8 @@ const PER_YEAR = { week: 52, month: 12, quarter: 4, year: 1 };
 const DAYS = { week: 7, month: 30.44, quarter: 91.3, year: 365.25 };
 const subId = () => Math.random().toString(36).slice(2, 10);
 const paymentsWith = (match, transferCategory) => (match ? db
-  .prepare(`SELECT id, booking_date, amount_cents, counterparty, description, category FROM transactions
-            WHERE amount_cents < 0 AND booking_date <= ? AND category IS NOT ?
+  .prepare(`SELECT id, booking_date, amount_cents, home_cents, counterparty, description, category FROM transactions
+            WHERE home_cents < 0 AND booking_date <= ? AND category IS NOT ?
               AND lower(coalesce(counterparty, '') || ' ' || coalesce(description, '')) LIKE ?
             ORDER BY booking_date DESC`)
   .all(today(), transferCategory ?? null, `%${match.toLowerCase()}%`) : []);
@@ -865,12 +870,12 @@ export function subscriptions() {
     const charges = chargesFor(sub, transferCategory);
     const last = charges[0] ?? null;
     const nextDate = last ? addDays(last.booking_date, Math.round(DAYS[sub.every])) : null;
-    const lastCents = last ? -last.amount_cents : null;
+    const lastCents = last ? -last.home_cents : null;
     // Linked by name to a payer that carries many things (PayPal): offer to keep only this amount.
-    const amounts = new Set(charges.map((t) => t.amount_cents));
+    const amounts = new Set(charges.map((t) => t.home_cents));
     const sameAmount = charges.filter((t) => fitsSub({ ...sub, byAmount: true, day: null }, t));
     const mixed = !sub.byAmount && amounts.size > 3 && sameAmount.length
-      ? { count: charges.length, low: Math.min(...charges.map((t) => -t.amount_cents)), high: Math.max(...charges.map((t) => -t.amount_cents)),
+      ? { count: charges.length, low: Math.min(...charges.map((t) => -t.home_cents)), high: Math.max(...charges.map((t) => -t.home_cents)),
           day: sub.every === 'month' || sub.every === 'quarter' ? medianDay(sameAmount.map((t) => t.booking_date)) : null, matches: sameAmount.length }
       : null;
     return {
@@ -878,7 +883,7 @@ export function subscriptions() {
       mixed,
       monthlyCents: Math.round((sub.amountCents * PER_YEAR[sub.every]) / 12),
       yearlyCents: sub.amountCents * PER_YEAR[sub.every],
-      charges: charges.slice(0, 6).map((t) => ({ date: t.booking_date, cents: -t.amount_cents })),
+      charges: charges.slice(0, 6).map((t) => ({ date: t.booking_date, cents: -t.home_cents })),
       count: charges.length,
       lastDate: last?.booking_date ?? null,
       lastCents,
@@ -917,13 +922,13 @@ export function subscriptions() {
   };
   for (const i of found) suggest(i.key, { id: i.id, amountCents: i.amountCents, every: i.interval, category: i.category, lastDate: i.lastDate, byAmount: !!i.byAmount, day: i.day ?? null });
   // Plus anything in the Subscriptions pot that isn't covered yet.
-  const inPot = db.prepare(`SELECT booking_date, amount_cents, counterparty, description, category FROM transactions
-                                 WHERE amount_cents < 0 AND category = 'Subscriptions' AND booking_date >= ? ORDER BY booking_date DESC`)
+  const inPot = db.prepare(`SELECT booking_date, amount_cents, home_cents, counterparty, description, category FROM transactions
+                                 WHERE home_cents < 0 AND category = 'Subscriptions' AND booking_date >= ? ORDER BY booking_date DESC`)
     .all(addDays(today(), -120));
   for (const t of inPot) {
     const match = shortMatch(merchantKey(t));
     if (covered(t) || hidden.has(`subscription:match:${match}`) || suggestions.some((y) => y.match === match)) continue;
-    suggest(merchantKey(t), { id: `subscription:match:${match}`, amountCents: -t.amount_cents, every: 'month', category: t.category, lastDate: t.booking_date });
+    suggest(merchantKey(t), { id: `subscription:match:${match}`, amountCents: -t.home_cents, every: 'month', category: t.category, lastDate: t.booking_date });
   }
 
   return {
@@ -944,16 +949,16 @@ export function subscriptionSearch(q) {
   const { transferCategory } = loadConfig();
   const groups = new Map();
   for (const t of paymentsWith(text, transferCategory).slice(0, 24).concat(db
-    .prepare(`SELECT id, booking_date, amount_cents, counterparty, description, category FROM transactions
-              WHERE amount_cents < 0 AND category IS NOT ? AND lower(coalesce(counterparty, '') || ' ' || coalesce(description, '')) LIKE ?
+    .prepare(`SELECT id, booking_date, amount_cents, home_cents, counterparty, description, category FROM transactions
+              WHERE home_cents < 0 AND category IS NOT ? AND lower(coalesce(counterparty, '') || ' ' || coalesce(description, '')) LIKE ?
               ORDER BY booking_date DESC LIMIT 200`).all(transferCategory ?? null, `%${text}%`))) {
     const key = merchantKey(t);
-    const g = groups.get(key) ?? { key, count: 0, lastDate: t.booking_date, lastCents: -t.amount_cents, category: t.category, ids: new Set(), byCents: new Map() };
+    const g = groups.get(key) ?? { key, count: 0, lastDate: t.booking_date, lastCents: -t.home_cents, category: t.category, ids: new Set(), byCents: new Map() };
     if (!g.ids.has(t.id)) {
       g.ids.add(t.id); g.count += 1;
-      const same = g.byCents.get(-t.amount_cents) ?? [];
+      const same = g.byCents.get(-t.home_cents) ?? [];
       same.push(t.booking_date);
-      g.byCents.set(-t.amount_cents, same);
+      g.byCents.set(-t.home_cents, same);
     }
     groups.set(key, g);
   }
@@ -980,7 +985,7 @@ export function subscriptionPreview(q) {
     every: q.get('every') || 'month', byAmount: q.get('byAmount') === '1', day: Number(q.get('day')) || null };
   if (sub.match.length < 3) return { count: 0, charges: [] };
   const all = chargesFor({ ...sub }, loadConfig().transferCategory);
-  return { count: all.length, charges: all.slice(0, 6).map((t) => ({ date: t.booking_date, cents: -t.amount_cents })) };
+  return { count: all.length, charges: all.slice(0, 6).map((t) => ({ date: t.booking_date, cents: -t.home_cents })) };
 }
 
 // A short bit of text that finds a merchant's payments: its first word ("streamly", "cloudco"), or the
@@ -1013,23 +1018,26 @@ export function reviewGroups() {
     key,
     ids: txs.map((t) => t.id),
     count: txs.length,
-    totalCents: txs.reduce((s, t) => s + t.amount_cents, 0),
+    totalCents: txs.reduce((s, t) => s + (t.home_cents ?? 0), 0), // what counts; each example in its own currency
     ibans: [...new Set(txs.map((t) => t.counterparty_iban).filter(Boolean).map(normIban))],
     examples: txs.slice(0, 3).map((t) => ({
-      id: t.id, date: t.booking_date, cents: t.amount_cents, counterparty: t.counterparty, description: t.description,
+      id: t.id, date: t.booking_date, cents: t.amount_cents, currency: t.currency, counterparty: t.counterparty, description: t.description,
     })),
   }));
 }
 
+// Each account, with what of it doesn't count (`uncounted`: [{ currency, count, convertible }], see rates.js).
 export function accounts() {
+  const missing = uncounted();
   return db
     .prepare(`
-      SELECT a.uid, a.bank, a.iban, a.name, a.currency, a.balance_cents, a.balance_date, a.last_synced,
+      SELECT a.uid, a.bank, a.iban, a.name, a.currency, a.balance_cents, a.balance_home_cents, a.balance_date, a.last_synced,
              s.valid_until, (SELECT count(*) FROM transactions t WHERE t.account_uid = a.uid) AS tx_count
       FROM accounts a JOIN sessions s ON s.id = a.session_id
       ORDER BY a.uid LIKE 'sample-%', a.bank, a.name
     `)
-    .all();
+    .all()
+    .map((a) => ({ ...a, uncounted: missing.filter((m) => m.account === a.uid).map(({ account, ...m }) => m) }));
 }
 
 // Runs one of the scripts (sync, seed) in a child process, so an error can't take down the UI.
@@ -1157,6 +1165,7 @@ export async function api(method, path, query, body) {
         const passphrase = typed(body?.passphrase) ?? cloud.savedPassphrase();
         if (!passphrase) throw new HttpError(400, 'Type the passphrase this backup was made with');
         const result = await bundle.restoreBundle(Buffer.from(data, 'base64'), passphrase);
+        startRates(); // amounts in other currencies in an older backup count once converted
         suggestionCache.clear();
         insightAiCache.clear();
         return { ok: true, app: result.app, safetyBackup: result.safetyBackup };
@@ -1690,3 +1699,5 @@ export const bankAccess = () => db.prepare(`SELECT a.bank, min(s.valid_until) AS
   WHERE s.id != ? AND a.uid NOT LIKE 'csv-%' GROUP BY a.bank ORDER BY until`).all(SAMPLE_SESSION);
 export const lastSynced = () => db.prepare('SELECT max(last_synced) AS t FROM accounts').get().t;
 export const uncategorisedCount = () => db.prepare('SELECT count(*) AS n FROM transactions WHERE category IS NULL').get().n;
+// Transactions in another currency that aren't in the totals: no rate for them (yet).
+export const uncountedCount = () => uncounted().reduce((n, r) => n + r.count, 0);

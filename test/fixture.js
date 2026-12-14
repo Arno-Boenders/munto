@@ -28,11 +28,12 @@ export async function setup({ today, config = {}, txs = [] }) {
 }
 
 let seq = 0;
+// In euros, the fixture's home currency, so they count as they are (home_cents, as src/rates.js fills it).
 export function addTxs(db, txs) {
-  const insert = db.prepare(`INSERT INTO transactions (id, account_uid, booking_date, value_date, amount_cents, currency, counterparty,
-    counterparty_iban, description, status, category, category_source, one_off, raw) VALUES (?, 'a1', ?, ?, ?, 'EUR', ?, ?, ?, 'BOOK', ?, ?, ?, '{}')`);
+  const insert = db.prepare(`INSERT INTO transactions (id, account_uid, booking_date, value_date, amount_cents, currency, home_cents, counterparty,
+    counterparty_iban, description, status, category, category_source, one_off, raw) VALUES (?, 'a1', ?, ?, ?, 'EUR', ?, ?, ?, ?, 'BOOK', ?, ?, ?, '{}')`);
   for (const t of txs) {
-    insert.run(`t${++seq}`, t.date, t.date, t.cents, t.who ?? null, t.iban ?? null, t.desc ?? null,
+    insert.run(`t${++seq}`, t.date, t.date, t.cents, t.cents, t.who ?? null, t.iban ?? null, t.desc ?? null,
       t.category ?? null, t.category ? 'manual' : null, t.oneOff ? 1 : 0);
   }
 }

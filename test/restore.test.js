@@ -14,7 +14,7 @@ const { db, dir } = await setup({ today: '2026-10-16', txs: [
   { date: '2026-10-02', cents: 250000, who: 'EMPLOYER NV', category: 'Income' },
 ] });
 const b = await import('../src/bundle.js');
-const { migrations } = await import('../src/migrations.js');
+const { migrate, migrations } = await import('../src/migrations.js');
 const PASS = 'correct horse battery staple';
 const pem = generateKeyPairSync('rsa', { modulusLength: 2048 }).privateKey.export({ type: 'pkcs8', format: 'pem' });
 const EB = { appId: 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee', country: 'BE', redirectUrl: 'https://localhost:3443/callback' };
@@ -167,5 +167,24 @@ test('a backup without the key keeps the one this computer has in its keychain',
     assert.equal(eb.country, 'NL', 'the restored settings');
     assert.ok(isConfigured(eb), 'and still the key');
     assert.equal(keyIdOf(enableBankingKey(eb)), keyIdOf(pem));
+  } finally { useHome(); }
+});
+
+test('a backup from before conversion, made in pounds, counts its pounds (the pots and rules go in first)', async () => {
+  const empty = mkdtempSync(join(tmpdir(), 'munto-restore-'));
+  const old = join(empty, 'old.db');
+  const conn = new DatabaseSync(old);
+  migrate(conn, migrations.slice(0, 1));
+  conn.exec(`INSERT INTO sessions (id, bank, valid_until) VALUES ('s1', 'Bank', '2099-01-01');
+    INSERT INTO accounts (uid, session_id, bank, currency) VALUES ('a1', 's1', 'Bank', 'GBP');
+    INSERT INTO transactions (id, account_uid, booking_date, amount_cents, currency, raw) VALUES ('t1', 'a1', '2026-10-01', -1234, 'GBP', '{}');`);
+  conn.close();
+  const config = { ...JSON.parse(readFileSync(home.CONFIG_PATH, 'utf8')), currency: 'GBP', locale: 'en-GB' };
+  useFolder(empty);
+  try {
+    await b.restoreBundle(await b.seal({ 'budget.db': readFileSync(old), 'categories.json': Buffer.from(JSON.stringify(config)) }, PASS), PASS);
+    const restored = new DatabaseSync(join(empty, 'budget.db'), { readOnly: true });
+    assert.equal(restored.prepare("SELECT home_cents FROM transactions WHERE id = 't1'").get().home_cents, -1234);
+    restored.close();
   } finally { useHome(); }
 });

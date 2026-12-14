@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 import { fmtDay, fmtMoney, tidy, txLink } from '@/lib/format.js';
 import { useApp } from './app.jsx';
 import { PotPick, TransactionPanel, usePot } from './details.jsx';
-import { Icon, Jar, Money, MonthStepper, Segmented, Swatch, useKey } from './ui.jsx';
+import { Converted, Icon, Jar, Money, MonthStepper, Segmented, Swatch, useKey } from './ui.jsx';
 
 const hasFilters = (f) => Boolean(f.month || f.category || f.q || f.direction || f.iban || f.day);
 
@@ -18,10 +18,11 @@ export function Transactions({ filters, months, rows }) {
   const [open, setOpen] = useState(null); // the transaction in the side panel
   const opened = useRef(0); // its place in the list
 
-  // A bank payment that only moved money to PayPal is counted as the PayPal payment, so not in the sums.
-  const counted = (t) => t.category_source !== 'mirror';
-  const out = rows.filter((t) => t.amount_cents < 0 && counted(t)).reduce((sum, t) => sum - t.amount_cents, 0);
-  const inn = rows.filter((t) => t.amount_cents > 0 && counted(t)).reduce((sum, t) => sum + t.amount_cents, 0);
+  // A bank payment that only moved money to PayPal is counted as the PayPal payment, so not in the sums. Sums
+  // are in your currency: an amount in another one that has no rate yet isn't in them.
+  const counted = (t) => t.category_source !== 'mirror' && t.home_cents != null;
+  const out = rows.filter((t) => t.home_cents < 0 && counted(t)).reduce((sum, t) => sum - t.home_cents, 0);
+  const inn = rows.filter((t) => t.home_cents > 0 && counted(t)).reduce((sum, t) => sum + t.home_cents, 0);
 
   // Group by day, newest first.
   const days = new Map();
@@ -70,7 +71,7 @@ export function Transactions({ filters, months, rows }) {
         <div className="daybook">
           {[...days].map(([day, txs]) => (
             <section className="day" aria-label={fmtDay(day)} key={day}>
-              <div className="day-head"><span className="stamp">{fmtDay(day)}</span><Money cents={txs.filter(counted).reduce((sum, t) => sum + t.amount_cents, 0)} sign /></div>
+              <div className="day-head"><span className="stamp">{fmtDay(day)}</span><Money cents={txs.filter(counted).reduce((sum, t) => sum + t.home_cents, 0)} sign /></div>
               {txs.map((t) => <TransactionRow key={t.id} t={t} onOpen={() => { opened.current = rows.indexOf(t); setOpen(t.id); }} />)}
             </section>
           ))}
@@ -105,7 +106,10 @@ function TransactionRow({ t, onOpen }) {
       {t.category_source === 'mirror'
         ? <span className="tx-mirror">PayPal</span>
         : <PotPick className="tx-pick" label={`Category for ${title}`} value={category} onChange={change} />}
-      <div className={`tx-amt${t.amount_cents > 0 ? ' is-in' : ''}`}><Money cents={t.amount_cents} currency={t.currency} sign /></div>
+      <div className={`tx-amt${t.amount_cents > 0 ? ' is-in' : ''}`}>
+        <Money cents={t.amount_cents} currency={t.currency} sign />
+        <Converted t={t} />
+      </div>
     </div>
   );
 }

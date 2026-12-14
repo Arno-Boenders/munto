@@ -315,10 +315,11 @@ export async function restoreBundle(buf, passphrase, { now = new Date() } = {}) 
       renameSync(newDb, db);
     }
     privateFile(db);
+    // The config first: a migration may read it (the home currency, for an older database's amounts).
+    if (categories) replaceFile(configPath(), categories);
     const conn = new DatabaseSync(db);
     try { conn.exec('PRAGMA busy_timeout = 5000'); migrate(conn); } finally { conn.close(); }
 
-    if (categories) replaceFile(configPath(), categories);
     // The key is written as a file, as an older Munto would have; the next time the settings are read it moves
     // to the keychain (settings.js), under its own item, so the key you had stays in the keychain too.
     if (key) replaceFile(join(folder, 'enablebanking.pem'), key);

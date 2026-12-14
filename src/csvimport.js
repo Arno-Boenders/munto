@@ -12,6 +12,7 @@ import { db } from './db.js';
 import { applyRules, moneySettings, normIban } from './categories.js';
 import { loadSettings, saveSettings } from './settings.js';
 import { SAMPLE_SESSION, removeSampleData } from './sample.js';
+import { convert, refreshInBackground } from './rates.js';
 
 export const MAX_CHARS = 5_000_000;
 export const CSV_PREFIX = 'csv-';
@@ -250,7 +251,10 @@ export function importCsv({ text, mapping, name, bank }) {
     throw err;
   }
   const covered = dropCsvOverlap();
+  // In your currency (rows in another one once the ECB's rate is in, fetched in the background), then sorted.
+  convert();
   applyRules();
+  refreshInBackground();
   const settings = loadSettings();
   settings.csvMappings = { ...settings.csvMappings, [headerKey(header)]: p.mapping };
   saveSettings(settings);

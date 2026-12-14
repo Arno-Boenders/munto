@@ -128,7 +128,7 @@ test('a payment Munto put in euros is still found by what the bank sent', async 
   fresh();
   const dollars = { ...booked('r1', '2026-10-10', -1200, 'Store', 'Order'), transaction_amount: { amount: '12.00', currency: 'USD' } };
   await syncTxs([dollars]);
-  db.prepare("UPDATE transactions SET amount_cents = -1100, currency = 'EUR' WHERE id = 'a1:r1'").run(); // as wallets.js does
+  db.prepare("UPDATE transactions SET amount_cents = -1100, currency = 'EUR' WHERE id = 'a1:r1'").run(); // as an older Munto did (wallets.js)
   await syncTxs([{ ...dollars, entry_reference: 'r2' }]);
   assert.deepEqual(rows().map((r) => [r.id, r.amount_cents]), [['a1:r1', -1100]]);
 });
@@ -140,4 +140,18 @@ test('payments without a reference are kept once, also when their date is correc
   await syncTxs([noRef('2026-10-10'), noRef('2026-10-10')]);
   await syncTxs([noRef('2026-10-09'), noRef('2026-10-10')]);
   assert.deepEqual(rows().map((r) => r.booking_date).sort(), ['2026-10-09', '2026-10-10']);
+});
+
+test('a sync without exchange rates (offline, the ECB down) still works; amounts in another currency wait', async () => {
+  fresh();
+  const dollars = { ...booked('r1', '2026-10-10', -1200, 'Store', 'Order'), transaction_amount: { amount: '12.00', currency: 'USD' } };
+  // Under node --test, src/rates.js can't reach the network: the download fails, as it would offline.
+  const { ok, output } = await syncWith('', { FAKE_BANK_TRANSACTIONS: JSON.stringify([dollars, booked('r2', '2026-10-11', -500, 'Kiosk', 'Paper')]) });
+  assert.ok(ok, output);
+  assert.match(output, /! Exchange rates: couldn’t download them from the ECB \(no network in tests\)\. Amounts in other currencies count after a later sync\./);
+  const homes = db.prepare('SELECT id, amount_cents, currency, home_cents FROM transactions ORDER BY id').all().map((r) => ({ ...r }));
+  assert.deepEqual(homes, [
+    { id: 'a1:r1', amount_cents: -1200, currency: 'USD', home_cents: null },
+    { id: 'a1:r2', amount_cents: -500, currency: 'EUR', home_cents: -500 },
+  ]);
 });

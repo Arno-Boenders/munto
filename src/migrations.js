@@ -6,7 +6,10 @@
 // - Only add, never drop or rename what an older version reads. A failed update goes back to the old code
 //   (scripts/update.mjs), and the new code's build has already opened, and so migrated, the database.
 // - Each one gets a test in test/migrations.test.js.
+import { existsSync, readFileSync } from 'node:fs';
 import { backup } from './backup.js';
+import { configPath } from './paths.js';
+import { DEFAULT_MONEY, isCurrency } from '../lib/money.js';
 
 export const migrations = [
   {
@@ -75,7 +78,60 @@ export const migrations = [
       addColumn('mirror_of', 'TEXT');
     },
   },
+  {
+    version: 2,
+    name: 'Amounts in your own currency',
+    // ROADMAP §5c step 2. `amount_cents` and `currency` stay what the bank sent; `home_cents` is the amount in
+    // your home currency (NULL: not counted, no rate yet), and `balance_home_cents` an account's balance in it.
+    // `rates` keeps the ECB's reference rates: how much of `currency` one euro bought on `date`.
+    up(db) {
+      db.exec(`
+        ALTER TABLE transactions ADD COLUMN home_cents INTEGER;
+        ALTER TABLE accounts ADD COLUMN balance_home_cents INTEGER;
+        CREATE TABLE rates (
+          currency  TEXT NOT NULL,
+          date      TEXT NOT NULL,
+          per_eur   REAL NOT NULL,
+          PRIMARY KEY (currency, date)
+        );
+      `);
+      const home = homeCurrency();
+      // PayPal payments in another currency used to get the bank's amount written over their own, labelled EUR
+      // (it was the amount in your currency). That amount becomes home_cents, so totals stay the same, and the
+      // original comes back from what PayPal sent. Rows without it (CSV, older rows) stay as they are.
+      const wallets = db.prepare('SELECT uid, bank FROM accounts').all().filter((a) => /paypal/i.test(a.bank ?? ''));
+      const restore = db.prepare('UPDATE transactions SET amount_cents = ?, currency = ?, home_cents = ? WHERE id = ?');
+      for (const { uid } of wallets) {
+        for (const row of db.prepare('SELECT id, amount_cents, currency, raw FROM transactions WHERE account_uid = ?').all(uid)) {
+          let tx = null;
+          try { tx = JSON.parse(row.raw); } catch { continue; }
+          const amount = Number(tx?.transaction_amount?.amount);
+          const currency = tx?.transaction_amount?.currency;
+          if (!Number.isFinite(amount) || typeof currency !== 'string' || !/^[A-Z]{3}$/.test(currency)) continue;
+          // As src/sync.js reads it.
+          const cents = Math.round(amount * 100) * (tx.credit_debit_indicator === 'DBIT' ? -1 : 1);
+          if (cents !== row.amount_cents || currency !== row.currency) restore.run(cents, currency, row.amount_cents, row.id);
+        }
+      }
+      // Everything already in your currency counts as it is (the rest is converted by src/rates.js).
+      db.prepare('UPDATE transactions SET home_cents = amount_cents WHERE home_cents IS NULL AND currency = ?').run(home);
+      // An account without a currency was always shown in yours.
+      db.prepare('UPDATE accounts SET balance_home_cents = balance_cents WHERE coalesce(currency, ?) = ?').run(home, home);
+    },
+  },
 ];
+
+// The home currency, read from the config file itself: categories.js opens the database, which runs these
+// migrations, so it can't be imported here. A config that never chose one is in euros.
+function homeCurrency() {
+  try {
+    const path = configPath();
+    const currency = existsSync(path) ? JSON.parse(readFileSync(path, 'utf8')).currency : null;
+    return isCurrency(currency) ? currency : DEFAULT_MONEY.currency;
+  } catch {
+    return DEFAULT_MONEY.currency;
+  }
+}
 
 const versionOf = (db) => db.prepare('PRAGMA user_version').get().user_version;
 
