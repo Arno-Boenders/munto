@@ -9,6 +9,8 @@ GitHub.
 
 - An encrypted backup you can take to a new computer, copied to a cloud folder of your choice every day
 - Your AI key is kept in your system's keychain, not in a file
+- Your Enable Banking key is kept in your system's keychain too. A key file from an older version moves
+  there by itself, and is only removed once the keychain gives the key back
 - A new version brings your database up to date once, with a backup from just before
 - This changelog, which is also each release's notes
 - A payment your bank corrects after booking it is no longer counted twice, and keeps its pot

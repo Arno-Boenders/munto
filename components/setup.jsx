@@ -278,7 +278,10 @@ export function EnableBankingStep({ state, onSaved }) {
   return (
     <>
       {eb.configured ? (
-        <p className="setup-note"><Icon name="check" />{`Set up with application …${eb.appIdEnd}${eb.source === '.env' ? ', from your .env file.' : '.'}`}</p>
+        <>
+          <p className="setup-note"><Icon name="check" />{`Set up with application …${eb.appIdEnd}${eb.source === '.env' ? ', from your .env file.' : '.'}`}</p>
+          {eb.keyStore && eb.keyStore !== '.env' ? <p className="sub">{bankKeyPlace(eb.keyStore, eb.keychain)}</p> : null}
+        </>
       ) : null}
       <p>Munto reads your bank through <b>Enable Banking</b>, a licensed service. It's free for your own accounts, with an
         application of your own.</p>
@@ -455,6 +458,15 @@ function keyPlace(store, keychain) {
   if (store === 'secret-service') return 'Saved in your keyring';
   return keychain === 'file' ? 'Saved in a file in your data folder (no keychain found)'
     : 'Saved in a file in your data folder: the keychain didn’t take it. Save the key again to try again.';
+}
+
+// Where the Enable Banking key is kept (src/settings.js).
+function bankKeyPlace(store, keychain) {
+  if (store === 'file') {
+    return keychain === 'file' ? 'The private key is in a file in your data folder (no keychain found).'
+      : 'The private key is in a file in your data folder: the keychain didn’t take it. Choose the key file again to try again.';
+  }
+  return `${keyPlace(store, keychain).replace(/^Saved/, 'The private key is saved')}.`;
 }
 
 function IncomeStep() {

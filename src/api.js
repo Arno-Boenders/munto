@@ -1062,7 +1062,7 @@ async function setupState() {
   const ai = aiStatus();
   const config = loadConfig();
   return {
-    enableBanking: { configured: isConfigured(eb), source: eb.source, appIdEnd: eb.appId ? eb.appId.slice(-6) : null, country: eb.country, redirectUrl: eb.redirectUrl },
+    enableBanking: { configured: isConfigured(eb), source: eb.source, appIdEnd: eb.appId ? eb.appId.slice(-6) : null, country: eb.country, redirectUrl: eb.redirectUrl, keyStore: eb.keyStore, keychain: ai.keychain },
     banks: db.prepare("SELECT DISTINCT bank FROM accounts WHERE uid NOT LIKE 'sample-%' ORDER BY bank").all().map((r) => r.bank),
     sample: db.prepare("SELECT count(*) AS n FROM accounts WHERE uid LIKE 'sample-%'").get().n > 0,
     transactions: db.prepare("SELECT count(*) AS n FROM transactions WHERE account_uid NOT LIKE 'sample-%'").get().n,

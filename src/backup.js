@@ -4,7 +4,8 @@
 // changes the database (see migrations.js) are pruned to the last 14. The ones before a pot is switched off
 // or deleted have 14 of their own, so a few pot changes in a row never push out your older days. The ones
 // you make yourself are kept, and so are the ones before a restore (bundle.js), which also hold settings.json
-// and enablebanking.pem, since a restore replaces those too.
+// and enablebanking.pem when the key is a file (a key in the keychain stays there: a restore puts its key in
+// an item of its own), since a restore replaces those too.
 import { DatabaseSync } from 'node:sqlite';
 import { copyFileSync, existsSync, readdirSync, rmSync } from 'node:fs';
 import { dirname, join } from 'node:path';

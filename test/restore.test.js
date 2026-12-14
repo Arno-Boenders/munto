@@ -2,7 +2,7 @@
 // backup of it first). Nothing changes until the whole file checks out.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { generateKeyPairSync } from 'node:crypto';
+import { createPrivateKey, generateKeyPairSync } from 'node:crypto';
 import { existsSync, mkdtempSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -46,11 +46,14 @@ test('into an empty data folder: the same data, pots, bank setup and key, privat
     const settings = JSON.parse(readFileSync(join(empty, 'settings.json'), 'utf8'));
     assert.deepEqual(settings.enableBanking, EB);
     assert.equal(settings.welcome.done, true, 'the setup guide doesn’t open again');
-    const { enableBanking, isConfigured } = await import('../src/settings.js');
-    assert.ok(isConfigured(enableBanking({})), 'bank sync works without setting Enable Banking up again');
     if (process.platform !== 'win32') {
       for (const f of ['budget.db', 'categories.json', 'enablebanking.pem', 'settings.json']) assert.equal(statSync(join(empty, f)).mode & 0o777, 0o600, f);
     }
+    const { enableBanking, enableBankingKey, isConfigured } = await import('../src/settings.js');
+    assert.ok(isConfigured(enableBanking({})), 'bank sync works without setting Enable Banking up again');
+    assert.equal(enableBanking({}).keyStore, 'keychain', 'the restored key moved to the keychain');
+    assert.ok(!existsSync(join(empty, 'enablebanking.pem')), 'and out of the data folder');
+    assert.equal(createPrivateKey(enableBankingKey(enableBanking({}))).export({ type: 'pkcs8', format: 'pem' }), createPrivateKey(pem).export({ type: 'pkcs8', format: 'pem' }));
     assert.deepEqual(readdirSync(empty).filter((n) => n.startsWith('.restoring')), [], 'no temporary files left');
   } finally { useHome(); }
 });
@@ -148,6 +151,22 @@ test('a backup from an older Munto is brought up to date', async () => {
     assert.equal(restored.prepare('PRAGMA user_version').get().user_version, migrations.at(-1).version);
     assert.ok(restored.prepare('PRAGMA table_info(transactions)').all().some((c) => c.name === 'one_off'));
     restored.close();
+  } finally { useHome(); }
+});
+
+test('a backup without the key keeps the one this computer has in its keychain', async () => {
+  const empty = mkdtempSync(join(tmpdir(), 'munto-restore-'));
+  useFolder(empty);
+  try {
+    const { checkEnableBanking, enableBanking, enableBankingKey, isConfigured, keyIdOf, saveEnableBanking } = await import('../src/settings.js');
+    await b.restoreBundle(made, PASS); // a first restore: there's data to keep
+    saveEnableBanking(checkEnableBanking({ appId: EB.appId, keyPem: pem }));
+    const settings = { enableBanking: { ...EB, country: 'NL' } };
+    await b.restoreBundle(await b.seal({ 'budget.db': readFileSync(join(empty, 'budget.db')), 'settings.json': Buffer.from(JSON.stringify(settings)) }, PASS), PASS);
+    const eb = enableBanking({});
+    assert.equal(eb.country, 'NL', 'the restored settings');
+    assert.ok(isConfigured(eb), 'and still the key');
+    assert.equal(keyIdOf(enableBankingKey(eb)), keyIdOf(pem));
   } finally { useHome(); }
 });
 
