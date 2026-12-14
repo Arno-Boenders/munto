@@ -9,8 +9,13 @@ app protects itself, including what it doesn't do.
   (`~/Library/Application Support/Munto` on macOS, `%APPDATA%\Munto` on Windows,
   `~/.local/share/munto` on Linux): `budget.db` (SQLite) and `categories.json`. The folder is readable
   only by your account (700, files 600). Backups go in `backups/` inside it, just as private.
-- **Your Enable Banking key** (`enablebanking.pem` in your data folder when set up on the Settings page, or
-  `secrets/` with `.env`) is never sent anywhere; it only signs requests to Enable Banking.
+- **Your Enable Banking key** is never sent anywhere; it only signs requests to Enable Banking. Set up on the
+  Settings page, it's kept in your system's keychain, like the AI keys below (`src/settings.js`), under its own
+  item per key (named by a fingerprint of the key), so saving or restoring another key never overwrites it.
+  Without a keychain, or when the keychain won't take it, it stays in `enablebanking.pem` in your data folder
+  (600), and the Settings page says so. A key file from an older version moves to the keychain the first time
+  a newer one runs, and the file is only removed once the keychain gives back the same key. A key file you
+  named in `.env` (`EB_PRIVATE_KEY_PATH`) stays where you put it.
 - **AI API keys** (if you use the Claude API, OpenAI, Gemini or Perplexity) are kept in your system's keychain,
   never on a command line, and only ever sent to that provider (`src/keychain.js`). The app's pages only see
   their last 4 characters.
@@ -27,7 +32,8 @@ app protects itself, including what it doesn't do.
 - **Backup files you take with you** (`.mbak`, Settings → Backups, `src/bundle.js` and `src/cloud.js`) are
   encrypted with your passphrase: AES-256-GCM, with the key made by scrypt (128 MB, a random salt per file),
   and the header (format and Munto's version) authenticated too. They hold your database, `categories.json`,
-  `settings.json` without anything tied to this computer, and `enablebanking.pem`; never an AI key.
+  `settings.json` without anything tied to this computer, and the Enable Banking key (from the keychain or the
+  file); never an AI key. A restore puts that key in the keychain again.
   - **The passphrase** is only kept in your system's keychain (as above; on Windows its DPAPI-encrypted text is
     in `settings.json`), never in a file, never on a command line, in a log, an error message or an address.
     Without a keychain it isn't kept at all: Munto asks for it each time and doesn't copy by itself. Nobody can
@@ -98,8 +104,9 @@ app protects itself, including what it doesn't do.
   opens its page on GitHub. For a copy from source, the Update button only pulls from a GitHub repository over https (the one this
   copy follows), with git's riskier options off, and never over changes of your own; but it trusts that
   repository. Releases signed with a key the app checks are on the roadmap.
-- **The Enable Banking key is a file** (`enablebanking.pem`, readable only by you) for now; moving it to the
-  system keychain is on the roadmap. On Linux without a keyring, AI keys are files too (see above).
+- **On Linux without a keyring** (or wherever the keychain won't take them), the AI keys and the Enable
+  Banking key are files in your data folder, readable only by you (see above). A key set up with `.env` is
+  always a file.
 
 ## Reporting a problem
 

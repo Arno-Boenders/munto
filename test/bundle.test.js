@@ -96,3 +96,22 @@ test('a passphrase has at least 10 characters, spaces and accents welcome', () =
   assert.throws(() => b.checkPassphrase('line\nbreak in it'), /line breaks/);
   assert.doesNotThrow(() => b.checkPassphrase('été à la mer, deux fois'));
 });
+
+test('a key kept in the keychain goes into the backup too; where it was kept doesn’t', async () => {
+  const kc = await import('../src/keychain.js');
+  const { saveEnableBanking, checkEnableBanking, keyIdOf } = await import('../src/settings.js');
+  const before = (await import('node:fs')).readFileSync(join(dir, 'settings.json'), 'utf8');
+  kc.useKeychain(kc.fakeKeychain('dpapi'));
+  try {
+    saveEnableBanking(checkEnableBanking({ appId: 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee', keyPem: pem }));
+    assert.ok(!readdirSync(dir).includes('enablebanking.pem'), 'the key is only in the keychain now');
+    const { files } = await b.openBundle(await b.makeBundle(PASS), PASS);
+    assert.equal(keyIdOf(files['enablebanking.pem'].toString()), keyIdOf(pem));
+    const s = JSON.parse(files['settings.json']).enableBanking;
+    for (const k of ['keyStore', 'keyId', 'sealedKey']) assert.equal(s[k], undefined, k);
+  } finally {
+    writeFileSync(join(dir, 'settings.json'), before);
+    writeFileSync(join(dir, 'enablebanking.pem'), pem);
+    kc.useKeychain(kc.fakeKeychain());
+  }
+});

@@ -396,9 +396,9 @@ can guide it:
 > **Status: built**, stages 1 and 2 of *Shipping it* below: `npm run app:install` from source with an
 > **Update** button, the data folder, bank linking in the app window, the menu-bar/tray icon, morning
 > sync, notifications and daily backups. From stage 3: unsigned downloads for macOS, Windows and Linux,
-> which say when a new version is out, CSV import, and AI keys in the system keychain (`src/keychain.js`:
-> the Keychain on macOS, DPAPI on Windows, `secret-tool` on Linux, else the data folder). **Still to do:**
-> the Enable Banking key in the keychain, signed downloads with auto-updates, and the *Later* items (hosted
+> which say when a new version is out, CSV import, and AI keys and the Enable Banking key in the system
+> keychain (`src/keychain.js`: the Keychain on macOS, DPAPI on Windows, `secret-tool` on Linux, else the data
+> folder). **Still to do:** signed downloads with auto-updates, and the *Later* items (hosted
 > token server, database encryption).
 
 ### Why
@@ -519,7 +519,7 @@ AI is mostly needed in the first week.
 - Optional: encrypt the database with a password (SQLCipher), for shared or work computers.
 
 ### Steps
-Steps 1–4 are built, apart from the keychain. Bank linking catches the redirect inside the app window, so
+Steps 1–4 are built. Bank linking catches the redirect inside the app window, so
 no custom link was needed. Step 5 is partly done: unsigned downloads, CSV import and some starter rules.
 
 1. **Spike** (an hour or two): the current app inside an Electron window, database included. Settles
@@ -573,7 +573,7 @@ no custom link was needed. Step 5 is partly done: unsigned downloads, CSV import
 | **4** | Open-source cleanup (§5a), tests, CI | Built |
 | **5** | Setup guide, demo mode, CSV import (§5b) | Built, except one-command start |
 | **5** | Languages and other countries (§5c) | To do |
-| **6** | Desktop app (§6) | Built; keychain and signed downloads to do |
+| **6** | Desktop app (§6) | Built; signed downloads to do |
 | Later | Goals (§2d) | Built |
 | Later | Splits, net worth, households | To do |
 

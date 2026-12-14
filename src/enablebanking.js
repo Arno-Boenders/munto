@@ -1,7 +1,6 @@
 // Minimal Enable Banking API client. Docs: https://enablebanking.com/docs/api/reference/
 import { createSign } from 'node:crypto';
-import { readFileSync } from 'node:fs';
-import { enableBanking } from './settings.js';
+import { enableBanking, enableBankingKey } from './settings.js';
 
 const API = 'https://api.enablebanking.com';
 
@@ -12,7 +11,7 @@ const base64url = (input) => Buffer.from(input).toString('base64url');
 function makeJwt(creds) {
   const eb = creds ?? enableBanking();
   if (!eb.appId) throw new Error('Enable Banking isn’t set up yet: open the Settings page (or set EB_APP_ID in .env)');
-  const privateKey = eb.keyPem ?? (eb.keyPath ? readFileSync(eb.keyPath, 'utf8') : null);
+  const privateKey = eb.keyPem ?? enableBankingKey(eb);
   if (!privateKey) throw new Error('No Enable Banking private key yet: add it on the Settings page');
   const iat = Math.floor(Date.now() / 1000);
   const header = { typ: 'JWT', alg: 'RS256', kid: eb.appId };
