@@ -22,18 +22,19 @@ const median = (xs) => {
 // Payers that pay shops on your behalf, so one name covers many different things.
 export const PLATFORM = /paypal|klarna|apple\.com|apple services|itunes|google|stripe|mollie|amazon|bancontact|payconiq/i;
 
+// In your home currency (home_cents); amounts Munto can't convert yet are left out.
 export function findInsights({ today, periods, transferCategory, isIncome, groupOf, income, wantShare }) {
   const since = new Date(Date.parse(today) - 400 * DAY).toISOString().slice(0, 10);
   const txs = db
-    .prepare(`SELECT id, booking_date, amount_cents, counterparty, description, category FROM transactions
-              WHERE amount_cents < 0 AND booking_date BETWEEN ? AND ? AND (category IS NULL OR category IS NOT ?)
+    .prepare(`SELECT id, booking_date, home_cents AS amount_cents, counterparty, description, category FROM transactions
+              WHERE home_cents < 0 AND booking_date BETWEEN ? AND ? AND (category IS NULL OR category IS NOT ?)
               ORDER BY booking_date`)
     .all(since, today, transferCategory ?? null)
     .filter((t) => !isIncome(t.category));
   // Money paid back into a pot lowers it, as everywhere else in the app (for creep and wants).
   const back = db
-    .prepare(`SELECT booking_date, amount_cents, counterparty, description, category FROM transactions
-              WHERE amount_cents > 0 AND booking_date BETWEEN ? AND ? AND category IS NOT NULL AND category IS NOT ?`)
+    .prepare(`SELECT booking_date, home_cents AS amount_cents, counterparty, description, category FROM transactions
+              WHERE home_cents > 0 AND booking_date BETWEEN ? AND ? AND category IS NOT NULL AND category IS NOT ?`)
     .all(since, today, transferCategory ?? null)
     .filter((t) => !isIncome(t.category));
   const byMerchant = new Map();

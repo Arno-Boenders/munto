@@ -153,6 +153,11 @@ function MoneyPanel({ money }) {
     <section className="panel setup-money" aria-labelledby="money-h">
       <div className="panel-head"><h2 id="money-h">Country and currency</h2></div>
       <MoneyFields {...m} />
+      <p className="sub">
+        Amounts in other currencies (a card payment abroad, PayPal in dollars) count at the European Central Bank’s
+        rate of their day. When there are any, Munto downloads the ECB’s rate file from ecb.europa.eu; the request
+        sends nothing about you or your money.
+      </p>
       <div className="link-row" style={{ marginTop: 10 }}>
         <button className="btn btn-sm btn-ink" type="button" onClick={save} disabled={busy || !Object.keys(m.changes).length}><Icon name="check" />{busy ? 'Saving…' : 'Save'}</button>
       </div>

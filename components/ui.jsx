@@ -2,7 +2,7 @@
 // Small building blocks shared by every page.
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { ICONS, look } from '@/lib/look.js';
-import { fmtMoney, fmtMonth, plural, signed } from '@/lib/format.js';
+import { fmtMoney, fmtMonth, moneyStyle, plural, signed } from '@/lib/format.js';
 import { api, useApp } from './app.jsx';
 
 export function Icon({ name }) {
@@ -31,6 +31,15 @@ export const Spinner = () => <span className="spinner" aria-hidden="true" />;
 // An amount, with even-width digits so columns line up. The home currency, unless a `currency` says otherwise.
 export function Money({ cents, sign = false, currency, className = '' }) {
   return <span className={`money ${className}`.trim()}>{sign ? signed(cents, currency) : fmtMoney(cents, currency)}</span>;
+}
+
+// Under an amount in another currency (`t`: a transaction): what it counts as in yours ("≈ € 12,30"), or that it
+// doesn't count until Munto has the ECB's rate for it (or never, for a currency the ECB has no rate for).
+export function Converted({ t, className = '' }) {
+  if (!t.currency || t.currency === moneyStyle().currency) return null;
+  return t.home_cents == null
+    ? <span className={`converted ${className}`.trim()} title="Not in your totals: there’s no exchange rate for it yet">not counted</span>
+    : <span className={`converted ${className}`.trim()} title="Converted at the European Central Bank’s rate of that day">{`≈ ${fmtMoney(t.home_cents)}`}</span>;
 }
 
 export function Swatch({ category, size = '' }) {

@@ -20,9 +20,9 @@ if (months.length === 0) {
 
 const rows = db
   .prepare(`
-    SELECT coalesce(category, '(uncategorised)') AS category, substr(booking_date, 1, 7) AS month, sum(amount_cents) AS cents
+    SELECT coalesce(category, '(uncategorised)') AS category, substr(booking_date, 1, 7) AS month, sum(home_cents) AS cents
     FROM transactions
-    WHERE substr(booking_date, 1, 7) >= ? AND booking_date <= date('now') AND category IS NOT ?
+    WHERE substr(booking_date, 1, 7) >= ? AND booking_date <= date('now') AND category IS NOT ? AND home_cents IS NOT NULL
     GROUP BY 1, 2
   `)
   .all(months[0], transferCategory ?? null);

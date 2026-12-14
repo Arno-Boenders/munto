@@ -3,32 +3,37 @@
 // only moved the money there. After every sync, each PayPal transaction is matched to its bank payment
 // (same amount, within a week), and the bank side becomes a mirror: in the transfer pot, but never
 // counted as spending or as saving (`category_source = 'mirror'`, `mirror_of` = the PayPal transaction).
-// PayPal payments in another currency get the euro amount the bank took. Bank payments without a match
-// (from before PayPal's history starts) stay as they are.
+// Matching is in your home currency. A PayPal payment in another one keeps its own amount, and counts as what
+// the bank took (its home_cents); without a bank match, at the ECB rate (see rates.js). Bank payments without a
+// match (from before PayPal's history starts) stay as they are.
 import { db } from './db.js';
-import { loadConfig } from './categories.js';
+import { loadConfig, moneySettings } from './categories.js';
 
 export const WALLET_BANKS = /paypal/i;
 const PAYER = /paypal/i; // who the bank says the payment is to or from (the counterparty, not free text)
 const days = (a, b) => Math.round((Date.parse(b) - Date.parse(a)) / 86_400_000);
+// What the bank took for a payment in another currency, next to the ECB's conversion: PayPal's own rate and a
+// few days' difference stay well within this.
+const NEAR = 0.1;
 
-// wallet: [{ id, date, cents, currency }], bank: [{ id, date, cents }] (all in EUR).
-// Returns [{ wallet, bank, cents }]: cents is the euro amount, also for a foreign-currency payment.
-export function matchWallet(wallet, bank) {
+// wallet: [{ id, date, cents, currency, home }] (home: in the home currency, null without a rate),
+// bank: [{ id, date, cents }] (in the home currency). Returns [{ wallet, bank, cents, foreign? }]: cents is
+// what the bank took, in the home currency.
+export function matchWallet(wallet, bank, home = moneySettings().currency) {
   const free = new Set(bank.map((b) => b.id));
   const pairs = [];
   const closest = (w, ok) => bank
     .filter((b) => free.has(b.id) && Math.sign(b.cents) === Math.sign(w.cents) && days(w.date, b.date) >= -2 && days(w.date, b.date) <= 7 && ok(b))
     .sort((a, b) => Math.abs(days(w.date, a.date)) - Math.abs(days(w.date, b.date)))[0];
-  // Euros first: the same amount.
-  for (const w of wallet.filter((x) => x.currency === 'EUR')) {
+  // Your own currency first: the same amount.
+  for (const w of wallet.filter((x) => x.currency === home)) {
     const b = closest(w, (x) => x.cents === w.cents);
     if (b) { free.delete(b.id); pairs.push({ wallet: w.id, bank: b.id, cents: b.cents }); }
   }
-  // Then other currencies: what's left, at a believable exchange rate.
-  for (const w of wallet.filter((x) => x.currency !== 'EUR')) {
-    const b = closest(w, (x) => x.cents / w.cents >= 0.6 && x.cents / w.cents <= 1.25);
-    if (b) { free.delete(b.id); pairs.push({ wallet: w.id, bank: b.id, cents: b.cents, rate: b.cents / w.cents }); }
+  // Then other currencies: what's left, near the ECB's conversion.
+  for (const w of wallet.filter((x) => x.currency !== home && x.home)) {
+    const b = closest(w, (x) => Math.abs(x.cents / w.home - 1) <= NEAR);
+    if (b) { free.delete(b.id); pairs.push({ wallet: w.id, bank: b.id, cents: b.cents, foreign: true }); }
   }
   return pairs;
 }
@@ -44,29 +49,21 @@ export function linkWallets() {
   if (!walletUids.length) return 0;
   const inList = walletUids.map(() => '?').join(',');
   const linked = new Set(db.prepare('SELECT mirror_of FROM transactions WHERE mirror_of IS NOT NULL').all().map((r) => r.mirror_of));
-  const wallet = db.prepare(`SELECT id, booking_date AS date, amount_cents AS cents, currency FROM transactions WHERE account_uid IN (${inList})`)
+  const wallet = db.prepare(`SELECT id, booking_date AS date, amount_cents AS cents, currency, home_cents AS home FROM transactions WHERE account_uid IN (${inList})`)
     .all(...walletUids).filter((t) => !linked.has(t.id));
   if (!wallet.length) return 0;
   const from = wallet.reduce((d, t) => (t.date < d ? t.date : d), wallet[0].date);
-  const bank = db.prepare(`SELECT id, booking_date AS date, amount_cents AS cents, counterparty, description FROM transactions
-                           WHERE account_uid NOT IN (${inList}) AND mirror_of IS NULL AND booking_date >= date(?, '-3 days')`)
+  const bank = db.prepare(`SELECT id, booking_date AS date, home_cents AS cents, counterparty, description FROM transactions
+                           WHERE account_uid NOT IN (${inList}) AND mirror_of IS NULL AND home_cents IS NOT NULL AND booking_date >= date(?, '-3 days')`)
     .all(...walletUids, from).filter((t) => PAYER.test(t.counterparty ?? ''));
   const pairs = matchWallet(wallet, bank);
   const mirror = db.prepare("UPDATE transactions SET category = ?, category_source = 'mirror', mirror_of = ? WHERE id = ?");
-  const toEuro = db.prepare("UPDATE transactions SET amount_cents = ?, currency = 'EUR' WHERE id = ?");
+  const tookAtBank = db.prepare('UPDATE transactions SET home_cents = ? WHERE id = ?');
   db.exec('BEGIN');
   try {
     for (const p of pairs) {
       mirror.run(transferCategory, p.wallet, p.bank);
-      if (p.rate) toEuro.run(p.cents, p.wallet);
-    }
-    // A foreign payment without a bank match (paid from the PayPal balance): the usual rate, once at least
-    // 3 matched payments show what it is. The original amount stays in the raw JSON (transaction_amount).
-    const rates = pairs.filter((p) => p.rate).map((p) => p.rate).sort((a, b) => a - b);
-    const rate = rates.length >= 3 ? rates[Math.floor(rates.length / 2)] : null;
-    if (rate) {
-      const matched = new Set(pairs.map((p) => p.wallet));
-      for (const w of wallet) if (w.currency !== 'EUR' && !matched.has(w.id)) toEuro.run(Math.round(w.cents * rate), w.id);
+      if (p.foreign) tookAtBank.run(p.cents, p.wallet);
     }
     db.exec('COMMIT');
   } catch (err) {
