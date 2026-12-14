@@ -5,6 +5,8 @@ GitHub.
 
 ## Unreleased
 
+## 0.6.0 (2026-12-14)
+
 - An encrypted backup you can take to a new computer, copied to a cloud folder of your choice every day
 - Your AI key is kept in your system's keychain, not in a file
 - A new version brings your database up to date once, with a backup from just before
