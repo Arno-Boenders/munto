@@ -9,8 +9,9 @@ macOS, Windows and Linux. It syncs bank accounts through Enable Banking (or impo
 on your computer. Rules sort transactions into pots, which you can make and switch off yourself, and the
 AI you choose (or none) suggests pots for whatever the rules miss. Each month (payday to payday) shows as
 *Income − Spent − Saved = Left*, with budgets and funds, recurring costs, a savings plan with projections,
-tips on where to cut, and trends. Click a transaction to see all of it in a side panel. AI keys live in
-the system keychain, and an encrypted backup can move your data to a new computer.
+tips on where to cut, and trends. Click a transaction to see all of it in a side panel. Amounts in other
+currencies count in yours at the ECB rate, AI keys live in the system keychain, and an encrypted backup
+can move your data to a new computer.
 
 **What's next**, in suggested order (details in the sections):
 
