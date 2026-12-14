@@ -1,4 +1,4 @@
-// Secrets (the AI keys) in the system's own keychain, through the tools every system already has, so no
+// Secrets (the AI keys, the backup passphrase, the Enable Banking key) in the system's own keychain, through the tools every system already has, so no
 // new dependency:
 //   macOS    the login Keychain, through /usr/bin/security
 //   Windows  DPAPI through Windows PowerShell: encrypted for your Windows account, and the encrypted text is
@@ -18,10 +18,19 @@ export const SERVICE = 'Munto';
 // Real API keys are printable ASCII without spaces; leaving out quotes and backslashes too means nothing in
 // a key can break out of the quoting `security -i` reads.
 const SAFE = /^[!#-&(-[\]-~]+$/;
+const UNSAFE = 'That key has a space, quote, line break or another character API keys don’t have: copy it again from the provider';
 export function checkSecret(value) {
-  if (typeof value !== 'string' || !SAFE.test(value)) throw new Error('That key has a space, quote, line break or another character API keys don’t have: copy it again from the provider');
+  if (typeof value !== 'string' || !SAFE.test(value)) throw new Error(UNSAFE);
   if (value.length < 8) throw new Error('That key is too short to be an API key: copy all of it');
   if (value.length > 512) throw new Error('That key is too long to be an API key: copy only the key');
+}
+// What any secret is stored as: the same characters, and short enough for one line of `security -i`, which
+// reads at most 4096 bytes a line (longer and it would keep a cut-off value). Longer or other values (an
+// RSA key, a passphrase) are encoded by the caller first, as base64url.
+export const MAX_STORED = 3800;
+function checkStored(value) {
+  if (typeof value !== 'string' || !SAFE.test(value)) throw new Error(UNSAFE);
+  if (value.length < 8 || value.length > MAX_STORED) throw new Error('The keychain can’t take that value');
 }
 const NAME = /^[A-Za-z0-9:._-]{1,100}$/;
 const checkName = (name, what = 'name') => { if (typeof name !== 'string' || !NAME.test(name)) throw new Error(`Not a valid keychain ${what}`); };
@@ -37,7 +46,7 @@ export function macKeychain(service = SERVICE, { run = spawnSync, bin = '/usr/bi
   return {
     where: 'keychain',
     write(name, value) {
-      checkName(name); checkSecret(value);
+      checkName(name); checkStored(value);
       // `security -i` reads the command from stdin, so the key isn't in the process list.
       const r = run(bin, ['-i'], { ...OPTS, input: `add-generic-password -U -s "${service}" -a "${name}" -w "${value}"\n` });
       if (r.error || r.status !== 0) throw new Error('The Keychain didn’t save the key');
@@ -68,7 +77,7 @@ export function windowsDpapi({ run = spawnSync, env = process.env } = {}) {
   return {
     where: 'dpapi',
     write(name, value) {
-      checkName(name); checkSecret(value);
+      checkName(name); checkStored(value);
       return ps('Protect', Buffer.from(value, 'utf8').toString('base64'));
     },
     read(name, sealed) {
@@ -87,7 +96,7 @@ export function secretService(service = SERVICE, { run = spawnSync, bin = 'secre
   return {
     where: 'secret-service',
     write(name, value) {
-      checkName(name); checkSecret(value);
+      checkName(name); checkStored(value);
       const r = run(bin, ['store', '--label', `${service} (${name})`, 'service', service, 'account', name], { ...OPTS, input: value });
       if (r.error || r.status !== 0) throw new Error('The keyring didn’t save the key');
     },
@@ -105,7 +114,7 @@ export function fakeKeychain(where = 'keychain') {
   const items = new Map();
   return {
     where, items,
-    write(name, value) { checkName(name); checkSecret(value); items.set(name, value); return where === 'dpapi' ? Buffer.from(value).toString('base64') : undefined; },
+    write(name, value) { checkName(name); checkStored(value); items.set(name, value); return where === 'dpapi' ? Buffer.from(value).toString('base64') : undefined; },
     read(name, sealed) { return where === 'dpapi' ? (sealed ? Buffer.from(sealed, 'base64').toString() : null) : items.get(name) ?? null; },
   };
 }
@@ -138,7 +147,7 @@ export const where = () => current()?.where ?? 'file';
 // DPAPI, the encrypted text to save. `version` (e.g. the key's last characters) tells other processes that
 // their cached value is out of date.
 export function saveSecret(name, value, { version } = {}) {
-  checkName(name); checkSecret(value);
+  checkName(name); checkStored(value);
   const b = current();
   if (!b) throw new Error('There’s no keychain on this computer');
   const sealed = b.write(name, value) ?? null;

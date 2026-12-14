@@ -3,8 +3,9 @@
 // folder, a USB stick) and opens only with your passphrase.
 //
 // In the file: budget.db (copied by SQLite itself, VACUUM INTO, as in backup.js), categories.json,
-// settings.json without what only works on this computer (see portableSettings), and enablebanking.pem, so
-// the bank setup comes along. AI keys never do: you type them again after a restore.
+// settings.json without what only works on this computer (see portableSettings), and enablebanking.pem (the
+// Enable Banking key, from the keychain or the data folder, wherever this computer keeps it), so the bank
+// setup comes along. AI keys never do: you type them again after a restore.
 //
 // The format, so it can change later:
 //   "MUNTOBAK"        8 bytes
@@ -28,6 +29,7 @@ import { gunzip, gzip } from 'node:zlib';
 import { backup } from './backup.js';
 import { migrate, migrations } from './migrations.js';
 import { PROJECT, configPath, dbPath, privateDir, privateFile } from './paths.js';
+import { KEY_SETTINGS, storedKey } from './settings.js';
 import { compareVersions } from './updates.js';
 
 const { DatabaseSync } = sqlite;
@@ -59,6 +61,8 @@ export function portableSettings(settings) {
   const s = structuredClone(settings ?? {});
   delete s.backup;
   if (s.ai) for (const k of AI_KEY_FIELDS) delete s.ai[k];
+  // Where this computer keeps the Enable Banking key: the key itself travels as enablebanking.pem.
+  if (s.enableBanking && typeof s.enableBanking === 'object') for (const k of KEY_SETTINGS) delete s.enableBanking[k];
   return s;
 }
 
@@ -186,13 +190,13 @@ export async function makeBundle(passphrase, { db = dbPath(), config = configPat
   }
   if (existsSync(/*turbopackIgnore: true*/ config)) files['categories.json'] = readFileSync(/*turbopackIgnore: true*/ config);
   const settingsFile = join(folder, 'settings.json');
+  let settings = {};
   if (existsSync(settingsFile)) {
-    let settings = {};
     try { settings = JSON.parse(readFileSync(settingsFile, 'utf8')); } catch { /* unreadable: left out */ }
     files['settings.json'] = Buffer.from(JSON.stringify(portableSettings(settings), null, 2) + '\n');
   }
-  const pem = join(folder, 'enablebanking.pem');
-  if (existsSync(pem)) files['enablebanking.pem'] = readFileSync(pem);
+  const pem = storedKey(settings.enableBanking, join(folder, 'enablebanking.pem'));
+  if (pem) files['enablebanking.pem'] = Buffer.from(pem);
   return seal(files, passphrase);
 }
 
@@ -315,6 +319,8 @@ export async function restoreBundle(buf, passphrase, { now = new Date() } = {}) 
     try { conn.exec('PRAGMA busy_timeout = 5000'); migrate(conn); } finally { conn.close(); }
 
     if (categories) replaceFile(configPath(), categories);
+    // The key is written as a file, as an older Munto would have; the next time the settings are read it moves
+    // to the keychain (settings.js), under its own item, so the key you had stays in the keychain too.
     if (key) replaceFile(join(folder, 'enablebanking.pem'), key);
     // This computer's own: where its AI keys and backup passphrase are, its cloud folder.
     const settingsFile = join(folder, 'settings.json');
@@ -324,6 +330,10 @@ export async function restoreBundle(buf, passphrase, { now = new Date() } = {}) 
     if (current.backup) merged.backup = current.backup;
     const ownKeys = Object.fromEntries(AI_KEY_FIELDS.filter((k) => current.ai?.[k] !== undefined).map((k) => [k, current.ai[k]]));
     if (Object.keys(ownKeys).length) merged.ai = { ...(merged.ai ?? {}), ...ownKeys };
+    // A backup without a key keeps the one this computer has, wherever it is.
+    if (!key && merged.enableBanking && current.enableBanking?.keyStore) {
+      for (const k of KEY_SETTINGS) if (current.enableBanking[k] !== undefined) merged.enableBanking[k] = current.enableBanking[k];
+    }
     replaceFile(settingsFile, JSON.stringify(merged, null, 2) + '\n');
     return { app, safetyBackup };
   } finally {
