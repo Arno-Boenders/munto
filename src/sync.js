@@ -5,6 +5,7 @@ import { getBalances, getTransactions } from './enablebanking.js';
 import { db } from './db.js';
 import { applyRules } from './categories.js';
 import { linkWallets } from './wallets.js';
+import { convert, refreshRates } from './rates.js';
 import { dropCsvOverlap } from './csvimport.js';
 import { safe } from './terminal.js';
 
@@ -46,8 +47,8 @@ function fromBank(tx) {
   };
 }
 
-// A stored row as the bank last sent it (its raw JSON), not as its columns are now: Munto changes some of
-// those (a PayPal payment in another currency gets the euros it cost).
+// A stored row as the bank last sent it (its raw JSON), not as its columns are now (an older Munto wrote the
+// euros a PayPal payment in another currency cost over its amount).
 function asStored(row) {
   let tx = null;
   try { tx = JSON.parse(row.raw); } catch { /* not JSON: its columns, then */ }
@@ -98,7 +99,7 @@ const storedBooked = db.prepare("SELECT id, booking_date, amount_cents, currency
 const bookedById = db.prepare("SELECT id, booking_date, amount_cents, currency, counterparty, description, raw FROM transactions WHERE id = ? AND status = 'BOOK'");
 const isBooked = db.prepare("SELECT 1 FROM transactions WHERE id = ? AND status = 'BOOK'");
 // A booked transaction paired with its row: the bank's latest date, text and JSON. Not the amount, which
-// pairing keeps the same, and which Munto may have put in euros (see wallets.js).
+// pairing keeps the same (and with it the amount in your currency, home_cents).
 const updateBooked = db.prepare(`
   UPDATE transactions SET booking_date = ?, value_date = ?, counterparty = ?, counterparty_iban = ?, description = ?, status = ?, raw = ?
   WHERE id = ?
@@ -208,6 +209,11 @@ for (const account of accounts) {
   }
 }
 
+// Amounts in other currencies, in yours (see rates.js): before PayPal matching and the rules, which use them.
+// Without the rates (offline, the ECB down) they stay uncounted until the next sync; the sync goes on.
+const rates = await refreshRates({ sync: true });
+if (rates.error) console.log(`! Exchange rates: couldn’t download them from the ECB (${safe(rates.error)}). Amounts in other currencies count after a later sync.`);
+convert();
 const mirrored = linkWallets();
 if (mirrored) console.log(`✓ ${mirrored} bank payments matched to their PayPal transaction (counted once, with the real merchant)`);
 const covered = dropCsvOverlap();

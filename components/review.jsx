@@ -251,7 +251,7 @@ function SortCard({ group, category, onPick, onGone, setDone, onOpen }) {
               // A pointer shortcut to one of them; from the keyboard, the name opens the list with all of them.
               <li key={e.id} onClick={() => { if (!window.getSelection()?.toString()) onOpen(e.id); }}>
                 <span className="date">{shortDate(e.date)}</span>
-                <Money cents={e.cents} sign className={e.cents > 0 ? 'is-in' : ''} />
+                <Money cents={e.cents} currency={e.currency} sign className={e.cents > 0 ? 'is-in' : ''} />
                 <span className="desc" title={e.description ?? ''}>{cleanDesc(e.description)}</span>
               </li>
             ))}

@@ -335,7 +335,7 @@ function RuleCard({ text, rule, result, pending, onRemove }) {
               <li key={p.id}>
                 <span className="pot-rule-who">{`${tidy(p.who)} · ${fmtShort(p.date)}`}</span>
                 <span className="sub">{fromLabel(p.from)}</span>
-                <Money cents={p.cents} sign={p.cents > 0} />
+                <Money cents={p.cents} currency={p.currency} sign={p.cents > 0} />
               </li>
             ))}
           </ul>

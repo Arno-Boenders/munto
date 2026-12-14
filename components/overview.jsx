@@ -35,6 +35,12 @@ export function Overview({ data, unsorted, lookback }) {
       <div className="overview">
         <section className="ledger" aria-label="This month">
           <Equation data={data} totals={totals} previousTotals={previousTotals} transferCategory={config.transferCategory} trends={config.features.trends} />
+          {data.uncounted > 0 ? ( // in another currency, without an exchange rate yet: Accounts says which
+            <p className="sub">
+              {`${plural(data.uncounted, 'transaction')} in another currency ${data.uncounted === 1 ? 'isn’t' : 'aren’t'} in these totals yet. `}
+              <Link href="/accounts">See Accounts</Link>
+            </p>
+          ) : null}
         </section>
 
         {unsorted > 0 || data.accessEnding.length || (data.isCurrent && lookback && !lookback.done) ? (

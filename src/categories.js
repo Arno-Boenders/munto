@@ -137,10 +137,12 @@ export const normIban = (iban) => iban.replace(/\s/g, '').toUpperCase();
 // Some payers carry many things: every PayPal payment just says "PayPal", an app store's one name is its cloud
 // storage but also every app you buy. A subscription can then also be told apart by its amount (`byAmount`: within 5%, so
 // €9,00 and €9,50 stay apart) and, for monthly and quarterly ones, the day of the month it's charged
-// (`day`, give or take 4 days for weekends and bank delays).
+// (`day`, give or take 4 days for weekends and bank delays). A payment in another currency fits by its own
+// amount or by what it is in yours (`home_cents`).
 const dayGap = (a, b) => { const d = Math.abs(a - b); return Math.min(d, 31 - d); };
 export function fitsSub(sub, t) {
-  if (sub.byAmount && Math.abs(-t.amount_cents - sub.amountCents) > Math.max(20, sub.amountCents * 0.05)) return false;
+  const near = (cents) => cents != null && Math.abs(-cents - sub.amountCents) <= Math.max(20, sub.amountCents * 0.05);
+  if (sub.byAmount && !near(t.amount_cents) && !near(t.home_cents)) return false;
   if (sub.day && sub.every !== 'week' && sub.every !== 'year' && dayGap(Number(t.booking_date.slice(8, 10)), sub.day) > 4) return false;
   return true;
 }
@@ -162,6 +164,9 @@ export function compile(config) {
   return { rules, subscriptions, ownIbans, transferCategory: config.transferCategory };
 }
 
+// A rule's amount is the payment's own, or what it is in your currency (a charge in dollars, say).
+export const sameAmount = (tx, cents) => Math.abs(tx.amount_cents) === cents || (tx.home_cents != null && Math.abs(tx.home_cents) === cents);
+
 // Where a transaction goes, and what sent it there (`by`: 'transfer', the subscription, the rule, or null).
 export function matchFor(tx, { rules, subscriptions = [], ownIbans, transferCategory }) {
   // Money moving between your own accounts isn't spending; keep it out of budgets.
@@ -177,7 +182,7 @@ export function matchFor(tx, { rules, subscriptions = [], ownIbans, transferCate
   }
   for (const rule of rules) {
     if (rule.direction && rule.direction !== direction) continue;
-    if (rule.amountCents != null && Math.abs(tx.amount_cents) !== rule.amountCents) continue;
+    if (rule.amountCents != null && !sameAmount(tx, rule.amountCents)) continue;
     if (rule.re.test(text)) return { category: rule.category, by: rule };
   }
   return { category: null, by: null };
@@ -186,7 +191,7 @@ export function matchFor(tx, { rules, subscriptions = [], ownIbans, transferCate
 // The transactions the rules may sort: everything not sorted by hand (and not a PayPal mirror).
 export const sortableTransactions = () => db
   .prepare(`
-    SELECT id, booking_date, amount_cents, counterparty, counterparty_iban, description, category, category_source FROM transactions
+    SELECT id, booking_date, amount_cents, home_cents, counterparty, counterparty_iban, description, category, category_source FROM transactions
     WHERE category_source IS NULL OR category_source = 'rule'
   `)
   .all();

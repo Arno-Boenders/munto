@@ -13,7 +13,7 @@ import { backup } from './backup.js';
 import { ICONS, POT_COLORS } from '../lib/look.js';
 import {
   applyRules, checkNewPot, compile, defaultPots, defaultsIn, escapeRegex, laterDefaults, loadConfig, matchFor, merchantKey, neverHad,
-  saveConfig, sortWith, sortableTransactions, starterRules, switchedOffPots as offList,
+  sameAmount, saveConfig, sortWith, sortableTransactions, starterRules, switchedOffPots as offList,
 } from './categories.js';
 import { budgetPeriods, funds, groupOf } from './api.js';
 
@@ -124,7 +124,7 @@ function topPayees(n = 3) {
 
 // ---------- the form's preview ----------
 
-const ALL = `SELECT id, booking_date, amount_cents, counterparty, counterparty_iban, description, category, category_source
+const ALL = `SELECT id, booking_date, amount_cents, currency, home_cents, counterparty, counterparty_iban, description, category, category_source
              FROM transactions ORDER BY booking_date DESC, id`;
 const sortable = (t) => t.category_source == null || t.category_source === 'rule';
 const textOf = (t) => `${t.counterparty ?? ''} ${t.description ?? ''}`;
@@ -158,7 +158,7 @@ export function preview(body = {}) {
     const matched = [];
     txs.forEach((t, i) => {
       if (results[i]?.by?.index === rule.index) matched.push(t);
-      else if ((!rule.direction || rule.direction === direction(t)) && (rule.amountCents == null || Math.abs(t.amount_cents) === rule.amountCents) && re.test(textOf(t))) stays++;
+      else if ((!rule.direction || rule.direction === direction(t)) && (rule.amountCents == null || sameAmount(t, rule.amountCents)) && re.test(textOf(t))) stays++;
     });
     const from = new Map();
     for (const t of matched) from.set(t.category ?? null, (from.get(t.category ?? null) ?? 0) + 1);
@@ -166,7 +166,7 @@ export function preview(body = {}) {
       count: matched.length,
       stays,
       from: [...from].map(([pot, count]) => ({ pot: pot === target ? 'here' : pot, count })).sort((a, b) => b.count - a.count),
-      payments: matched.slice(0, 50).map((t) => ({ id: t.id, date: t.booking_date, who: merchantKey(t), cents: t.amount_cents, from: t.category === target ? 'here' : t.category ?? null })),
+      payments: matched.slice(0, 50).map((t) => ({ id: t.id, date: t.booking_date, who: merchantKey(t), cents: t.amount_cents, currency: t.currency, from: t.category === target ? 'here' : t.category ?? null })),
     };
   };
   const rules = compiled.rules.filter((r) => r.category === target);
@@ -288,7 +288,7 @@ const switchedOn = (config, name, month) => {
 // (clear them, save the config, apply the rules).
 function resorted(next, cleared) {
   const byHand = cleared.length
-    ? db.prepare(`SELECT id, booking_date, amount_cents, counterparty, counterparty_iban, description, category, category_source FROM transactions
+    ? db.prepare(`SELECT id, booking_date, amount_cents, home_cents, counterparty, counterparty_iban, description, category, category_source FROM transactions
                   WHERE category_source = 'manual' AND category IN (${cleared.map(() => '?').join(', ')})`).all(...cleared)
     : [];
   return sortWith(next, [...sortableTransactions(), ...byHand]);
