@@ -5,6 +5,8 @@ GitHub.
 
 ## Unreleased
 
+## 0.6.0 (2026-12-14)
+
 - An encrypted backup you can take to a new computer, copied to a cloud folder of your choice every day
 - Your AI key is kept in your system's keychain, not in a file
 - Your Enable Banking key is kept in your system's keychain too. A key file from an older version moves
@@ -12,8 +14,8 @@ GitHub.
 - A new version brings your database up to date once, with a backup from just before
 - This changelog, which is also each release's notes
 - A payment your bank corrects after booking it is no longer counted twice, and keeps its pot
-- Choose your country, currency and number style in the setup guide or under Settings. Munto can’t convert
-  amounts yet, so the currency can only change before there are transactions or typed amounts
+- Choose your country, currency and number style in the setup guide or under Settings. Your own currency
+  can only change before there are transactions or typed amounts
 - A new logo: a jar with coins in it, like your pots, in place of the euro coin
 - Amounts in another currency count in your own, at the European Central Bank's rate of their day. The original
   amount stays visible, with "≈" and what it counts as. PayPal payments get their own amount back
