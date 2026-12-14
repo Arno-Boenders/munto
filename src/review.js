@@ -62,10 +62,11 @@ for (const [index, group] of groups.entries()) {
   const txs = group.txs.filter((t) => isOpen.get(t.id).open);
   if (txs.length === 0) continue;
 
-  const total = txs.reduce((sum, t) => sum + t.amount_cents, 0);
+  const total = txs.reduce((sum, t) => sum + (t.home_cents ?? 0), 0); // what counts (see rates.js)
   console.log(`\n[${index + 1}/${groups.length}] ${safe(key)}  (${txs.length}×, total ${fmt(total)} ${currency})`);
   for (const t of txs.slice(0, 3)) {
-    console.log(`   ${t.booking_date}  ${fmt(t.amount_cents).padStart(9)}  ${safe(t.description ?? '')}`);
+    const other = t.currency !== currency ? ` ${safe(t.currency)}` : '';
+    console.log(`   ${t.booking_date}  ${fmt(t.amount_cents).padStart(9)}${other}  ${safe(t.description ?? '')}`);
   }
 
   const { categories, transferCategory } = loadConfig();

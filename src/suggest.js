@@ -19,14 +19,15 @@ never the income category. Income is only salary, wages and benefits.
 Also give a reason of at most 8 words, in English, that a person can check at a glance
 (e.g. "Belgian supermarket chain", "Pays you back via Payconiq").`;
 
-// Turns merchant groups ({ key, txs }) into the compact input the model sees. Without amounts (a choice
-// under Settings) it only learns whether money went in or out.
+// Turns merchant groups ({ key, txs }) into the compact input the model sees, amounts in your currency.
+// Without amounts (a choice under Settings, or one Munto can't convert yet) it only learns whether money went
+// in or out.
 export const suggestionInput = (groups, { amounts = true } = {}) =>
   groups.map(({ key, txs }) => ({
     key,
     examples: txs.slice(0, 3).map((t) => ({
       date: t.booking_date,
-      ...(amounts ? { amount: (t.amount_cents / 100).toFixed(2) } : { direction: t.amount_cents < 0 ? 'out' : 'in' }),
+      ...(amounts && t.home_cents != null ? { amount: (t.home_cents / 100).toFixed(2) } : { direction: t.amount_cents < 0 ? 'out' : 'in' }),
       counterparty: t.counterparty,
       description: t.description,
     })),

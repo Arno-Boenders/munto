@@ -311,10 +311,11 @@ export async function restoreBundle(buf, passphrase, { now = new Date() } = {}) 
       renameSync(newDb, db);
     }
     privateFile(db);
+    // The config first: a migration may read it (the home currency, for an older database's amounts).
+    if (categories) replaceFile(configPath(), categories);
     const conn = new DatabaseSync(db);
     try { conn.exec('PRAGMA busy_timeout = 5000'); migrate(conn); } finally { conn.close(); }
 
-    if (categories) replaceFile(configPath(), categories);
     if (key) replaceFile(join(folder, 'enablebanking.pem'), key);
     // This computer's own: where its AI keys and backup passphrase are, its cloud folder.
     const settingsFile = join(folder, 'settings.json');

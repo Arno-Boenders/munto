@@ -10,6 +10,7 @@
 import { db } from './db.js';
 import { applyRules, moneySettings } from './categories.js';
 import { SAMPLE_SESSION, removeSampleData } from './sample.js';
+import { convert } from './rates.js';
 
 const CHECKING = { uid: 'sample-checking', iban: 'BE00000000000101', name: 'Zichtrekening (sample)' };
 const SAVINGS = { uid: 'sample-savings', iban: 'BE00000000000202', name: 'Spaarrekening (sample)' };
@@ -115,6 +116,7 @@ transactions
   .forEach((t, i) => insertTx.run(`${t.account.uid}:${i}`, t.account.uid, t.date, t.date, t.cents, currency, t.counterparty, t.iban, t.description));
 db.exec('COMMIT');
 
+convert(); // in your currency already: nothing to download
 const { matched, uncategorised } = applyRules();
 console.log(`Created ${transactions.length} sample transactions (${MONTHS[0][0]}-${pad(MONTHS[0][1])} to ${today}) in 2 sample accounts.`);
 console.log(`Rules categorised ${matched}; ${uncategorised} left for: npm run review`);

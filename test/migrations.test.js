@@ -9,7 +9,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { Worker } from 'node:worker_threads';
 import { setup } from './fixture.js';
 
-const { db, dir } = await setup({ today: '2026-10-16', txs: [{ date: '2026-10-01', cents: -1234, who: 'Bakery' }] });
+const { db, dir, setConfig } = await setup({ today: '2026-10-16', txs: [{ date: '2026-10-01', cents: -1234, who: 'Bakery' }] });
 const { migrate, migrations } = await import('../src/migrations.js');
 const latest = migrations.at(-1).version;
 
@@ -56,7 +56,7 @@ test('a new database gets every table, and no backup', () => {
   const { folder, conn } = fresh();
   migrate(conn);
   assert.equal(version(conn), latest);
-  assert.deepEqual(tables(conn), ['accounts', 'insight_status', 'sessions', 'transactions']);
+  assert.deepEqual(tables(conn), ['accounts', 'insight_status', 'rates', 'sessions', 'transactions']);
   assert.ok(columns(conn, 'transactions').includes('mirror_of'));
   assert.equal(existsSync(join(folder, 'backups')), false);
 });
@@ -66,8 +66,8 @@ test('an older database gets the new columns and keeps its transactions, with a 
   migrate(conn);
   assert.equal(version(conn), latest);
   for (const c of ['category_source', 'one_off', 'mirror_of']) assert.ok(columns(conn, 'transactions').includes(c), c);
-  assert.deepEqual({ ...conn.prepare('SELECT amount_cents, counterparty, category, one_off FROM transactions').get() },
-    { amount_cents: -1234, counterparty: 'Bakery', category: 'Groceries', one_off: 0 });
+  assert.deepEqual({ ...conn.prepare('SELECT amount_cents, home_cents, counterparty, category, one_off FROM transactions').get() },
+    { amount_cents: -1234, home_cents: -1234, counterparty: 'Bakery', category: 'Groceries', one_off: 0 });
 
   const saved = migrationBackups(folder);
   assert.equal(saved.length, 1);
@@ -137,4 +137,63 @@ test('a migration that fails leaves the database as it was, and says which one',
   // And it isn't left in a transaction: the next start can still migrate.
   migrate(conn, [...migrations.slice(0, 1), { version: 2, name: 'Fixed', up: (c) => c.exec('ALTER TABLE transactions ADD COLUMN half_done TEXT') }]);
   assert.equal(version(conn), 2);
+});
+
+// A database as 0.5.0 left it (migration 1), with what an older Munto did to PayPal payments in another
+// currency: the euros the bank took written over their own amount.
+function atVersion1(home) {
+  const world = fresh();
+  migrate(world.conn, migrations.slice(0, 1));
+  const paid = (amount, currency) => JSON.stringify({ transaction_amount: { amount, currency }, credit_debit_indicator: 'DBIT' });
+  const tx = world.conn.prepare(`INSERT INTO transactions (id, account_uid, booking_date, amount_cents, currency, counterparty, status, category, raw)
+                                 VALUES (?, ?, '2026-10-01', ?, ?, ?, 'BOOK', 'Groceries', ?)`);
+  world.conn.exec(`
+    INSERT INTO sessions (id, bank, valid_until) VALUES ('s1', 'Test bank', '2099-01-01'), ('s2', 'PayPal', '2099-01-01');
+    INSERT INTO accounts (uid, session_id, bank, name, currency, balance_cents) VALUES
+      ('a1', 's1', 'Test bank', 'Main', '${home}', 250000), ('us', 's1', 'Test bank', 'Dollars', 'USD', 10000),
+      ('old', 's1', 'Test bank', 'No currency', NULL, 500), ('pp', 's2', 'PayPal', 'Me', 'EUR', NULL);
+  `);
+  tx.run('bank', 'a1', -1234, home, 'Bakery', '{}');
+  tx.run('csv', 'a1', -900, 'USD', 'Shop abroad', '{}'); // from a CSV: nothing to restore from
+  tx.run('w-usd', 'pp', -1200, 'EUR', 'CloudCo', paid('13.00', 'USD')); // written over: $13,00 cost €12,00
+  tx.run('w-eur', 'pp', -500, 'EUR', 'Streamly', paid('5.00', 'EUR')); // as PayPal sent it
+  tx.run('w-odd', 'pp', -700, 'EUR', 'Broken', 'not json');
+  return world;
+}
+const rowsOf = (conn) => Object.fromEntries(conn.prepare('SELECT id, amount_cents, currency, home_cents FROM transactions').all()
+  .map((r) => [r.id, [r.amount_cents, r.currency, r.home_cents]]));
+const balancesOf = (conn) => Object.fromEntries(conn.prepare('SELECT uid, balance_home_cents AS c FROM accounts').all().map((r) => [r.uid, r.c]));
+
+test('migration 2: amounts in your currency count as they are; PayPal payments get their own amount back', () => {
+  const { folder, conn } = atVersion1('EUR');
+  migrate(conn);
+  assert.equal(version(conn), latest);
+  assert.ok(tables(conn).includes('rates'));
+  assert.deepEqual(rowsOf(conn), {
+    bank: [-1234, 'EUR', -1234],
+    csv: [-900, 'USD', null], // converted later, at the ECB rate (src/rates.js)
+    'w-usd': [-1300, 'USD', -1200], // its own dollars, counted as the euros it cost: totals stay the same
+    'w-eur': [-500, 'EUR', -500],
+    'w-odd': [-700, 'EUR', -700],
+  });
+  assert.deepEqual(balancesOf(conn), { a1: 250000, us: null, old: 500, pp: null });
+  assert.equal(migrationBackups(folder).length, 1);
+});
+
+test('migration 2 in an install whose currency isn’t the euro: its own currency counts, euros wait for a rate', () => {
+  setConfig({ currency: 'GBP', locale: 'en-GB' });
+  try {
+    const { conn } = atVersion1('GBP');
+    migrate(conn);
+    assert.deepEqual(rowsOf(conn), {
+      bank: [-1234, 'GBP', -1234],
+      csv: [-900, 'USD', null],
+      'w-usd': [-1300, 'USD', -1200], // the bank's amount, in pounds
+      'w-eur': [-500, 'EUR', null],
+      'w-odd': [-700, 'EUR', null],
+    });
+    assert.deepEqual(balancesOf(conn), { a1: 250000, us: null, old: 500, pp: null });
+  } finally {
+    setConfig({});
+  }
 });

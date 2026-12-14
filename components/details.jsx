@@ -5,7 +5,7 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { cleanDesc, fmtDate, fmtIban, fmtShort, plural, ruleWords, tidy } from '@/lib/format.js';
 import { api, useApp } from './app.jsx';
-import { CategoryChip, Dialog, Dot, Icon, Money, Spinner } from './ui.jsx';
+import { CategoryChip, Converted, Dialog, Dot, Icon, Money, Spinner } from './ui.jsx';
 
 // Puts one transaction in a pot by hand, or back in Unsorted (the rules apply to it again). It shows at once,
 // and goes back if saving fails. The toast offers a rule, so the merchant's next payments go there too.
@@ -145,6 +145,7 @@ function Details({ t, labelId }) {
       <header className="detail-head">
         <h2 id={labelId}>{who}</h2>
         <Money cents={t.amount_cents} currency={t.currency} sign className={`detail-amt${t.amount_cents > 0 ? ' is-in' : ''}`} />
+        <Converted t={t} />
         {t.one_off ? <p className="detail-note"><b>One-off.</b> Left out of averages and paydays.</p> : null}
       </header>
       <dl className="detail-fields">
