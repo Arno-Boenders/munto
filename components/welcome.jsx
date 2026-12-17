@@ -9,7 +9,7 @@ import { countryName } from '@/lib/money.js';
 import { api, useApp } from './app.jsx';
 import { BrandMark, Icon, Spinner } from './ui.jsx';
 import { PotForm, PotRow, SwitchesSummary } from './pots.jsx';
-import { AiStep, EnableBankingStep, MoneyFields, useMoneyDraft } from './setup.jsx';
+import { AiStep, CurrencyWarning, EnableBankingStep, MoneyFields, useMoneyDraft } from './setup.jsx';
 import { RestoreForm } from './backups.jsx';
 import { LinkPanel } from './accounts.jsx';
 import { Expected, MonthStart, useIncomeDraft } from './income.jsx';
@@ -37,6 +37,7 @@ export function Welcome({ state: initialState, income: initialIncome }) {
   const at = STEPS.findIndex(([key]) => key === step);
   const incomeDraft = useIncomeDraft(income);
   const money = useMoneyDraft(state.money, { guess: true });
+  const [moneyWarning, setMoneyWarning] = useState(false); // a new currency with data to convert
   // The Pots step: switches only mark a change (name → on); Next makes them all at once. Kept when you go
   // back a step, so nothing is made, or lost, without Next.
   const [pots, setPots] = useState(null);
@@ -81,16 +82,24 @@ export function Welcome({ state: initialState, income: initialIncome }) {
       router.push('/');
     } catch (err) { setError(err.message); setBusy(null); }
   }
-  // Next on the Country step: saves the choice, and the pages show amounts that way from now on.
-  async function saveMoney() {
+  // Next on the Country step: saves the choice, and the pages show amounts that way from now on. A new currency
+  // with data to convert asks first; from that warning (`confirmed`), it shows what goes wrong itself.
+  async function saveMoney({ confirmed = false } = {}) {
     if (Object.keys(money.changes).length) {
+      if (money.warn && !confirmed) return setMoneyWarning(true);
       setBusy('money');
       try {
-        const saved = await money.save();
+        const saved = await money.save({ confirmed });
         setState((s) => ({ ...s, money: saved }));
         refresh();
-      } catch (err) { setError(err.message); setBusy(null); return; }
+      } catch (err) {
+        setBusy(null);
+        if (confirmed) throw err;
+        setError(err.message);
+        return;
+      }
     }
+    setMoneyWarning(false);
     next();
   }
   async function saveIncome() {
@@ -274,7 +283,7 @@ export function Welcome({ state: initialState, income: initialIncome }) {
             // Not `disabled` while it asks: the button keeps focus, so it gets it back when the summary closes.
             <button className="btn btn-ink" type="button" onClick={savePots} aria-disabled={busy === 'pots' || undefined}>{busy === 'pots' ? 'One moment…' : 'Next'}<Icon name="right" /></button>
           ) : step === 'money' ? (
-            <button className="btn btn-ink" type="button" onClick={saveMoney} disabled={busy === 'money'}>{busy === 'money' ? 'Saving…' : 'Next'}<Icon name="right" /></button>
+            <button className="btn btn-ink" type="button" onClick={() => saveMoney()} disabled={busy === 'money'}>{busy === 'money' ? 'Saving…' : 'Next'}<Icon name="right" /></button>
           ) : step === 'income' ? (
             <button className="btn btn-ink" type="button" onClick={saveIncome} disabled={busy === 'income'}>{busy === 'income' ? 'Saving…' : 'Next'}<Icon name="right" /></button>
           ) : done[step] ? (
@@ -285,6 +294,8 @@ export function Welcome({ state: initialState, income: initialIncome }) {
         </footer>
       ) : null}
       {summary ? <SwitchesSummary impact={summary.impact} onCancel={() => setSummary(null)} onConfirm={() => makeSwitches(summary.changes)} /> : null}
+      {moneyWarning ? <CurrencyWarning from={money.saved.currency} to={money.draft.currency} summary={money.convert}
+        onCancel={() => setMoneyWarning(false)} onConfirm={() => saveMoney({ confirmed: true })} /> : null}
     </div>
   );
 }

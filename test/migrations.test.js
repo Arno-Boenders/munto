@@ -56,7 +56,7 @@ test('a new database gets every table, and no backup', () => {
   const { folder, conn } = fresh();
   migrate(conn);
   assert.equal(version(conn), latest);
-  assert.deepEqual(tables(conn), ['accounts', 'insight_status', 'rates', 'sessions', 'transactions']);
+  assert.deepEqual(tables(conn), ['accounts', 'insight_status', 'journal', 'rates', 'sessions', 'transactions']);
   assert.ok(columns(conn, 'transactions').includes('mirror_of'));
   assert.equal(existsSync(join(folder, 'backups')), false);
 });
@@ -196,4 +196,15 @@ test('migration 2 in an install whose currency isn’t the euro: its own currenc
   } finally {
     setConfig({});
   }
+});
+
+test('migration 3: an empty journal for the config, and the transactions as they were', () => {
+  const { conn } = atVersion1('EUR');
+  migrate(conn, migrations.filter((m) => m.version <= 2));
+  const before = rowsOf(conn);
+  migrate(conn);
+  assert.equal(version(conn), latest);
+  assert.deepEqual(columns(conn, 'journal'), ['file', 'before', 'content']);
+  assert.equal(conn.prepare('SELECT count(*) AS n FROM journal').get().n, 0);
+  assert.deepEqual(rowsOf(conn), before);
 });

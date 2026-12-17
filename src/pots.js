@@ -102,7 +102,7 @@ export function listPots({ payees = false } = {}) {
       description: chosen.description ?? null,
       group: kind === 'spending' ? groupOf(name, config.budgetGroups) : null,
       payments: payments.get(name) ?? 0,
-      rules: (firstOn ? withStarters(config.rules, name) : config.rules).filter((r) => r.category === name).map((r) => ({ match: r.match, direction: r.direction ?? null, amountCents: r.amountCents ?? null })),
+      rules: (firstOn ? withStarters(config.rules, name) : config.rules).filter((r) => r.category === name).map((r) => ({ match: r.match, direction: r.direction ?? null, amountCents: r.amountCents ?? null, currency: r.currency ?? null })),
       budget: config.budgets?.[name] ?? null,
       ...(top ? { payees: top.get(name) ?? [] } : {}),
     };
@@ -158,7 +158,7 @@ export function preview(body = {}) {
     const matched = [];
     txs.forEach((t, i) => {
       if (results[i]?.by?.index === rule.index) matched.push(t);
-      else if ((!rule.direction || rule.direction === direction(t)) && (rule.amountCents == null || sameAmount(t, rule.amountCents)) && re.test(textOf(t))) stays++;
+      else if ((!rule.direction || rule.direction === direction(t)) && (rule.amountCents == null || sameAmount(t, rule.amountCents, rule.currency)) && re.test(textOf(t))) stays++;
     });
     const from = new Map();
     for (const t of matched) from.set(t.category ?? null, (from.get(t.category ?? null) ?? 0) + 1);
@@ -179,7 +179,7 @@ export function preview(body = {}) {
   });
   return {
     rules: texts.map((text, i) => ({ text, ...forRule(rules.find((r) => r.index === i)) })),
-    current: rules.filter((r) => r.index >= texts.length).map((r) => ({ match: r.match, direction: r.direction ?? null, amountCents: r.amountCents ?? null, ...forRule(r) })),
+    current: rules.filter((r) => r.index >= texts.length).map((r) => ({ match: r.match, direction: r.direction ?? null, amountCents: r.amountCents ?? null, currency: r.currency ?? null, ...forRule(r) })),
     entering, leaving, moves: entering + leaving,
   };
 }
@@ -288,7 +288,7 @@ const switchedOn = (config, name, month) => {
 // (clear them, save the config, apply the rules).
 function resorted(next, cleared) {
   const byHand = cleared.length
-    ? db.prepare(`SELECT id, booking_date, amount_cents, home_cents, counterparty, counterparty_iban, description, category, category_source FROM transactions
+    ? db.prepare(`SELECT id, booking_date, amount_cents, currency, home_cents, counterparty, counterparty_iban, description, category, category_source FROM transactions
                   WHERE category_source = 'manual' AND category IN (${cleared.map(() => '?').join(', ')})`).all(...cleared)
     : [];
   return sortWith(next, [...sortableTransactions(), ...byHand]);

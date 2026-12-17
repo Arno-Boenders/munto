@@ -68,10 +68,11 @@ app protects itself, including what it doesn't do.
   downloaded copy asks GitHub for this project's latest release (when Munto opens, once a day, and from Settings → Updates). Nothing about
   you or your money is sent, only the request itself.
 - **To the European Central Bank, for exchange rates:** only when you have amounts in another currency than
-  your own, Munto downloads the ECB's public reference rates (`eurofxref-hist.xml`, or its last 90 days, from
-  www.ecb.europa.eu over https), during a sync or in the background, at most once an hour otherwise. Nothing
-  about you or your money is sent, only the request itself. An answer that isn't the rate file (an error, a
-  time-out, more than 20 MB) is thrown away, and a failed download only leaves those amounts uncounted.
+  your own, or change your own currency, Munto downloads the ECB's public reference rates
+  (`eurofxref-hist.xml`, or its last 90 days, from www.ecb.europa.eu over https), during a sync, when you
+  change currency, or in the background, at most once an hour otherwise. Nothing about you or your money is
+  sent, only the request itself. An answer that isn't the rate file (an error, a time-out, more than 20 MB)
+  is thrown away, and a failed download only leaves those amounts uncounted (or the currency as it was).
 
 ## How the app protects itself
 

@@ -31,6 +31,7 @@ import { migrate, migrations } from './migrations.js';
 import { PROJECT, configPath, dbPath, privateDir, privateFile } from './paths.js';
 import { KEY_SETTINGS, storedKey } from './settings.js';
 import { compareVersions } from './updates.js';
+import { isCurrency } from '../lib/money.js';
 
 const { DatabaseSync } = sqlite;
 const MAGIC = Buffer.from('MUNTOBAK');
@@ -237,10 +238,39 @@ function parseJson(buf, what) {
   return value;
 }
 
+// What a change of home currency left (currency.js) is only kept when it checks out: a rule's or recurring
+// cost's currency would otherwise match the wrong payments, and the record of the change put back wrong amounts.
+const isRecord = (x) => !!x && typeof x === 'object' && !Array.isArray(x);
+const soundChange = (c) => isRecord(c) && isCurrency(c.from) && isCurrency(c.to) && isRecord(c.amounts)
+  && Object.values(c.amounts).every((v) => Array.isArray(v) && v.length === 2 && v.every(Number.isSafeInteger));
 function checkCategories(buf) {
   const config = parseJson(buf, 'pots and rules');
   if (!Array.isArray(config.categories) || !config.categories.every((c) => typeof c === 'string')) throw new BundleError('The pots and rules in this backup are damaged');
-  return buf;
+  let cleaned = false;
+  for (const r of Array.isArray(config.rules) ? config.rules : []) {
+    if (isRecord(r) && 'currency' in r && !isCurrency(r.currency)) { delete r.currency; cleaned = true; }
+  }
+  for (const sub of Array.isArray(config.subscriptions) ? config.subscriptions : []) {
+    if (isRecord(sub) && ('matchCents' in sub || 'matchCurrency' in sub) && !(isCurrency(sub.matchCurrency) && Number.isSafeInteger(sub.matchCents) && sub.matchCents > 0)) {
+      delete sub.matchCents; delete sub.matchCurrency; cleaned = true;
+    }
+  }
+  if ('currencyChange' in config && !soundChange(config.currencyChange)) { delete config.currencyChange; cleaned = true; }
+  return cleaned ? Buffer.from(JSON.stringify(config, null, 2) + '\n') : buf;
+}
+
+// A backup made in the moment between a new home currency's database change and its config (see db.js): the
+// config that goes with this database is the one in its journal. Taken out, so it's checked like any other.
+function takeJournal(file) {
+  const conn = new DatabaseSync(file);
+  try {
+    if (!conn.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'journal'").get()) return null;
+    const row = conn.prepare("SELECT content FROM journal WHERE file = 'categories.json'").get();
+    conn.exec('DELETE FROM journal');
+    return row ? Buffer.from(row.content) : null;
+  } finally {
+    conn.close();
+  }
 }
 
 // Settings from the backup, cleaned the way the Settings page would have saved them: only what checks out
@@ -298,7 +328,8 @@ export async function restoreBundle(buf, passphrase, { now = new Date() } = {}) 
     writeFileSync(newDb, files['budget.db'], { mode: 0o600 });
     privateFile(newDb);
     checkDatabase(newDb);
-    const categories = files['categories.json'] ? checkCategories(files['categories.json']) : null;
+    const config = takeJournal(newDb) ?? files['categories.json'];
+    const categories = config ? checkCategories(config) : null;
     const restored = files['settings.json'] ? await checkSettings(files['settings.json']) : {};
     const key = files['enablebanking.pem'] ? checkKey(files['enablebanking.pem']) : null;
 

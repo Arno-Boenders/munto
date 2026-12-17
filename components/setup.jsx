@@ -1,10 +1,10 @@
 'use client';
-import { useEffect, useState } from 'react';
+import { useEffect, useId, useState } from 'react';
 import Link from 'next/link';
 import { fmtMoney, plural } from '@/lib/format.js';
-import { COUNTRIES as HOME_COUNTRIES, CURRENCIES, NUMBER_STYLES, isCountry, moneyFor } from '@/lib/money.js';
+import { COUNTRIES as HOME_COUNTRIES, CURRENCIES, NUMBER_STYLES, currencyName, currencyUnit, isCountry, moneyFor } from '@/lib/money.js';
 import { api, useApp } from './app.jsx';
-import { Icon } from './ui.jsx';
+import { Dialog, Icon } from './ui.jsx';
 import { Backups } from './backups.jsx';
 
 const CONTROL_PANEL = 'https://enablebanking.com/cp';
@@ -93,13 +93,15 @@ export function Setup({ state: initial }) {
 // The home currency and number style, and the country that suggests them: choosing a country fills in the
 // other two, and either can be changed after. Saved with save(); `changes` is what differs from the saved.
 // `guess`: with no country chosen yet, start from the browser's language region (en-GB: the United Kingdom).
+// With data, a new currency converts it (`convert`: what it changes), so a country doesn't change it by itself,
+// and `warn` says to show CurrencyWarning before save({ confirmed: true }).
 export function useMoneyDraft(money, { guess = false } = {}) {
   const [saved, setSaved] = useState(money);
   const [draft, setDraft] = useState({ country: money.country ?? '', currency: money.currency, locale: money.locale });
-  const lock = saved.currencyLock;
+  const convert = saved.currencyChange;
   const pick = (country) => setDraft((d) => {
     const s = moneyFor(country);
-    return { country, locale: country ? s.locale : d.locale, currency: country && !lock ? s.currency : d.currency };
+    return { country, locale: country ? s.locale : d.locale, currency: country && !convert ? s.currency : d.currency };
   });
   useEffect(() => {
     if (!guess || money.country) return;
@@ -108,16 +110,17 @@ export function useMoneyDraft(money, { guess = false } = {}) {
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const changes = Object.fromEntries(['country', 'currency', 'locale']
     .filter((k) => (draft[k] || null) !== (saved[k] ?? null)).map((k) => [k, draft[k] || null]));
-  async function save() {
-    const next = await api('/api/money', { method: 'POST', body: changes });
+  async function save({ confirmed = false } = {}) {
+    const next = await api('/api/money', { method: 'POST', body: confirmed ? { ...changes, convert: true } : changes });
     setSaved(next);
     setDraft({ country: next.country ?? '', currency: next.currency, locale: next.locale });
     return next;
   }
-  return { draft, pick, change: (patch) => setDraft((d) => ({ ...d, ...patch })), changes, lock, save };
+  const warn = 'currency' in changes && !!convert;
+  return { draft, pick, change: (patch) => setDraft((d) => ({ ...d, ...patch })), changes, saved, convert, warn, save };
 }
 
-export function MoneyFields({ draft, pick, change, lock }) {
+export function MoneyFields({ draft, pick, change, warn }) {
   return (
     <div className="setup-form">
       <label className="field-col"><span>Country</span>
@@ -126,10 +129,10 @@ export function MoneyFields({ draft, pick, change, lock }) {
           {HOME_COUNTRIES.map(([code, name]) => <option key={code} value={code}>{name}</option>)}
         </select></label>
       <label className="field-col"><span>Currency</span>
-        <select value={draft.currency} onChange={(e) => change({ currency: e.target.value })} disabled={!!lock}>
+        <select value={draft.currency} onChange={(e) => change({ currency: e.target.value })}>
           {CURRENCIES.map(([code, name]) => <option key={code} value={code}>{`${name} (${code})`}</option>)}
         </select>
-        {lock ? <span>{lock}</span> : null}</label>
+        {warn ? <span>Your amounts are converted to it. You see what changes before anything does.</span> : null}</label>
       <label className="field-col"><span>Number style</span>
         <select value={draft.locale} onChange={(e) => change({ locale: e.target.value })}>
           {NUMBER_STYLES.map(([locale, name]) => <option key={locale} value={locale}>{name}</option>)}
@@ -144,10 +147,19 @@ function MoneyPanel({ money }) {
   const m = useMoneyDraft(money);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
+  const [warning, setWarning] = useState(false);
   async function save() {
+    if (m.warn) return setWarning(true);
     setBusy(true); setError(null);
     try { await m.save(); toast('Country and currency saved'); refresh(); } catch (err) { setError(err.message); }
     setBusy(false);
+  }
+  // From the warning, which shows what goes wrong itself.
+  async function convert() {
+    const next = await m.save({ confirmed: true });
+    setWarning(false);
+    toast(`Your amounts are in ${currencyUnit(next.currency, true)} now`);
+    refresh();
   }
   return (
     <section className="panel setup-money" aria-labelledby="money-h">
@@ -155,14 +167,50 @@ function MoneyPanel({ money }) {
       <MoneyFields {...m} />
       <p className="sub">
         Amounts in other currencies (a card payment abroad, PayPal in dollars) count at the European Central Bank’s
-        rate of their day. When there are any, Munto downloads the ECB’s rate file from ecb.europa.eu; the request
-        sends nothing about you or your money.
+        rate of their day. When there are any, and when you change your currency, Munto downloads the ECB’s rate
+        file from ecb.europa.eu; the request sends nothing about you or your money.
       </p>
       <div className="link-row" style={{ marginTop: 10 }}>
         <button className="btn btn-sm btn-ink" type="button" onClick={save} disabled={busy || !Object.keys(m.changes).length}><Icon name="check" />{busy ? 'Saving…' : 'Save'}</button>
       </div>
       {error ? <p className="link-error" role="alert">{error}</p> : null}
+      {warning ? <CurrencyWarning from={m.saved.currency} to={m.draft.currency} summary={m.convert} onCancel={() => setWarning(false)} onConfirm={convert} /> : null}
     </section>
+  );
+}
+
+// Before a new currency converts your data (src/currency.js): what changes, and that a backup comes first.
+// `summary`: { amounts, transactions, rules }.
+export function CurrencyWarning({ from, to, summary, onCancel, onConfirm }) {
+  const id = useId();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState(null);
+  const [old, units] = [currencyUnit(from, true), currencyUnit(to, true)];
+  async function go() {
+    setBusy(true); setError(null);
+    try { await onConfirm(); } catch (err) { setError(err.message); setBusy(false); }
+  }
+  return (
+    <Dialog labelledBy={`${id}h`} alert className="pot-warning" onClose={onCancel}>
+      <h2 id={`${id}h`}>{`Change your currency to ${currencyName(to)} (${to})?`}</h2>
+      <ul>
+        {summary.amounts ? (
+          <li><b>{plural(summary.amounts, 'amount')}</b>{` you typed (budgets, funds, goals, your savings plan, expected income and recurring costs) ${summary.amounts === 1 ? 'is' : 'are'} converted at today’s rate, also for past months. Budgets, goals, savings and income are rounded to whole ${units}.`}</li>
+        ) : null}
+        {summary.transactions ? (
+          <li><b>{plural(summary.transactions, 'transaction')}</b>{` count in ${units}, each at the rate of its day. What the bank sent stays as it is.`}</li>
+        ) : null}
+        {summary.rules ? <li>{`${summary.rules === 1 ? 'A rule with an amount keeps' : `${summary.rules} rules with an amount keep`} matching payments in ${old}.`}</li> : null}
+        <li>{`Change back to ${old} later, and amounts you haven’t edited in between return to exactly what they are now.`}</li>
+      </ul>
+      <p className="pot-note">Munto gets the European Central Bank’s rates and backs up your data first. Without the rates, nothing changes.</p>
+      {error ? <p className="pot-note is-error" role="alert">{error}</p> : null}
+      <div className="pot-form-foot">
+        <span className="pot-form-spacer" />
+        <button className="btn" type="button" onClick={onCancel} data-autofocus>Cancel</button>
+        <button className={`btn btn-ink${busy ? ' is-busy' : ''}`} type="button" disabled={busy} onClick={go}>{`Change to ${to}`}</button>
+      </div>
+    </Dialog>
   );
 }
 

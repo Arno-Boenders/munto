@@ -6,7 +6,7 @@
 // Matching is in your home currency. A PayPal payment in another one keeps its own amount, and counts as what
 // the bank took (its home_cents); without a bank match, at the ECB rate (see rates.js). Bank payments without a
 // match (from before PayPal's history starts) stay as they are.
-import { db } from './db.js';
+import { db, settleJournal } from './db.js';
 import { loadConfig, moneySettings } from './categories.js';
 
 export const WALLET_BANKS = /paypal/i;
@@ -38,8 +38,23 @@ export function matchWallet(wallet, bank, home = moneySettings().currency) {
   return pairs;
 }
 
-// Runs the matching on the database. Returns how many pairs were found this time.
+// Runs the matching on the database. Returns how many pairs were found this time. Read and written holding
+// the write lock, so a new home currency (currency.js) made by another process at the same moment is either
+// all before or all after.
 export function linkWallets() {
+  db.exec('BEGIN IMMEDIATE');
+  try {
+    settleJournal();
+    const pairs = link();
+    db.exec('COMMIT');
+    return pairs;
+  } catch (err) {
+    db.exec('ROLLBACK');
+    throw err;
+  }
+}
+
+function link() {
   const { transferCategory } = loadConfig();
   if (!transferCategory) return 0;
   // A mirror whose PayPal transaction is gone (PayPal stopped returning it) counts again, sorted by the rules.
@@ -59,16 +74,9 @@ export function linkWallets() {
   const pairs = matchWallet(wallet, bank);
   const mirror = db.prepare("UPDATE transactions SET category = ?, category_source = 'mirror', mirror_of = ? WHERE id = ?");
   const tookAtBank = db.prepare('UPDATE transactions SET home_cents = ? WHERE id = ?');
-  db.exec('BEGIN');
-  try {
-    for (const p of pairs) {
-      mirror.run(transferCategory, p.wallet, p.bank);
-      if (p.foreign) tookAtBank.run(p.cents, p.wallet);
-    }
-    db.exec('COMMIT');
-  } catch (err) {
-    db.exec('ROLLBACK');
-    throw err;
+  for (const p of pairs) {
+    mirror.run(transferCategory, p.wallet, p.bank);
+    if (p.foreign) tookAtBank.run(p.cents, p.wallet);
   }
   return pairs.length;
 }

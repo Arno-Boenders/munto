@@ -44,7 +44,7 @@ test('the totals before and after migration 2 are the same', () => {
   const before = snapshot();
   // Back to how 0.5.0 left the database, then migrated as an update would.
   db.exec(`ALTER TABLE transactions DROP COLUMN home_cents; ALTER TABLE accounts DROP COLUMN balance_home_cents;
-           DROP TABLE rates; PRAGMA user_version = 1`);
+           DROP TABLE rates; DROP TABLE journal; PRAGMA user_version = 1`);
   migrate(db);
   assert.equal(db.prepare('SELECT count(*) AS n FROM transactions WHERE home_cents IS NOT amount_cents').get().n, 0, 'every amount counts as it is');
   assert.equal(snapshot(), before);

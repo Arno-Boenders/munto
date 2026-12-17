@@ -119,6 +119,16 @@ export const migrations = [
       db.prepare('UPDATE accounts SET balance_home_cents = balance_cents WHERE coalesce(currency, ?) = ?').run(home, home);
     },
   },
+  {
+    version: 3,
+    name: 'A journal for the config',
+    // ROADMAP §5c step 3. A new home currency changes the database and the config together (src/currency.js):
+    // the new config (`content`) goes in here in the same transaction, and to its file right after. One left
+    // here while the file is still what it was (`before`) means Munto stopped in between; db.js writes it then.
+    up(db) {
+      db.exec('CREATE TABLE journal (file TEXT PRIMARY KEY, before TEXT, content TEXT NOT NULL)');
+    },
+  },
 ];
 
 // The home currency, read from the config file itself: categories.js opens the database, which runs these
