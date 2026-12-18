@@ -3,9 +3,10 @@
 // Daily ones (before the first sync of the day), the ones before an update and the ones before a new version
 // changes the database (see migrations.js) are pruned to the last 14. The ones before a pot is switched off
 // or deleted have 14 of their own, so a few pot changes in a row never push out your older days. The ones
-// you make yourself are kept, and so are the ones before a restore (bundle.js), which also hold settings.json
-// and enablebanking.pem when the key is a file (a key in the keychain stays there: a restore puts its key in
-// an item of its own), since a restore replaces those too.
+// you make yourself are kept, and so are the ones before a new home currency (currency.js) and the ones
+// before a restore (bundle.js). Those last ones also hold settings.json and enablebanking.pem when the key is
+// a file (a key in the keychain stays there: a restore puts its key in an item of its own), since a restore
+// replaces those too.
 import { DatabaseSync } from 'node:sqlite';
 import { copyFileSync, existsSync, readdirSync, rmSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -21,7 +22,7 @@ export function backupsDir(db = dbPath()) {
   return join(dirname(db), 'backups');
 }
 
-// reason: 'daily' | 'update' | 'migration' | 'pots' | 'manual' | 'restore'. `db` is the database to copy (migrations.js
+// reason: 'daily' | 'update' | 'migration' | 'pots' | 'currency' | 'manual' | 'restore'. `db` is the database to copy (migrations.js
 // passes the one it opened). Returns the folder it wrote, or null when there's nothing to back up.
 export function backup(reason = 'manual', now = new Date(), db = dbPath()) {
   if (!existsSync(db)) return null;

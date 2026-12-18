@@ -9,8 +9,9 @@ import { budgetIn, readiness, runFund } from './funds.js';
 import {
   addCategory, addOwnIbans, addRule, applyRules, compile, deleteRule, escapeRegex, groupUncategorised, incomeSettings, loadConfig,
   featureSettings, fitsSub, matchFor, matchesAll, merchantKey, normIban, removeOwnIbans, saveConfig, saveFeatures, saveIncomeSettings, setIncomingCategory, setManualCategory,
-  currencyLock, moneySettings, saveMoneySettings,
+  moneySettings,
 } from './categories.js';
+import { changeSummary, saveMoney } from './currency.js';
 import { currencySign, fmtNumber, fmtTight, fmtWhole } from '../lib/format.js';
 import { countryName, currencyUnit } from '../lib/money.js';
 import { restoreRule } from './categories.js';
@@ -798,7 +799,7 @@ export function insights({ skipSubscriptions = false } = {}) {
   if (!skipSubscriptions && (config.subscriptions ?? []).length) {
     const mine = subscriptions().list;
     const isMine = (f) => mine.some((s) => s.match && f.key.toLowerCase().includes(s.match)
-      && (!s.byAmount || !f.byAmount || fitsSub(s, { amount_cents: -f.amountCents, booking_date: f.lastDate })));
+      && (!s.byAmount || !f.byAmount || fitsSub(atPrice(s), { amount_cents: -f.amountCents, booking_date: f.lastDate })));
     for (let i = found.length - 1; i >= 0; i--) if ((found[i].kind === 'subscription' || found[i].kind === 'price') && isMine(found[i])) found.splice(i, 1);
     for (const s of mine) {
       if (s.late) continue;
@@ -843,7 +844,7 @@ const PER_YEAR = { week: 52, month: 12, quarter: 4, year: 1 };
 const DAYS = { week: 7, month: 30.44, quarter: 91.3, year: 365.25 };
 const subId = () => Math.random().toString(36).slice(2, 10);
 const paymentsWith = (match, transferCategory) => (match ? db
-  .prepare(`SELECT id, booking_date, amount_cents, home_cents, counterparty, description, category FROM transactions
+  .prepare(`SELECT id, booking_date, amount_cents, currency, home_cents, counterparty, description, category FROM transactions
             WHERE home_cents < 0 AND booking_date <= ? AND category IS NOT ?
               AND lower(coalesce(counterparty, '') || ' ' || coalesce(description, '')) LIKE ?
             ORDER BY booking_date DESC`)
@@ -851,6 +852,9 @@ const paymentsWith = (match, transferCategory) => (match ? db
 
 // fitsSub (in categories.js): a payment fits a subscription by amount and day, for payers that carry many things.
 export { fitsSub };
+// For an amount that's already in your currency (a tip's, a suggestion's): the price you see, not the one
+// typed in an earlier home currency.
+const atPrice = (sub) => ({ ...sub, matchCents: null, matchCurrency: null });
 // Linked by amount, a payment only counts when it's spaced like the interval (a yearly one can't come back
 // two months later: that's something else at a similar price).
 function chargesFor(sub, transferCategory) {
@@ -871,6 +875,7 @@ export function subscriptions() {
     const last = charges[0] ?? null;
     const nextDate = last ? addDays(last.booking_date, Math.round(DAYS[sub.every])) : null;
     const lastCents = last ? -last.home_cents : null;
+    const differs = (paid, price) => Math.abs(paid - price) > Math.max(10, price * 0.01);
     // Linked by name to a payer that carries many things (PayPal): offer to keep only this amount.
     const amounts = new Set(charges.map((t) => t.home_cents));
     const sameAmount = charges.filter((t) => fitsSub({ ...sub, byAmount: true, day: null }, t));
@@ -889,8 +894,10 @@ export function subscriptions() {
       lastCents,
       category: potOf(config, sub) ?? last?.category ?? null,
       nextDate,
-      // The last charge differs from what you entered: a price change, or a different plan.
-      priceChanged: lastCents != null && Math.abs(lastCents - sub.amountCents) > Math.max(10, sub.amountCents * 0.01),
+      // The last charge differs from what you entered: a price change, or a different plan. In the currency you
+      // typed it in, when that's the charge's own (not an earlier home currency's rate against today's).
+      priceChanged: last != null && (sub.matchCurrency && last.currency === sub.matchCurrency
+        ? differs(-last.amount_cents, sub.matchCents) : differs(lastCents, sub.amountCents)),
       // Overdue by more than a week (or a month, for yearly ones): maybe cancelled, or paid another way.
       late: nextDate != null && daysBetween(nextDate, today()) > (sub.every === 'year' ? 30 : 7),
     };
@@ -915,14 +922,14 @@ export function subscriptions() {
     // A payer like PayPal can hold several: then each amount is its own suggestion.
     if (x.byAmount) {
       if (suggestions.some((y) => y.match === match && y.amountCents === x.amountCents)) return;
-      if (list.some((s) => same(s) && (!s.byAmount || fitsSub(s, { amount_cents: -x.amountCents, booking_date: x.lastDate })))) return;
+      if (list.some((s) => same(s) && (!s.byAmount || fitsSub(atPrice(s), { amount_cents: -x.amountCents, booking_date: x.lastDate })))) return;
     } else if (suggestions.some((y) => y.match === match) || list.some(same)) return;
     const name = person ? tidyName(key) : match.charAt(0).toUpperCase() + match.slice(1);
     suggestions.push({ name: x.byAmount && !person ? `${name} ${fmtNumber(x.amountCents / 100, { minimumFractionDigits: 2 }, style)}` : name, match, ...x });
   };
   for (const i of found) suggest(i.key, { id: i.id, amountCents: i.amountCents, every: i.interval, category: i.category, lastDate: i.lastDate, byAmount: !!i.byAmount, day: i.day ?? null });
   // Plus anything in the Subscriptions pot that isn't covered yet.
-  const inPot = db.prepare(`SELECT booking_date, amount_cents, home_cents, counterparty, description, category FROM transactions
+  const inPot = db.prepare(`SELECT booking_date, amount_cents, currency, home_cents, counterparty, description, category FROM transactions
                                  WHERE home_cents < 0 AND category = 'Subscriptions' AND booking_date >= ? ORDER BY booking_date DESC`)
     .all(addDays(today(), -120));
   for (const t of inPot) {
@@ -984,7 +991,9 @@ export function subscriptionPreview(q) {
   const sub = { match: String(q.get('match') ?? '').trim().toLowerCase(), amountCents: Number(q.get('amountCents')) || 0,
     every: q.get('every') || 'month', byAmount: q.get('byAmount') === '1', day: Number(q.get('day')) || null };
   if (sub.match.length < 3) return { count: 0, charges: [] };
-  const all = chargesFor({ ...sub }, loadConfig().transferCategory);
+  const config = loadConfig();
+  const saved = (config.subscriptions ?? []).find((s) => s.id && s.id === q.get('id'));
+  const all = chargesFor({ ...sub, ...typedPrice(saved, sub) }, config.transferCategory);
   return { count: all.length, charges: all.slice(0, 6).map((t) => ({ date: t.booking_date, cents: -t.home_cents })) };
 }
 
@@ -997,6 +1006,11 @@ function shortMatch(key) {
 }
 
 const tidyName = (key) => (key === key.toUpperCase() ? key.toLowerCase().replace(/(^|[\s\-'/(.&])(\p{L})/gu, (_, a, b) => a + b.toUpperCase()) : key);
+
+// The price as typed in an earlier home currency (see currency.js) stays with a recurring cost as long as its
+// price isn't changed.
+const typedPrice = (saved, sub) => (saved?.matchCurrency && saved.amountCents === sub.amountCents
+  ? { matchCents: saved.matchCents, matchCurrency: saved.matchCurrency } : {});
 
 function subscriptionFrom(body) {
   const name = String(body.name ?? '').trim();
@@ -1071,7 +1085,7 @@ async function setupState() {
     aiProvider: ai.provider,
     aiChosen: ai.chosen,
     income: { expected: incomeSettings(config).expectedMonthlyCents, payers: (config.income?.salary ?? []).length },
-    money: { ...moneySettings(config), currencyLock: currencyLock(config) },
+    money: { ...moneySettings(config), currencyChange: changeSummary(config) },
     uncategorised: uncategorisedCount(),
   };
 }
@@ -1254,11 +1268,14 @@ export async function api(method, path, query, body) {
     }
   }
   if (route === 'POST /api/features') return saveFeatures(body ?? {});
-  // The home currency and number style (Settings, and the setup guide). Validated in saveMoneySettings.
+  // The home currency and number style (Settings, and the setup guide). Validated in withMoneySettings; a new
+  // currency with data converts it (currency.js), once `convert` says the warning was seen.
   if (route === 'POST /api/money') {
     const b = body ?? {};
-    const money = saveMoneySettings(Object.fromEntries(['country', 'currency', 'locale'].filter((k) => k in b).map((k) => [k, b[k]])));
-    return { ...money, currencyLock: currencyLock() };
+    const before = moneySettings().currency;
+    const money = await saveMoney(Object.fromEntries(['country', 'currency', 'locale'].filter((k) => k in b).map((k) => [k, b[k]])), { convert: b.convert === true });
+    if (money.currency !== before) insightAiCache.clear(); // its texts have amounts in them
+    return { ...money, currencyChange: changeSummary() };
   }
 
   if (route === 'GET /api/income') return income();
@@ -1321,11 +1338,12 @@ export async function api(method, path, query, body) {
     if (sub.category && (config.offPots ?? []).includes(sub.category) && list[i]?.category !== sub.category) {
       throw new HttpError(400, `${sub.category} is switched off. Switch it on under Pots first`);
     }
-    if (i >= 0) list[i] = sub; else list.push(sub);
+    const saved = i >= 0 ? { ...sub, ...typedPrice(list[i], sub) } : sub;
+    if (i >= 0) list[i] = saved; else list.push(saved);
     config.subscriptions = list;
     saveConfig(config);
     applyRules(); // its payments go into its pot
-    return sub;
+    return saved;
   }
 
   const subMatch = path.match(/^\/api\/subscriptions\/([a-z0-9]+)$/);

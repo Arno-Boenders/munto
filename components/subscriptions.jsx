@@ -161,12 +161,12 @@ function Form({ draft, setDraft, onDone }) {
   const [preview, setPreview] = useState(null);
   useEffect(() => {
     if (q.length < 3) { setPreview(null); return undefined; }
-    const params = new URLSearchParams({ match: q, every: draft.every, amountCents: String(amountNow ?? 0), byAmount: draft.byAmount ? '1' : '', day: draft.byAmount && day ? String(day) : '' });
+    const params = new URLSearchParams({ id: draft.id ?? '', match: q, every: draft.every, amountCents: String(amountNow ?? 0), byAmount: draft.byAmount ? '1' : '', day: draft.byAmount && day ? String(day) : '' });
     const t = setTimeout(() => {
       api(`/api/subscriptions/preview?${params}`).then(setPreview).catch(() => setPreview(null));
     }, 250);
     return () => clearTimeout(t);
-  }, [q, draft.every, amountNow, draft.byAmount, day]);
+  }, [q, draft.id, draft.every, amountNow, draft.byAmount, day]);
   const picked = results.find((r) => r.match === draft.match) ?? results.find((r) => r.varied && r.match.includes(q.toLowerCase()));
 
   async function save(e) {

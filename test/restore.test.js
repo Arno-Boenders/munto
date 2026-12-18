@@ -188,3 +188,38 @@ test('a backup from before conversion, made in pounds, counts its pounds (the po
     restored.close();
   } finally { useHome(); }
 });
+
+test('what a change of currency left in a backup is checked, and a database taken mid-change brings its own config', async () => {
+  const mine = JSON.parse(readFileSync(home.CONFIG_PATH, 'utf8'));
+  const config = {
+    ...mine,
+    rules: [{ match: 'app store', category: 'Leisure', amountCents: 199, currency: 'EUR' }, { match: 'odd', category: 'Other', amountCents: 100, currency: 'ABC' }],
+    subscriptions: [{ id: 's1', name: 'Streamly', amountCents: 869, every: 'month', match: 'streamly', matchCents: 999, matchCurrency: 'ZZZ' }],
+    currencyChange: { from: 'EUR', to: 'GBP', amounts: { '["budgets","Groceries"]': ['40000', 34800] } },
+  };
+  const empty = mkdtempSync(join(tmpdir(), 'munto-restore-'));
+  useFolder(empty);
+  try {
+    await b.restoreBundle(await b.seal({ 'budget.db': readFileSync(home.DB_PATH), 'categories.json': Buffer.from(JSON.stringify(config)) }, PASS), PASS);
+    const restored = JSON.parse(readFileSync(join(empty, 'categories.json'), 'utf8'));
+    assert.deepEqual(restored.rules, [{ match: 'app store', category: 'Leisure', amountCents: 199, currency: 'EUR' }, { match: 'odd', category: 'Other', amountCents: 100 }]);
+    assert.deepEqual(restored.subscriptions, [{ id: 's1', name: 'Streamly', amountCents: 869, every: 'month', match: 'streamly' }]);
+    assert.equal('currencyChange' in restored, false);
+  } finally { useHome(); }
+
+  // Taken between the database's commit and the config's file: the journal's config is the one that goes with it.
+  const world = mkdtempSync(join(tmpdir(), 'munto-restore-'));
+  const copy = join(world, 'copy.db');
+  db.exec(`VACUUM INTO '${copy.replace(/'/g, "''")}'`);
+  const conn = new DatabaseSync(copy);
+  conn.prepare("INSERT INTO journal (file, before, content) VALUES ('categories.json', ?, ?)").run(JSON.stringify(mine), JSON.stringify({ ...mine, currency: 'GBP' }));
+  conn.close();
+  useFolder(world);
+  try {
+    await b.restoreBundle(await b.seal({ 'budget.db': readFileSync(copy), 'categories.json': Buffer.from(JSON.stringify(mine)) }, PASS), PASS);
+    assert.equal(JSON.parse(readFileSync(join(world, 'categories.json'), 'utf8')).currency, 'GBP');
+    const restored = new DatabaseSync(join(world, 'budget.db'), { readOnly: true });
+    assert.equal(restored.prepare('SELECT count(*) AS n FROM journal').get().n, 0);
+    restored.close();
+  } finally { useHome(); }
+});

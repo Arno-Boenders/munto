@@ -5,6 +5,12 @@ GitHub.
 
 ## Unreleased
 
+- Change your currency once you have data, under Settings or in the setup guide. After a warning and a
+  backup, every transaction counts at the European Central Bank's rate of its day, and your budgets, funds,
+  goals, savings plan, expected income and recurring costs are converted at today's rate. Rules with an
+  amount keep matching payments in the currency you typed them in. Changing back puts back every amount you
+  haven't changed in between
+
 ## 0.6.0 (2026-12-14)
 
 - An encrypted backup you can take to a new computer, copied to a cloud folder of your choice every day

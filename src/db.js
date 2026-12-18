@@ -1,7 +1,8 @@
 import { DatabaseSync } from 'node:sqlite';
+import { readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { migrate } from './migrations.js';
-import { dbPath, privateDir, privateFile } from './paths.js';
+import { configPath, dbPath, privateDir, privateFile } from './paths.js';
 
 // Under `node --test` (NODE_TEST_CONTEXT is set), never fall back to your real database: a test that imports
 // this before test/fixture.js has set DB_PATH would otherwise write into it.
@@ -22,3 +23,32 @@ db.exec('PRAGMA busy_timeout = 5000');
 
 // The tables, brought up to date (see migrations.js).
 migrate(db);
+
+// A file that changes together with the database (the config, for a new home currency: see currency.js) is
+// written into `journal` in the same transaction, then to the file. One still there while the file is as it
+// was before means the database has the change and the file doesn't: it's written now. (A file that changed
+// since already has it, or something newer.) Call it holding the write lock (BEGIN IMMEDIATE).
+const JOURNAL = { 'categories.json': configPath };
+export function settleJournal() {
+  for (const { file, before, content } of db.prepare('SELECT file, before, content FROM journal').all()) {
+    const path = JOURNAL[file]?.();
+    let now = null;
+    try { now = path ? readFileSync(path, 'utf8') : null; } catch { /* not there */ }
+    if (path && now === before) {
+      const tmp = `${path}.settling-${process.pid}`;
+      writeFileSync(tmp, content, { mode: 0o600 });
+      privateFile(tmp);
+      renameSync(tmp, path);
+    }
+    db.prepare('DELETE FROM journal WHERE file = ?').run(file);
+  }
+}
+// Munto stopped between the two last time: finish it before anything reads the config.
+try {
+  if (db.prepare('SELECT 1 FROM journal LIMIT 1').get()) {
+    db.exec('BEGIN IMMEDIATE');
+    try { settleJournal(); db.exec('COMMIT'); } catch (err) { db.exec('ROLLBACK'); throw err; }
+  }
+} catch (err) {
+  console.warn(`Finishing the last change of currency: ${err.message}`);
+}

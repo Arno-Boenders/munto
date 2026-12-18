@@ -66,12 +66,38 @@ failed download, and a GBP install that gets GBP rows (`home_cents` filled witho
 
 ## Step 3: changing the home currency
 
-- Warning with the numbers, then a backup.
-- Convert the typed amounts: budgets and budget history, funds, savings plan, goals, expected income,
-  recurring costs and rule amounts.
-- Recompute `home_cents` and balances.
-- Needs the latest rate. Without it, nothing changes.
-- The warning says to check rules that match on an amount, since converted amounts are approximate.
+Decided while planning this step:
+- An amount used to find payments (exact-amount rules, recurring costs matched by amount) keeps the currency
+  it was typed in and is never converted. The price shown for a recurring cost is converted.
+- Converted budgets, goals, savings plan amounts and expected income are rounded to whole units.
+  Recurring-cost prices and recorded balances stay exact.
+- Switching back to the previous currency returns every amount not edited since to exactly what it was.
+
+The change (Settings, and the setup guide):
+- The currency lock goes. Saving a new currency shows a warning first: how many typed amounts and
+  transactions change, and that a backup is made.
+- Order: get the ECB rates (the full history, plus the latest), back up the database and config, recompute
+  `home_cents` and balances in one database transaction, convert the typed amounts, save the config, apply
+  the rules. If the rates can't be had, or anything fails, nothing changes.
+- Typed amounts, at the latest rate: budgets and budget history, funds (start and history), savings plan,
+  goals, expected income, recurring-cost prices.
+- `home_cents` is worked out again at each booking date's rate. A PayPal payment matched to its bank payment
+  counts as what the bank took, converted at that date (or its own amount when that is already the new
+  currency).
+
+Matching:
+- A rule amount gets a `currency`; a rule without one is in the home currency. At a change, the old currency
+  is written on those. It matches the payment's own amount in that currency, or, when it is in the home
+  currency, the converted amount too (as in step 2).
+- A recurring cost matched by amount keeps its match amount and currency apart from its displayed price.
+
+Switching back:
+- The change stores the previous currency and, per typed amount, the old and new figure. Changing back uses
+  the old figure wherever the amount still equals the new one; the rest is converted.
+
+Tests: a round trip returns identical typed amounts and totals; an edited amount is converted instead; exact
+rules and recurring costs keep their payments; failed download and failed step change nothing; PayPal matches;
+a currency the ECB doesn't publish stays uncounted; rounding.
 
 ## Done when
 

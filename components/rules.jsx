@@ -57,7 +57,7 @@ export function Rules() {
                 {ruleWords(r.match).map((w, k) => (
                   <span key={k} className={`rule-word${w.whole ? ' is-whole' : ''}${w.raw ? ' is-raw' : ''}`} title={w.whole ? 'Whole word' : w.raw ? 'A pattern' : undefined}>{w.text}</span>
                 ))}
-                {r.amountCents != null ? <span className="sub">{`only ${fmtMoney(r.amountCents)}`}</span> : null}
+                {r.amountCents != null ? <span className="sub">{`only ${fmtMoney(r.amountCents, r.currency)}`}</span> : null}
               </span>
               <span className={`rule-dir sub${r.direction ? '' : ' is-both'}`}>{r.direction === 'in' ? 'Money in' : r.direction === 'out' ? 'Money out' : 'In and out'}</span>
               <span className="cat-inline rule-pot"><Dot category={r.category} />{r.category}

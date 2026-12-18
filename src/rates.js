@@ -4,9 +4,10 @@
 //
 // Other currencies go through the euro at the European Central Bank's reference rate of the booking date (on
 // a weekend or holiday, the last rate before it). The rates come from the ECB's own file, downloaded only when
-// an amount in another currency is waiting for one. The request sends nothing about you; a failed download
-// leaves those amounts uncounted until the next try, and never stops a sync or an import.
-import { db } from './db.js';
+// an amount in another currency is waiting for one (or for a new home currency, currency.js). The request
+// sends nothing about you; a failed download leaves those amounts uncounted until the next try, and never
+// stops a sync or an import.
+import { db, settleJournal } from './db.js';
 import { applyRules, moneySettings } from './categories.js';
 import { loadAppState, saveAppState } from './reminders.js';
 import { isCurrency } from '../lib/money.js';
@@ -55,38 +56,74 @@ const inHome = (rateOf, cents, currency, day, home) => {
 // booking date, once the ECB's rate for that day is in. A converted amount stays as it is (PayPal payments
 // matched to their bank payment get what the bank took, see wallets.js). Balances in another currency are
 // worked out again each time, at the latest rate. Returns how many amounts now count.
-export function convert({ home = moneySettings().currency } = {}) {
-  const rateOf = rates();
-  const latest = latestRate();
-  let converted = 0;
-  db.exec('BEGIN');
+// The home currency is read holding the write lock, so a new one (currency.js) made by another process at
+// the same moment is never mixed with the old.
+export function convert({ home } = {}) {
+  db.exec('BEGIN IMMEDIATE');
   try {
-    converted += Number(db.prepare('UPDATE transactions SET home_cents = amount_cents WHERE home_cents IS NULL AND currency = ?').run(home).changes);
-    if (latest) {
-      const set = db.prepare('UPDATE transactions SET home_cents = ? WHERE id = ? AND home_cents IS NULL');
-      const waiting = db.prepare(`SELECT id, amount_cents, currency, substr(booking_date, 1, 10) AS day FROM transactions
-                                  WHERE home_cents IS NULL AND currency != ? AND ${DATE}`).all(home);
-      for (const t of waiting) {
-        if (!isDay(t.day) || workingDayAfter(latest, t.day)) continue;
-        const cents = inHome(rateOf, t.amount_cents, t.currency, t.day, home);
-        if (cents != null) converted += Number(set.run(cents, t.id).changes);
-      }
-    }
-    // An account without a currency was always shown in yours.
-    const setBalance = db.prepare('UPDATE accounts SET balance_home_cents = ? WHERE uid = ?');
-    for (const a of db.prepare('SELECT uid, currency, balance_cents FROM accounts').all()) {
-      const currency = a.currency ?? home;
-      const cents = a.balance_cents == null ? null
-        : currency === home ? a.balance_cents
-        : latest ? inHome(rateOf, a.balance_cents, currency, latest, home) : null;
-      setBalance.run(cents, a.uid);
-    }
+    settleJournal();
+    const converted = fill(home ?? moneySettings().currency);
     db.exec('COMMIT');
+    return { converted };
   } catch (err) {
     db.exec('ROLLBACK');
     throw err;
   }
-  return { converted };
+}
+
+function fill(home) {
+  const rateOf = rates();
+  const latest = latestRate();
+  let converted = Number(db.prepare('UPDATE transactions SET home_cents = amount_cents WHERE home_cents IS NULL AND currency = ?').run(home).changes);
+  if (latest) {
+    const set = db.prepare('UPDATE transactions SET home_cents = ? WHERE id = ? AND home_cents IS NULL');
+    const waiting = db.prepare(`SELECT id, amount_cents, currency, substr(booking_date, 1, 10) AS day FROM transactions
+                                WHERE home_cents IS NULL AND currency != ? AND ${DATE}`).all(home);
+    for (const t of waiting) {
+      if (!isDay(t.day) || workingDayAfter(latest, t.day)) continue;
+      const cents = inHome(rateOf, t.amount_cents, t.currency, t.day, home);
+      if (cents != null) converted += Number(set.run(cents, t.id).changes);
+    }
+  }
+  // An account without a currency was always shown in yours.
+  const setBalance = db.prepare('UPDATE accounts SET balance_home_cents = ? WHERE uid = ?');
+  for (const a of db.prepare('SELECT uid, currency, balance_cents FROM accounts').all()) {
+    const currency = a.currency ?? home;
+    const cents = a.balance_cents == null ? null
+      : currency === home ? a.balance_cents
+      : latest ? inHome(rateOf, a.balance_cents, currency, latest, home) : null;
+    setBalance.run(cents, a.uid);
+  }
+  return converted;
+}
+
+// A new home currency (currency.js, inside its transaction): every amount worked out again, from what the
+// bank sent, as fill() does for a new one. A PayPal payment matched to its bank payment counts as what the
+// bank took, converted at that payment's date (or as its own amount, when that's in the new currency). An
+// account without a currency was in the old one, and now says so.
+export function rehome(from, to) {
+  db.prepare('UPDATE accounts SET currency = ? WHERE currency IS NULL').run(from);
+  db.prepare('UPDATE transactions SET home_cents = NULL').run();
+  fill(to);
+  const rateOf = rates();
+  const latest = latestRate();
+  const set = db.prepare('UPDATE transactions SET home_cents = ? WHERE id = ?');
+  const paired = db.prepare(`SELECT w.id, b.amount_cents AS cents, b.currency, substr(b.booking_date, 1, 10) AS day
+                             FROM transactions w JOIN transactions b ON b.mirror_of = w.id WHERE w.currency != ?`).all(to);
+  for (const p of paired) {
+    const cents = p.currency === to ? p.cents
+      : latest && isDay(p.day) && !workingDayAfter(latest, p.day) ? inHome(rateOf, p.cents, p.currency, p.day, to) : null;
+    if (cents != null) set.run(cents, p.id);
+  }
+}
+
+// How much of `to` one of `from` is at the latest rate, or null without one for both.
+export function latestFactor(from, to) {
+  const latest = latestRate();
+  if (!latest) return null;
+  const rateOf = rates();
+  const [a, b] = [rateOf(from, latest), rateOf(to, latest)];
+  return a && b ? b / a : null;
 }
 
 // Transactions that don't count, per account and currency: [{ account, currency, count, convertible }].
@@ -155,21 +192,26 @@ export async function refreshRates({ sync = false } = {}) {
     const tried = Date.parse(state.ratesTriedAt);
     if (!sync && Number.isFinite(tried) && Date.now() - tried < RETRY_MS) return { stored: 0 };
     saveAppState({ ...state, ratesTriedAt: new Date().toISOString() });
-    const found = parseRates(await download(url));
-    if (!found.length) throw new Error('the file had no rates in it');
-    const put = db.prepare('INSERT INTO rates (currency, date, per_eur) VALUES (?, ?, ?) ON CONFLICT(currency, date) DO UPDATE SET per_eur = excluded.per_eur');
-    db.exec('BEGIN');
-    try {
-      for (const r of found) put.run(...r);
-      db.exec('COMMIT');
-    } catch (err) {
-      db.exec('ROLLBACK');
-      throw err;
-    }
-    return { stored: found.length };
+    return { stored: await fetchRates(url) };
   } catch (err) {
     return { stored: 0, error: String(err?.message ?? err) };
   }
+}
+
+// Downloads one of the ECB's files and keeps its rates. Returns how many; throws when there are none.
+export async function fetchRates(url) {
+  const found = parseRates(await download(url));
+  if (!found.length) throw new Error('the file had no rates in it');
+  const put = db.prepare('INSERT INTO rates (currency, date, per_eur) VALUES (?, ?, ?) ON CONFLICT(currency, date) DO UPDATE SET per_eur = excluded.per_eur');
+  db.exec('BEGIN');
+  try {
+    for (const r of found) put.run(...r);
+    db.exec('COMMIT');
+  } catch (err) {
+    db.exec('ROLLBACK');
+    throw err;
+  }
+  return found.length;
 }
 
 // For the app (a CSV import, the app starting): download in the background, then count what it made

@@ -318,7 +318,7 @@ function RuleCard({ text, rule, result, pending, onRemove }) {
   const [all, setAll] = useState(false);
   const payments = result?.payments ?? [];
   const extra = [rule?.direction === 'in' ? 'only money in' : rule?.direction === 'out' ? 'only money out' : null,
-    rule?.amountCents != null ? `only ${fmtMoney(rule.amountCents)}` : null].filter(Boolean).join(', ');
+    rule?.amountCents != null ? `only ${fmtMoney(rule.amountCents, rule.currency)}` : null].filter(Boolean).join(', ');
   return (
     <li className="pot-rule">
       <div className="pot-rule-head">

@@ -11,7 +11,7 @@
 import { copyFileSync, existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { PROJECT, configPath, privateDir, privateFile } from './paths.js';
-import { db } from './db.js';
+import { db, settleJournal } from './db.js';
 import { DEFAULT_MONEY, isCountry, isCurrency, isNumberStyle } from '../lib/money.js';
 
 if (process.env.NODE_TEST_CONTEXT && !process.env.CONFIG_PATH) throw new Error('Tests must set CONFIG_PATH (import test/fixture.js and await setup() first)');
@@ -58,23 +58,10 @@ export function moneySettings(config = loadConfig()) {
   };
 }
 
-// Why the currency can't change now, or null. Munto doesn't convert amounts yet (step 3 of §5c), so a new
-// currency would only put another sign on the same numbers: it can change only while there's nothing to
-// relabel, no transactions and no amounts you typed.
-export function currencyLock(config = loadConfig()) {
-  if (db.prepare("SELECT 1 FROM transactions WHERE account_uid LIKE 'sample-%' LIMIT 1").get()) return 'Remove the sample data to change the currency. Munto can’t convert amounts yet.';
-  if (db.prepare('SELECT 1 FROM transactions LIMIT 1').get()) return 'Munto can’t convert amounts yet, so the currency can only change before there are transactions.';
-  const typed = Object.values(config.budgets ?? {}).some((c) => c != null)
-    || Object.keys(config.budgetHistory ?? {}).length || Object.keys(config.funds ?? {}).length
-    || (config.savingsGoals ?? []).length || Object.values(config.savingsPlan ?? {}).some((p) => p?.monthlyCents || p?.balanceCents)
-    || config.income?.expectedMonthlyCents != null || (config.subscriptions ?? []).length
-    || (config.rules ?? []).some((r) => r.amountCents != null);
-  return typed ? 'Munto can’t convert amounts yet, so the currency can only change before you’ve typed budgets, goals or other amounts.' : null;
-}
-
-// Checks and saves a choice from Settings or the setup guide: { country?, currency?, locale? }.
-export function saveMoneySettings(changes) {
-  const config = loadConfig();
+// Checks a choice from Settings or the setup guide ({ country?, currency?, locale? }) and puts it in `config`.
+// Returns the settings before and after. A new currency once there's data to convert goes through
+// currency.js, which uses this too.
+export function withMoneySettings(config, changes) {
   const now = moneySettings(config);
   const next = { ...now };
   if ('country' in changes) {
@@ -89,15 +76,10 @@ export function saveMoneySettings(changes) {
     if (!isNumberStyle(changes.locale)) throw badRequest('Pick a number style from the list');
     next.locale = changes.locale;
   }
-  if (next.currency !== now.currency) {
-    const lock = currencyLock(config);
-    if (lock) throw Object.assign(badRequest(lock), { status: 409 });
-  }
   if (next.country) config.country = next.country; else delete config.country;
   config.currency = next.currency;
   config.locale = next.locale;
-  saveConfig(config);
-  return moneySettings(config);
+  return { now, next };
 }
 
 // Pages you can switch off under Settings. A config from before there were features has them all on;
@@ -138,11 +120,14 @@ export const normIban = (iban) => iban.replace(/\s/g, '').toUpperCase();
 // storage but also every app you buy. A subscription can then also be told apart by its amount (`byAmount`: within 5%, so
 // €9,00 and €9,50 stay apart) and, for monthly and quarterly ones, the day of the month it's charged
 // (`day`, give or take 4 days for weekends and bank delays). A payment in another currency fits by its own
-// amount or by what it is in yours (`home_cents`).
+// amount or by what it is in yours (`home_cents`). One typed in a currency that's no longer yours keeps it
+// (`matchCents` in `matchCurrency`, see currency.js) and only fits payments in that currency.
 const dayGap = (a, b) => { const d = Math.abs(a - b); return Math.min(d, 31 - d); };
 export function fitsSub(sub, t) {
-  const near = (cents) => cents != null && Math.abs(-cents - sub.amountCents) <= Math.max(20, sub.amountCents * 0.05);
-  if (sub.byAmount && !near(t.amount_cents) && !near(t.home_cents)) return false;
+  const price = sub.matchCents ?? sub.amountCents;
+  const near = (cents) => cents != null && Math.abs(-cents - price) <= Math.max(20, price * 0.05);
+  const fits = sub.matchCurrency ? t.currency === sub.matchCurrency && near(t.amount_cents) : near(t.amount_cents) || near(t.home_cents);
+  if (sub.byAmount && !fits) return false;
   if (sub.day && sub.every !== 'week' && sub.every !== 'year' && dayGap(Number(t.booking_date.slice(8, 10)), sub.day) > 4) return false;
   return true;
 }
@@ -164,8 +149,12 @@ export function compile(config) {
   return { rules, subscriptions, ownIbans, transferCategory: config.transferCategory };
 }
 
-// A rule's amount is the payment's own, or what it is in your currency (a charge in dollars, say).
-export const sameAmount = (tx, cents) => Math.abs(tx.amount_cents) === cents || (tx.home_cents != null && Math.abs(tx.home_cents) === cents);
+// A rule's amount is the payment's own, or what it is in your currency (a charge in dollars, say). One typed
+// before a change of home currency keeps the currency it was typed in (`currency`), and only matches
+// payments in that one.
+export const sameAmount = (tx, cents, currency = null) => (currency
+  ? tx.currency === currency && Math.abs(tx.amount_cents) === cents
+  : Math.abs(tx.amount_cents) === cents || (tx.home_cents != null && Math.abs(tx.home_cents) === cents));
 
 // Where a transaction goes, and what sent it there (`by`: 'transfer', the subscription, the rule, or null).
 export function matchFor(tx, { rules, subscriptions = [], ownIbans, transferCategory }) {
@@ -182,7 +171,7 @@ export function matchFor(tx, { rules, subscriptions = [], ownIbans, transferCate
   }
   for (const rule of rules) {
     if (rule.direction && rule.direction !== direction) continue;
-    if (rule.amountCents != null && !sameAmount(tx, rule.amountCents)) continue;
+    if (rule.amountCents != null && !sameAmount(tx, rule.amountCents, rule.currency)) continue;
     if (rule.re.test(text)) return { category: rule.category, by: rule };
   }
   return { category: null, by: null };
@@ -191,7 +180,7 @@ export function matchFor(tx, { rules, subscriptions = [], ownIbans, transferCate
 // The transactions the rules may sort: everything not sorted by hand (and not a PayPal mirror).
 export const sortableTransactions = () => db
   .prepare(`
-    SELECT id, booking_date, amount_cents, home_cents, counterparty, counterparty_iban, description, category, category_source FROM transactions
+    SELECT id, booking_date, amount_cents, currency, home_cents, counterparty, counterparty_iban, description, category, category_source FROM transactions
     WHERE category_source IS NULL OR category_source = 'rule'
   `)
   .all();
@@ -206,21 +195,29 @@ export function sortWith(config, transactions = sortableTransactions()) {
 
 // (Re)applies the rules to every transaction that wasn't categorised by hand.
 // Returns how many transactions are categorised by rules and how many are still uncategorised.
+// The config and the transactions are read holding the write lock, so a new home currency (currency.js) made
+// by another process at the same moment is either all before or all after.
 export function applyRules() {
-  const results = sortWith(loadConfig());
-  const update = db.prepare('UPDATE transactions SET category = ?, category_source = ? WHERE id = ?');
-
-  let matched = 0;
-  db.exec('BEGIN');
+  db.exec('BEGIN IMMEDIATE');
   try {
-    for (const { tx, category } of results) {
-      update.run(category, category ? 'rule' : null, tx.id);
-      if (category) matched++;
-    }
+    settleJournal();
+    const result = writeRules(loadConfig());
     db.exec('COMMIT');
+    return result;
   } catch (err) {
     db.exec('ROLLBACK');
     throw err;
+  }
+}
+
+// The same inside a transaction the caller holds, with `config` (a new home currency, before it's saved).
+export function writeRules(config) {
+  const results = sortWith(config);
+  const update = db.prepare('UPDATE transactions SET category = ?, category_source = ? WHERE id = ?');
+  let matched = 0;
+  for (const { tx, category } of results) {
+    update.run(category, category ? 'rule' : null, tx.id);
+    if (category) matched++;
   }
   return { matched, uncategorised: results.length - matched };
 }
@@ -359,11 +356,12 @@ export function deleteRule(index) {
 }
 
 // Puts a deleted rule back at its old place (or at the end, if the list has since become shorter).
-export function restoreRule(index, { match, category, direction, amountCents }) {
+export function restoreRule(index, { match, category, direction, amountCents, currency }) {
   // Every rule runs on every sync: one that isn't a valid pattern would stop them all.
   try { new RegExp(match, 'i'); } catch { throw Object.assign(new Error('That rule can’t be put back'), { status: 400 }); }
   const config = withCategory(loadConfig(), category);
-  const rule = { match, category, ...(direction === 'in' || direction === 'out' ? { direction } : {}), ...(Number.isInteger(amountCents) ? { amountCents } : {}) };
+  const amount = Number.isInteger(amountCents) ? { amountCents, ...(isCurrency(currency) && currency !== moneySettings(config).currency ? { currency } : {}) } : {};
+  const rule = { match, category, ...(direction === 'in' || direction === 'out' ? { direction } : {}), ...amount };
   config.rules.splice(Math.min(index, config.rules.length), 0, rule);
   saveConfig(config);
   return applyRules();
