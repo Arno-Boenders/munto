@@ -1,6 +1,6 @@
 'use client';
 // Small building blocks shared by every page.
-import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
+import { ViewTransition, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { ICONS, look } from '@/lib/look.js';
 import { fmtMoney, fmtMonth, moneyStyle, plural, signed } from '@/lib/format.js';
 import { api, useApp } from './app.jsx';
@@ -53,14 +53,14 @@ export const Dot = ({ category, color }) => <span className="dot" style={{ '--c'
 // across it marks the usual, labelled (`usualText`) while the pot is hovered. Over budget, the lid no longer closes and coins pile up in the neck.
 // The same jar shows a pot's fill everywhere: big on a pot card, small (`jar-mini`) in lists.
 const JAR = 'M27 18h26v6c0 3 13 6 15 14v50a10 10 0 0 1-10 10H22a10 10 0 0 1-10-10V38c2-8 15-11 15-14z';
-export function Jar({ fill, usual = null, usualText = null, over = false, grown = true, className = '' }) {
+export function Jar({ fill, usual = null, usualText = null, over = false, grown = true, className = '', style }) {
   const id = useId();
   const top = 34, h = 62;
   // Over budget only shows once the jar has filled, so the coins rise first and then the lid pops.
   const popped = over && grown;
   const level = !grown ? 0 : over ? 1 : Math.max(0, Math.min(1, fill));
   return (
-    <svg className={`jar${popped ? ' is-over' : ''} ${className}`.trim()} viewBox="0 0 80 100" aria-hidden="true">
+    <svg className={`jar${popped ? ' is-over' : ''} ${className}`.trim()} viewBox="0 0 80 100" aria-hidden="true" style={style}>
       <defs>
         <clipPath id={`${id}j`}><path d={JAR} /></clipPath>
         <pattern id={`${id}s`} width="8" height="6" patternUnits="userSpaceOnUse">
@@ -86,6 +86,14 @@ export function Jar({ fill, usual = null, usualText = null, over = false, grown 
       <rect className="jar-lid" x="20" y="6" width="40" height="10" rx="2.5" />
     </svg>
   );
+}
+
+// A pot's jar that is the same jar on another page: going from the Overview to the Budget page, or to the pot's
+// transactions, it flies from the pot's card to its place there (.jar-morph in app/globals.css). The name is
+// the pot's, made safe for CSS.
+export const jarName = (category) => `jar-${[...category].map((c) => (/[a-z0-9]/i.test(c) ? c : `_${c.codePointAt(0).toString(16)}_`)).join('')}`;
+export function PotJar({ category, ...props }) {
+  return <ViewTransition name={jarName(category)} share="jar-morph" default="none"><Jar {...props} /></ViewTransition>;
 }
 
 // A segmented control: options is [[value, label], ...].
@@ -175,12 +183,15 @@ export function MonthStepper({ months, month, onPick, allowAll = false }) {
 }
 
 // Runs the same thing as `npm run sync`: pulls new transactions from the bank and sorts them by your rules.
-// onOutput receives the sync log; without it, errors point to the Accounts page.
-export function SyncButton({ small = false, onOutput }) {
+// onOutput receives the sync log; without it, errors point to the Accounts page. While it runs, a slim line
+// runs under the page's title (.page-head:has(.sync-btn.is-busy)), and the toast says how it went.
+// onBusy(true/false): the sync started or ended.
+export function SyncButton({ small = false, onOutput, onBusy }) {
   const { toast, refresh, router } = useApp();
   const [busy, setBusy] = useState(false);
   async function run() {
     setBusy(true);
+    onBusy?.(true);
     try {
       const result = await api('/api/sync', { method: 'POST', body: {} });
       onOutput?.(result.output || 'Done.');
@@ -193,10 +204,11 @@ export function SyncButton({ small = false, onOutput }) {
       toast(err.message);
     } finally {
       setBusy(false);
+      onBusy?.(false);
     }
   }
   return (
-    <button className={`btn btn-ink${small ? ' btn-sm' : ''}${busy ? ' is-busy' : ''}`} type="button" disabled={busy}
+    <button className={`btn btn-ink sync-btn${small ? ' btn-sm' : ''}${busy ? ' is-busy' : ''}`} type="button" disabled={busy}
       title="Fetch new transactions from your bank" onClick={run}>
       <Icon name="sync" />{busy ? 'Syncing…' : 'Sync now'}
     </button>
@@ -315,11 +327,17 @@ export function useWidth(fallback) {
 // False on first paint, true right after, so gauges can grow in.
 // The jars fill from empty the first time they're shown in a visit; after that they're simply there
 // (Overview is visited all the time), and only a real change, like stepping a month, moves them.
+// Coming back from another page they're full from the first frame, so a jar flying in from the Budget page
+// doesn't land empty. (Not while the page first loads: that render has to match the server's.)
+let hydrated = false;
+export const markHydrated = () => { hydrated = true; }; // by the page host, once the first page is in
+const jarsSeen = () => { try { return sessionStorage.getItem('jars-grown') === '1'; } catch { return false; } };
 export function useGrown() {
-  const [grown, setGrown] = useState(false);
+  const [grown, setGrown] = useState(() => hydrated && jarsSeen());
   useEffect(() => {
-    let seen = false;
-    try { seen = sessionStorage.getItem('jars-grown') === '1'; } catch { /* optional */ }
+    hydrated = true;
+    if (grown) return undefined;
+    const seen = jarsSeen();
     const root = document.documentElement;
     if (seen) root.dataset.jarsStill = '';
     // Two frames so the empty jars are painted first (or, when seen, so the jump happens without a transition).
@@ -331,7 +349,7 @@ export function useGrown() {
       if (seen) after(2, () => delete root.dataset.jarsStill);
     });
     return () => { frames.forEach(cancelAnimationFrame); delete root.dataset.jarsStill; };
-  }, []);
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
   return grown;
 }
 

@@ -10,6 +10,10 @@ GitHub.
   goals, savings plan, expected income and recurring costs are converted at today's rate. Rules with an
   amount keep matching payments in the currency you typed them in. Changing back puts back every amount you
   haven't changed in between
+- Calmer waiting. While the next page loads, the one you're on dims under a slim line, and only a slow one
+  shows its outline first; pages fade into each other, and a pot's jar flies from the Overview to its place
+  on the Budget page or above its transactions. A sync, AI suggestions and Where to cut wait in place, with a
+  line or grey rows where the answer lands, so nothing jumps when it comes. With reduced motion, nothing moves
 
 ## 0.6.0 (2026-12-14)
 

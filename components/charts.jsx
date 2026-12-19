@@ -1,7 +1,7 @@
 'use client';
 // Hand-drawn SVG charts: the pace line, the Trends card (breakdown donut, bars, calendar).
 import { useState } from 'react';
-import Link from 'next/link';
+import { Link } from './navigation.jsx';
 import { look } from '@/lib/look.js';
 import { addDaysIso, avg, fmtDay, fmtMoney, fmtMonth, fmtShort, fmtTight, fmtWhole, niceStep, plural, previousMonth, signed, txLink } from '@/lib/format.js';
 import { tipHandlers, useApp } from './app.jsx';

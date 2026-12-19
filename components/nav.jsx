@@ -1,6 +1,6 @@
 'use client';
 import { useEffect, useRef, useState } from 'react';
-import Link from 'next/link';
+import { Link } from './navigation.jsx';
 import { usePathname } from 'next/navigation';
 import { useApp } from './app.jsx';
 import { BrandMark, Icon, THEMES, THEME_NAMES, useTheme } from './ui.jsx';

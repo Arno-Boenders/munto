@@ -1,6 +1,6 @@
 'use client';
 import { useState } from 'react';
-import Link from 'next/link';
+import { Link } from './navigation.jsx';
 import { look } from '@/lib/look.js';
 import { amountText, currencySign, fmtDate, fmtMoney, fmtMonth, fmtWhole, parseAmount, plural, txLink } from '@/lib/format.js';
 import { api, tipHandlers, useApp } from './app.jsx';

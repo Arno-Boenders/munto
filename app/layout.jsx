@@ -3,6 +3,8 @@ import { connection } from 'next/server';
 import { appConfig, uncategorisedCount } from '@/src/api.js';
 import { AppProvider } from '@/components/app.jsx';
 import { Nav } from '@/components/nav.jsx';
+import { NavProvider } from '@/components/navigation.jsx';
+import { Main } from '@/components/loading.jsx';
 import './globals.css';
 
 // Familjen Grotesk for everything, words and amounts (with its tabular figures in amounts). A variable
@@ -55,13 +57,15 @@ export default async function RootLayout({ children }) {
         <script dangerouslySetInnerHTML={{ __html: themeScript }} />
       </head>
       <body>
-        <AppProvider config={JSON.parse(JSON.stringify(config))} uncategorised={uncategorisedCount()}>
-          <a className="skip-link" href="#view">Skip to the page</a>
-          <div className="shell">
-            <Nav />
-            <main id="view" tabIndex={-1}>{children}</main>
-          </div>
-        </AppProvider>
+        <NavProvider>
+          <AppProvider config={JSON.parse(JSON.stringify(config))} uncategorised={uncategorisedCount()}>
+            <a className="skip-link" href="#view">Skip to the page</a>
+            <div className="shell">
+              <Nav />
+              <Main>{children}</Main>
+            </div>
+          </AppProvider>
+        </NavProvider>
       </body>
     </html>
   );

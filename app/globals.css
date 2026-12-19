@@ -7,11 +7,14 @@
    - --over (red) means a pot is over its budget or above its usual */
 
 :root {
-  /* Motion: one ease-out for UI that responds to you, a softer one for the jars filling. */
+  /* Motion: one ease-out for UI that responds to you, an ease-in-out for something moving across the screen
+     (a jar flying to the next page), a softer one for the jars filling. */
   --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
   --ease-jar: cubic-bezier(0.16, 1, 0.3, 1);
   --dur-fast: 150ms;
   --dur-ui: 200ms;
+  --dur-move: 280ms;
   --dur-jar: 600ms;
   color-scheme: light;
   --paper: #ece5ef;          /* page ground */
@@ -116,7 +119,7 @@
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
 html, body { margin: 0; }
-html { scrollbar-color: var(--rule-strong) transparent; -webkit-text-size-adjust: 100%; -webkit-tap-highlight-color: transparent; }
+html { scrollbar-gutter: stable; scrollbar-color: var(--rule-strong) transparent; -webkit-text-size-adjust: 100%; -webkit-tap-highlight-color: transparent; }
 button, a, select, label, [role="button"] { touch-action: manipulation; }
 button, .nav a, .btn, .nav-more { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
 body {
@@ -161,7 +164,7 @@ h2 { font-weight: 650; font-size: 17px; line-height: 1.25; letter-spacing: -0.01
   display: flex; align-items: center; gap: 11px;
   padding: 9px 14px; border-radius: var(--pill);
   color: var(--ink-2); text-decoration: none; font-weight: 520;
-  transition: background-color 0.15s, color 0.15s;
+  transition: background-color var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out);
 }
 @media (hover: hover) { .nav a[data-nav]:hover { background: color-mix(in srgb, var(--ink) 6%, transparent); color: var(--ink); } }
 .nav a[aria-current="page"] { background: var(--ink); color: var(--paper); }
@@ -221,6 +224,14 @@ h2 { margin: 0; color: var(--ink); }
 .spinner { flex: none; display: inline-block; width: 14px; height: 14px; border: 2px solid color-mix(in srgb, var(--need) 25%, transparent); border-top-color: var(--need); border-radius: 50%; animation: spin 0.9s linear infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }
 .sync-row { display: flex; align-items: center; gap: 12px; }
+/* A sync running: the same slim line as a page on its way, under the page's title, in the gap above the page.
+   It ends as the toast says how it went. */
+.page-head:has(.sync-btn) { position: relative; }
+.page-head:has(.sync-btn)::after {
+  content: ''; position: absolute; left: 0; right: 0; bottom: -12px; height: 2px; border-radius: 2px; pointer-events: none;
+  background: var(--ink); opacity: 0; transform-origin: left; transition: opacity var(--dur-ui) var(--ease-out);
+}
+.page-head:has(.sync-btn.is-busy)::after { opacity: 0.55; animation: page-line 20s var(--ease-out) forwards; }
 
 select, input[type="text"], input[type="search"] {
   height: 36px; padding: 0 10px; min-width: 0;
@@ -305,7 +316,7 @@ kbd { display: inline-block; min-width: 18px; padding: 0 5px; border: 1px solid 
 .eq-note a.is-over { color: var(--over); }
 
 .split-bar { display: flex; height: 18px; gap: 2px; overflow: hidden; }
-.split-bar button { border: 0; padding: 0; min-width: 3px; background: var(--c); cursor: pointer; transition: opacity 0.15s, filter 0.15s; }
+.split-bar button { border: 0; padding: 0; min-width: 3px; background: var(--c); cursor: pointer; transition: opacity var(--dur-fast) var(--ease-out); }
 @media (hover: hover) { .split-bar:hover button:not(:hover) { opacity: 0.45; } }
 .split-bar button:focus-visible { outline-offset: -2px; }
 .split-legend { list-style: none; margin: 16px 0 0; padding: 12px 0 0; border-top: 1px solid var(--rule); display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 6px 16px; font-size: 13px; }
@@ -350,11 +361,11 @@ kbd { display: inline-block; min-width: 18px; padding: 0 5px; border: 1px solid 
   align-content: start; column-gap: 12px;
   padding: 13px 14px 12px; text-decoration: none; color: inherit;
   background: var(--pot); border: 1px solid var(--pot-edge); border-radius: var(--radius);
-  cursor: pointer; transition: border-color 0.15s, transform 0.2s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.2s;
+  cursor: pointer; transition: border-color var(--dur-fast) var(--ease-out), opacity var(--dur-ui) var(--ease-out);
 }
 @media (hover: hover) { .pot:hover { border-color: var(--ink); } }
 /* Crossing the gap between two pots doesn't flash them all back: the un-fade waits 80 ms. */
-.pots:not(.has-focus) .pot { transition-delay: 0s, 0s, 80ms; }
+.pots:not(.has-focus) .pot { transition-delay: 0s, 80ms; }
 .pots.has-focus .pot:not(.is-focus) { opacity: 0.42; }
 .pot-name { grid-column: 1; display: flex; align-items: center; gap: 8px; min-width: 0; font-weight: 650; font-size: 14.5px; }
 .pot-name > span:not(.swatch):not(.pot-count) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -397,7 +408,7 @@ kbd { display: inline-block; min-width: 18px; padding: 0 5px; border: 1px solid 
 .jar-usual text {
   text-anchor: middle; font-size: 14px; font-weight: 650; fill: var(--ink);
   stroke: var(--sheet); stroke-width: 3px; paint-order: stroke; stroke-linejoin: round;
-  opacity: 0; transition: opacity 0.15s;
+  opacity: 0; transition: opacity var(--dur-fast) var(--ease-out);
 }
 .pot:focus-visible .jar-usual text { opacity: 1; }
 @media (hover: hover) { .pot:hover .jar-usual text { opacity: 1; } }
@@ -461,7 +472,7 @@ kbd { display: inline-block; min-width: 18px; padding: 0 5px; border: 1px solid 
 .pie-wrap { display: grid; grid-template-columns: 260px minmax(0, 1fr); gap: 28px 48px; align-items: center; }
 .pie-ring { max-width: 260px; width: 100%; margin: 0 auto; }
 .pie { display: block; width: 100%; height: auto; overflow: visible; }
-.pie-slice { transition: opacity 0.15s, transform 0.15s; transform-origin: 120px 120px; outline: none; }
+.pie-slice { transition: opacity var(--dur-fast) var(--ease-out), transform var(--dur-fast) var(--ease-out); transform-origin: 120px 120px; outline: none; }
 .pie-slice.is-link { cursor: pointer; }
 .pie.has-focus .pie-slice:not(.is-focus) { opacity: 0.35; }
 .pie-slice.is-focus { transform: scale(1.035); }
@@ -496,6 +507,9 @@ a.cal-day:hover { filter: brightness(0.94); }
 .legend i.cal-sw.l1, .legend i.cal-sw.l2, .legend i.cal-sw.l3, .legend i.cal-sw.l4 { border-color: transparent; }
 
 /* ---------- transactions ---------- */
+/* Filtered by a pot: its jar beside the title. */
+.tx-title { display: inline-flex; align-items: center; gap: 10px; }
+.tx-jar { width: 30px; height: 38px; }
 .toolbar { display: flex; gap: 8px 10px; flex-wrap: wrap; align-items: center; margin-bottom: 14px; }
 .summary-line { display: flex; gap: 6px 18px; flex-wrap: wrap; font-size: 13.5px; color: var(--muted); margin-bottom: 14px; }
 .summary-line b { color: var(--ink); font-weight: 650; }
@@ -568,7 +582,7 @@ button.tx-who:focus-visible { outline: 0; }
 /* A sorted card fades out to the right, then its slot closes so the cards below rise into place. */
 .sort-slot {
   display: grid; grid-template-rows: 1fr;
-  transition: grid-template-rows 220ms cubic-bezier(0.23, 1, 0.32, 1) 100ms, margin-top 220ms cubic-bezier(0.23, 1, 0.32, 1) 100ms;
+  transition: grid-template-rows 220ms var(--ease-out) 100ms, margin-top 220ms var(--ease-out) 100ms;
 }
 .sort-slot + .sort-slot { margin-top: 12px; }
 .sort-slot.is-leaving { grid-template-rows: 0fr; margin-top: 0; }
@@ -576,7 +590,7 @@ button.tx-who:focus-visible { outline: 0; }
 .sort-card {
   display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 12px 20px; align-items: start;
   padding: 16px 18px; background: var(--sheet); border: 1px solid var(--rule); border-radius: var(--radius);
-  transition: opacity 180ms cubic-bezier(0.23, 1, 0.32, 1), transform 200ms cubic-bezier(0.23, 1, 0.32, 1);
+  transition: opacity 180ms var(--ease-out), transform var(--dur-ui) var(--ease-out);
 }
 .sort-slot.is-leaving .sort-card { opacity: 0; transform: translateX(18px) scale(0.98); }
 .sort-more { display: flex; align-items: center; gap: 12px; margin-top: 16px; }
@@ -702,6 +716,7 @@ button.sort-who { display: block; padding: 0; border: 0; background: none; text-
 .account-uncounted { margin: 0 0 12px; padding: 0; list-style: none; display: grid; gap: 4px; font-size: 12.5px; color: var(--ink-2); }
 .account-meta { display: flex; gap: 4px 14px; flex-wrap: wrap; font-size: 12.5px; color: var(--muted); margin-top: 12px; }
 pre.log { background: var(--paper-2); border-radius: var(--radius-sm); padding: 12px; font-size: 12px; white-space: pre-wrap; margin: 14px 0 0; max-height: 300px; overflow: auto; }
+pre.log.skeleton .skel { display: block; }
 code { font-family: ui-monospace, "SF Mono", Menlo, monospace; font-size: 12.5px; background: var(--paper-2); padding: 1px 6px; border-radius: 6px; }
 
 /* ---------- rules ---------- */
@@ -750,7 +765,44 @@ td .cat-inline { display: inline-flex; align-items: center; gap: 8px; }
 .empty strong { display: block; color: var(--ink); font-size: 17px; margin-bottom: 6px; }
 .empty .btn { margin-top: 16px; }
 .empty-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
-main.loading { opacity: 0.6; transition: opacity 0.2s 0.15s; }
+/* While the next page is on its way (components/loading.jsx): the page you're on dims and a slim line runs
+   along the top of the sheet. Both wait 100 ms, so a quick change doesn't flicker. The line slows as it goes,
+   and when the page is there it fills up and fades. */
+main > .view { transition: opacity var(--dur-ui) var(--ease-out); }
+main.loading > .view:not(.skeleton) { opacity: 0.6; transition-delay: 100ms; }
+.page-line {
+  position: absolute; top: 0; left: 28px; right: 28px; height: 2px; border-radius: 2px; pointer-events: none;
+  background: var(--ink); opacity: 0; transform-origin: left; transition: opacity var(--dur-ui) var(--ease-out);
+}
+main.loading > .page-line { opacity: 0.55; transition-delay: 100ms; animation: page-line 10s var(--ease-out) forwards; }
+@keyframes page-line { from { transform: scaleX(0); } to { transform: scaleX(0.9); } }
+.visually-hidden { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; border: 0; }
+
+/* Skeletons: grey shapes where the page's text, buttons and charts will be, inside the page's own elements.
+   One soft sweep runs across all of them together (the gradient is fixed to the window). */
+.skeleton { pointer-events: none; user-select: none; }
+/* A text bar is one line tall (1lh), so its line is as tall as the text's will be; the bar is drawn in it. */
+.skel { position: relative; display: inline-block; width: var(--w, 6em); max-width: 100%; height: 1lh; vertical-align: top; }
+.skel::before {
+  content: ''; position: absolute; inset: 0; height: 0.72em; margin: auto 0; border-radius: var(--pill);
+  background-color: color-mix(in srgb, var(--ink) 9%, transparent);
+  background-image: linear-gradient(90deg, transparent 40%, color-mix(in srgb, var(--sheet) 60%, transparent) 50%, transparent 60%);
+  background-size: 100vw 100%; background-repeat: no-repeat; background-attachment: fixed;
+  animation: skel 2s linear infinite;
+}
+.skel.is-block { display: block; height: var(--h); flex: none; }
+.skel.is-block::before { height: auto; border-radius: var(--radius-sm); }
+.skel.is-round::before { border-radius: var(--pill); }
+@keyframes skel { from { background-position: -100vw 0; } to { background-position: 100vw 0; } }
+.eq-left .skel::before {
+  background-color: color-mix(in srgb, var(--reverse-fg) 22%, transparent);
+  background-image: linear-gradient(90deg, transparent 40%, color-mix(in srgb, var(--reverse-fg) 16%, transparent) 50%, transparent 60%);
+}
+.skeleton .pot { cursor: default; }
+.skeleton .jar { --c: transparent; }
+.skeleton .jar-glass { fill: none; }
+.skeleton .jar-edge { stroke: var(--rule-strong); }
+.skeleton .jar-lid { fill: var(--rule-strong); }
 
 /* ---------- tooltip & toast ---------- */
 .tooltip {
@@ -829,7 +881,7 @@ input[type="number"] { height: 36px; width: 64px; padding: 0 8px; border: 1px so
 .src-pot { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; justify-content: flex-end; }
 .src-payments { grid-column: 2 / -1; }
 .pay-toggle { gap: 6px; margin-top: 2px; }
-.pay-toggle svg.i { width: 15px; height: 15px; transition: transform 0.15s ease; }
+.pay-toggle svg.i { width: 15px; height: 15px; transition: transform var(--dur-fast) var(--ease-out); }
 .pay-toggle.is-open svg.i { transform: rotate(180deg); }
 .pay-toggle .src-tag { margin-left: 2px; }
 .pay-list { list-style: none; margin: 8px 0; padding: 0; max-width: 420px; }
@@ -912,6 +964,7 @@ input[type="number"] { height: 36px; width: 64px; padding: 0 8px; border: 1px so
 .budget-ai-note { display: flex; gap: 8px; align-items: baseline; margin: 4px 0 8px; padding: 10px 12px; border-radius: var(--radius-sm); font-size: 13.5px; color: var(--ink-2); background: color-mix(in srgb, var(--need-fill) 12%, transparent); }
 .budget-ai-note svg.i { width: 13px; height: 13px; flex: none; color: var(--need); }
 .budget-ai-note.is-error { background: var(--over-wash); }
+.budget-ai-note.is-waiting { background: var(--band); }
 
 /* the month at a glance */
 /* ---------- budget: this month ---------- */
@@ -961,7 +1014,7 @@ input[type="number"] { height: 36px; width: 64px; padding: 0 8px; border: 1px so
 /* The budget mark at rest, like the "today" tick; the handle takes its place on hover. */
 .progress-budget {
   position: absolute; top: -4px; bottom: -4px; width: 2px; margin-left: -1px; border-radius: 1px;
-  background: var(--ink); pointer-events: none; transition: opacity 0.15s;
+  background: var(--ink); pointer-events: none; transition: opacity var(--dur-fast) var(--ease-out);
 }
 .track-row:hover .progress-budget, .is-slider:focus-within .progress-budget { opacity: 0; }
 @media (hover: none) {
@@ -1041,7 +1094,7 @@ input[type="number"] { height: 36px; width: 64px; padding: 0 8px; border: 1px so
 .split-toggle.is-needs { --c: var(--split-needs); }
 .split-toggle.is-wants { --c: var(--split-wants); }
 .split-toggle.is-savings { --c: var(--split-savings); }
-.split-series { --c: var(--split-needs); transition: opacity 0.15s; }
+.split-series { --c: var(--split-needs); transition: opacity var(--dur-fast) var(--ease-out); }
 .split-series.is-wants { --c: var(--split-wants); }
 .split-series.is-savings { --c: var(--split-savings); }
 .has-focus .split-series:not(.is-focus) { opacity: 0.22; }
@@ -1208,6 +1261,7 @@ input[type="number"] { height: 36px; width: 64px; padding: 0 8px; border: 1px so
 .cut-ai svg.i { width: 13px; height: 13px; color: var(--need); vertical-align: -1px; margin-right: 6px; }
 .cut-ai b { margin-left: 6px; white-space: nowrap; }
 .cut-ai b { color: var(--ink); }
+.cut-ai.is-waiting { background: var(--band); }
 .cut-follow { margin: 8px 0 0; font-size: 13px; color: var(--ink-2); }
 .cut-follow.is-over { color: var(--over); font-weight: 600; }
 .cut-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 12px; }
@@ -1394,8 +1448,12 @@ html:has(dialog.modal[open]) { overflow: hidden; }
 @keyframes detail-in { from { transform: translateX(100%); } }
 @keyframes detail-up { from { transform: translateY(100%); } }
 @keyframes detail-fade { from { opacity: 0; } }
-.modal.detail-panel[open] { animation: detail-in 280ms cubic-bezier(0.23, 1, 0.32, 1); }
-.modal.detail-panel[open]::backdrop { animation: detail-fade 200ms cubic-bezier(0.23, 1, 0.32, 1); }
+.modal.detail-panel[open] { animation: detail-in var(--dur-move) var(--ease-out); }
+.modal.detail-panel[open]::backdrop { animation: detail-fade var(--dur-ui) var(--ease-out); }
+/* The other dialogs (a pot's form, the warnings) opened at once with a hard edge: now they settle in. */
+@keyframes modal-in { from { opacity: 0; transform: scale(0.97); } }
+.modal:not(.detail-panel)[open] { animation: modal-in var(--dur-ui) var(--ease-out); }
+.modal:not(.detail-panel)[open]::backdrop { animation: detail-fade var(--dur-ui) var(--ease-out); }
 @media (max-width: 760px) {
   .modal.detail-panel { inset: auto 0 0 0; width: 100%; height: auto; max-height: calc(100dvh - 40px); border-radius: var(--radius) var(--radius) 0 0; }
   .modal.detail-panel[open] { animation-name: detail-up; }
@@ -1406,7 +1464,7 @@ html:has(dialog.modal[open]) { overflow: hidden; }
   /* The sheet covers the tab bar the toast usually clears. */
   .detail-panel .toast { bottom: calc(16px + env(safe-area-inset-bottom)); }
 }
-@media (prefers-reduced-motion: reduce) { .modal.detail-panel[open] { animation: detail-fade 150ms ease-out; } }
+@media (prefers-reduced-motion: reduce) { .modal.detail-panel[open], .modal:not(.detail-panel)[open] { animation: detail-fade var(--dur-fast) ease-out; } }
 @media (max-width: 760px) {
   .modal { width: calc(100% - 16px); max-height: calc(100dvh - 16px); padding: 20px 16px; border-radius: var(--radius); }
   .pot-form-head h2 { font-size: 20px; }
@@ -1424,13 +1482,16 @@ html:has(dialog.modal[open]) { overflow: hidden; }
 
 /* Reduced motion: nothing moves or bounces; fades stay (they don't move anything), the busy spinner turns slowly. */
 @media (prefers-reduced-motion: reduce) {
-  .btn:active, .segmented button:active, .pot:hover, .pie-slice.is-focus, .sort-card.is-leaving, .is-leaving .sort-card { transform: none; }
+  .btn:active, .segmented button:active, .pie-slice.is-focus, .sort-card.is-leaving, .is-leaving .sort-card { transform: none; }
   .jar-level { transition: none; }
   .jar-lid, .jar.is-over .jar-lid, .jar-spill ellipse, .jar.is-over .jar-spill ellipse { transition: opacity var(--dur-fast) ease; transition-delay: 0ms; }
   .btn.is-busy svg, .spinner { animation-duration: 2s; }
   @starting-style { .toast:not([hidden]) { transform: translateX(-50%); } .savebar, .nav-sheet { transform: none; } }
   .toast.is-leaving { transform: translateX(-50%); }
   .badge.is-tick { animation: none; }
+  /* Waiting: the skeletons stand still, and the page line is simply there. */
+  .skel::before, .eq-left .skel::before { animation: none; background-image: none; }
+  main.loading > .page-line, .page-head:has(.sync-btn.is-busy)::after { animation: none; }
 }
 
 /* ---------- responsive ---------- */
@@ -1512,8 +1573,11 @@ html:has(dialog.modal[open]) { overflow: hidden; }
   .nav svg.i { width: 22px; height: 22px; }
   .badge { position: absolute; top: 0; left: calc(50% + 4px); margin: 0; min-width: 18px; line-height: 17px; font-size: 10.5px; padding: 0 5px; }
   main { margin: 0; min-height: 100vh; min-height: 100dvh; box-shadow: none; border-radius: 0; padding: calc(18px + env(safe-area-inset-top)) 16px calc(96px + env(safe-area-inset-bottom)); }
+  .page-line { top: env(safe-area-inset-top, 0px); left: 0; right: 0; border-radius: 0; }
+  .search > .skel { width: 100%; }
   h1 { font-size: 24px; }
   .page-head { margin-bottom: 16px; }
+  .page-head:has(.sync-btn)::after { bottom: -9px; }
   .ledger { padding: 18px 16px 16px; overflow: hidden; }
   .equation { grid-template-columns: minmax(0, 1fr) auto; gap: 10px 12px; }
   .eq-op { display: none; }
@@ -1565,6 +1629,8 @@ html:has(dialog.modal[open]) { overflow: hidden; }
   .chip-select select { height: 36px; }
   .btn-sm { height: 36px; }
   .segmented button { height: 34px; }
+  .skel.skel-btn-sm, .skel.skel-chip { height: 36px; }
+  .skel.skel-segmented { height: 42px; }
   .check input { width: 20px; height: 20px; }
   .link-btn { padding: 8px 0; margin: -8px 0; }
 }
@@ -1600,7 +1666,6 @@ html:has(dialog.modal[open]) { overflow: hidden; }
 .welcome-pots-head .btn svg.i { width: 15px; height: 15px; }
 .welcome-pots-marked { min-height: 1.55em; font-size: 13.5px; }
 .welcome-pots-marked .link-btn { font-size: 13.5px; }
-.welcome-loading .spinner { vertical-align: -2px; margin-right: 6px; }
 .link-panel.is-embedded { margin: 0; }
 .welcome-summary { list-style: none; margin: 4px 0 28px; padding: 0; max-width: 600px; }
 .welcome-summary li { display: grid; grid-template-columns: 20px 150px minmax(0, 1fr); gap: 12px; align-items: baseline; padding: 11px 0; border-top: 1px solid var(--rule); font-size: 14.5px; }
@@ -1640,6 +1705,29 @@ html:has(dialog.modal[open]) { overflow: hidden; }
 @media (max-width: 760px) {
   .import-preview li { grid-template-columns: minmax(0, 1fr) auto; }
   .import-preview li > .sub:first-child { grid-column: 1 / -1; }
+}
+
+/* Opening Munto: the page fades in, calmly, once (the page host stays while you move between pages). No splash. */
+@keyframes app-in { from { opacity: 0; } }
+main { animation: app-in 300ms var(--ease-out); }
+
+/* Page changes, with React's <ViewTransition> (components/loading.jsx): the page you leave fades out as the
+   next one fades in, each where it is (no sliding when the next page starts at the top). The menu changes at
+   once. A pot's jar flies from its card on the Overview to the same pot's jar on the next page; with
+   reduced motion it doesn't fly, the page just fades. */
+::view-transition { pointer-events: none; }
+::view-transition-old(root), ::view-transition-new(root) { animation: none; }
+@keyframes page-fade-out { to { opacity: 0; } }
+@keyframes page-fade-in { from { opacity: 0; } }
+::view-transition-old(.page-out) { animation: page-fade-out var(--dur-fast) var(--ease-out) both; }
+::view-transition-new(.page-in) { animation: page-fade-in var(--dur-fast) var(--ease-out) both; }
+::view-transition-group(.jar-morph) { animation-duration: var(--dur-move); animation-timing-function: var(--ease-in-out); }
+/* A list whose items change size or order when an answer lands (Where to cut): each item glides to its new
+   place and height; its old and new look are cropped, not stretched, while it does. */
+::view-transition-group(.list-move) { animation-duration: var(--dur-move); animation-timing-function: var(--ease-in-out); }
+::view-transition-old(.list-move), ::view-transition-new(.list-move) { height: 100%; object-fit: none; object-position: top; }
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-group(.jar-morph), ::view-transition-group(.list-move) { animation: none; }
 }
 
 /* Dropdowns: the browser's own arrow sits against the edge of a pill and ignores its padding, so each gets

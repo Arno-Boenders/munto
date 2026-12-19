@@ -1,6 +1,6 @@
 'use client';
 import { useEffect, useMemo, useState } from 'react';
-import Link from 'next/link';
+import { Link } from './navigation.jsx';
 import { addDaysIso, amountText, currencySign, fmtDate, fmtMoney, fmtMonth, fmtNumber, fmtShort, fmtTight, fmtWhole, niceStep, parseAmount, plural, tidy, txLink } from '@/lib/format.js';
 import { balanceNow, DEFAULT_INFLATION, extraNeeded, monthlyDeposit, monthsToGoal, project, projectEach, returnOf } from '@/lib/savings.js';
 import { api, useApp } from './app.jsx';

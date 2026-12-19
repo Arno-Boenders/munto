@@ -1,7 +1,7 @@
 'use client';
 import { useEffect, useMemo, useState } from 'react';
 import { amountText, currencySign, fmtDate, fmtMoney, fmtMonth, fmtShort, fmtTight, niceStep, parseAmount, plural, tidy, txLink } from '@/lib/format.js';
-import Link from 'next/link';
+import { Link } from './navigation.jsx';
 import { api, tipHandlers, useApp } from './app.jsx';
 import { CategoryChip, Icon, Money, SaveBar, Segmented, Swatch, usePref, useWidth } from './ui.jsx';
 import { BarChart } from './charts.jsx';

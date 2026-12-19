@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 import { daysUntil, fmtDate, fmtIban, plural, tidy } from '@/lib/format.js';
 import { api, useApp } from './app.jsx';
 import { Icon, Jar, Money, Swatch, SyncButton } from './ui.jsx';
+import { Skel } from './loading.jsx';
 import { ImportPanel } from './importer.jsx';
 
 const isCsv = (a) => a.uid.startsWith('csv-'); // imported from a CSV export (see src/csvimport.js)
@@ -11,6 +12,7 @@ export function Accounts({ accounts, connect = false, importing: startImport = f
   const { config } = useApp();
   const linkedBanks = [...new Set(accounts.filter((a) => !a.uid.startsWith('sample-') && !isCsv(a)).map((a) => a.bank))];
   const [log, setLog] = useState(null);
+  const [syncing, setSyncing] = useState(false);
   const [linking, setLinking] = useState(connect ? '' : null); // null, or the bank to preselect ('' for none)
   const [importing, setImporting] = useState(startImport ? {} : null); // null, or { preset } for an account imported before
   return (
@@ -20,7 +22,7 @@ export function Accounts({ accounts, connect = false, importing: startImport = f
         <div className="sync-row">
           <button className="btn" type="button" onClick={() => { setImporting(null); setLinking(''); }}><Icon name="bank" />Connect a bank</button>
           <button className="btn" type="button" onClick={() => { setLinking(null); setImporting({}); }}>Import a CSV</button>
-          <SyncButton onOutput={setLog} />
+          <SyncButton onOutput={setLog} onBusy={setSyncing} />
         </div>
       </div>
       {linking != null ? <LinkPanel preselect={linking} linkedBanks={linkedBanks} onClose={() => setLinking(null)} /> : null}
@@ -74,7 +76,9 @@ export function Accounts({ accounts, connect = false, importing: startImport = f
             <button className="btn" type="button" onClick={() => setImporting({})}>Import a CSV</button>
           </div></div>
       ) : null}
-      {log != null ? <pre className="log">{log}</pre> : null}
+      {/* While it syncs, the log's place waits for it. */}
+      {syncing ? <pre className="log skeleton" aria-hidden="true">{['70%', '45%', '60%', '35%'].map((w) => <Skel key={w} w={w} />)}</pre>
+        : log != null ? <pre className="log">{log}</pre> : null}
     </div>
   );
 }

@@ -3,11 +3,12 @@
 // a time, in a page of its own without the menu. The same steps stay on the Settings page (and the Pots page)
 // for later changes.
 import { useEffect, useRef, useState } from 'react';
-import Link from 'next/link';
+import { Link } from './navigation.jsx';
 import { fmtMoney, plural, tidy } from '@/lib/format.js';
 import { countryName } from '@/lib/money.js';
 import { api, useApp } from './app.jsx';
-import { BrandMark, Icon, Spinner } from './ui.jsx';
+import { BrandMark, Icon } from './ui.jsx';
+import { PotRowsSkeleton } from './loading.jsx';
 import { PotForm, PotRow, SwitchesSummary } from './pots.jsx';
 import { AiStep, CurrencyWarning, EnableBankingStep, MoneyFields, useMoneyDraft } from './setup.jsx';
 import { RestoreForm } from './backups.jsx';
@@ -304,24 +305,27 @@ export function Welcome({ state: initialState, income: initialIncome }) {
 // only marks the change: the row says so, and Next makes them all.
 function PotsStep({ pots, marks, changes, onMark, onUndo, onCreated }) {
   const [creating, setCreating] = useState(false);
-  if (!pots) return <p className="sub welcome-loading"><Spinner /> Loading your pots…</p>;
-  const counts = pots.some((p) => p.payments > 0); // no payments yet (the bank step was skipped): no counts
+  const counts = pots?.some((p) => p.payments > 0); // no payments yet (the bank step was skipped): no counts
   return (
     <div className="welcome-body welcome-pots">
       <div className="welcome-pots-head">
         <p>Every payment goes into a pot. Switch off the ones you won’t use, or make your own. You can change this later under Pots.</p>
-        <button className="btn btn-sm" type="button" onClick={() => setCreating(true)}><Icon name="plus" />New pot</button>
+        <button className="btn btn-sm" type="button" disabled={!pots} onClick={() => setCreating(true)}><Icon name="plus" />New pot</button>
       </div>
-      <ul className="pot-rows">
-        {pots.map((p) => {
-          const on = Object.hasOwn(marks, p.name) ? marks[p.name] : p.on;
-          return (
-            <PotRow key={p.name} pot={p} on={on} counts={counts} onSwitch={() => onMark(p)}
-              lines={[{ text: p.payees?.length ? p.payees.map(tidy).join(', ') : null },
-                { text: on === p.on ? null : on ? 'Comes on when you press Next' : 'Goes off when you press Next', strong: true }]} />
-          );
-        })}
-      </ul>
+      <p className="visually-hidden" role="status">{pots ? '' : 'Loading your pots…'}</p>
+      {/* Loading: the list's shape, so nothing jumps when the pots arrive. */}
+      {!pots ? <PotRowsSkeleton n={8} /> : (
+        <ul className="pot-rows">
+          {pots.map((p) => {
+            const on = Object.hasOwn(marks, p.name) ? marks[p.name] : p.on;
+            return (
+              <PotRow key={p.name} pot={p} on={on} counts={counts} onSwitch={() => onMark(p)}
+                lines={[{ text: p.payees?.length ? p.payees.map(tidy).join(', ') : null },
+                  { text: on === p.on ? null : on ? 'Comes on when you press Next' : 'Goes off when you press Next', strong: true }]} />
+            );
+          })}
+        </ul>
+      )}
       <p className="welcome-pots-marked" aria-live="polite">
         {changes.length ? <>{`${plural(changes.length, 'change')}, made when you press Next. `}<button className="link-btn" type="button" onClick={onUndo}>Undo</button></> : null}
       </p>

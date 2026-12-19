@@ -7,6 +7,7 @@ import { useRouter } from 'next/navigation';
 import { errorText } from '@/lib/errors.js';
 import { setPotLooks } from '@/lib/look.js';
 import { setMoneyStyle } from '@/lib/format.js';
+import { useNav } from './navigation.jsx';
 
 export async function api(path, { method = 'GET', body } = {}) {
   let res;
@@ -34,7 +35,14 @@ export function AppProvider({ config, uncategorised, children }) {
   // The home currency and number style for every amount (lib/format.js), the same way: the server's render
   // and the browser's start from the same config, and a refresh after a change in Settings brings the new one.
   setMoneyStyle(config);
-  const router = useRouter();
+  // router.push and .replace go through the page change in components/navigation.jsx (dim, line, skeleton).
+  const nextRouter = useRouter();
+  const { go } = useNav();
+  const router = useMemo(() => ({
+    ...nextRouter,
+    push: (href, options) => go(href, options),
+    replace: (href, options) => go(href, { ...options, replace: true }),
+  }), [nextRouter, go]);
   const [toastState, setToast] = useState(null); // { message, action, id }
   const toastTimer = useRef();
   const [tipState, setTip] = useState(null); // { title, rows, x, y }

@@ -1,5 +1,5 @@
 'use client';
-import Link from 'next/link';
+import { Link } from './navigation.jsx';
 import { look } from '@/lib/look.js';
 import { fmtDate, fmtMoney, fmtPeriod, plural, tidy, txLink } from '@/lib/format.js';
 import { useApp } from './app.jsx';

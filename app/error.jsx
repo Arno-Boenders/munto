@@ -1,7 +1,7 @@
 'use client'; // error boundaries are client components
 // A page that crashed: the nav stays, and instead of a blank screen or a stack trace you get what happened
 // and two ways on. The full error is in the console (and the terminal running Munto).
-import Link from 'next/link';
+import { Link } from '@/components/navigation.jsx';
 import { useEffect } from 'react';
 import { Jar } from '@/components/ui.jsx';
 
