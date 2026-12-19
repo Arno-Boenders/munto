@@ -1,6 +1,6 @@
 'use client';
 import { useEffect, useState } from 'react';
-import Link from 'next/link';
+import { Link } from './navigation.jsx';
 import { amountText, currencySign, fmtDate, fmtMoney, fmtShort, parseAmount, plural, tidy, txLink } from '@/lib/format.js';
 import { api, useApp } from './app.jsx';
 import { CategoryChip, Icon, Jar, Money, Segmented, Swatch } from './ui.jsx';

@@ -1,10 +1,11 @@
 'use client';
-import { useState } from 'react';
-import Link from 'next/link';
+import { ViewTransition, startTransition, useState } from 'react';
+import { Link } from './navigation.jsx';
 import { look } from '@/lib/look.js';
 import { fmtDate, fmtMoney, fmtWhole, plural, tidy, txLink } from '@/lib/format.js';
 import { api, useApp } from './app.jsx';
-import { Icon, Jar, Money, Segmented, Spinner } from './ui.jsx';
+import { Icon, Jar, Money, Segmented } from './ui.jsx';
+import { Skel } from './loading.jsx';
 
 const whole = (cents) => fmtWhole(Math.round(cents / 100) * 100);
 const exact = (cents) => fmtMoney(cents);
@@ -66,10 +67,13 @@ export function Cut({ data }) {
       refresh();
     } catch (err) { toast(err.message); }
   }
+  // While it thinks, each tip keeps a place for its advice. The answer lands in a transition, so the tips
+  // glide into the AI's order and their new size instead of jumping (Tip's <ViewTransition>).
   async function askClaude() {
     setAiBusy(true); setAiError(null);
-    try { setAi(await api('/api/insights/ai', { method: 'POST', body: {} })); } catch (err) { setAiError(err.message); }
-    setAiBusy(false);
+    let answer = null;
+    try { answer = await api('/api/insights/ai', { method: 'POST', body: {} }); } catch (err) { setAiError(err.message); }
+    startTransition(() => { if (answer) setAi(answer); setAiBusy(false); });
   }
 
   return (
@@ -96,11 +100,12 @@ export function Cut({ data }) {
       </section>
 
       <div className={`ai-bar budget-ai${config.aiConfigured ? '' : ' is-quiet'}`} role="region" aria-label="AI tips">
-        <span className="ai-mark">{aiBusy ? <Spinner /> : <Icon name="sparkle" />}</span>
+        <span className="ai-mark"><Icon name="sparkle" /></span>
         {!config.aiConfigured ? (
           <div className="ai-text"><strong>Ranked by yearly amount</strong><p>Choose an AI under <Link href="/settings">Settings</Link> to have it rank these by what’s most worth doing, with a concrete tip for each.</p></div>
         ) : aiBusy ? (
-          <div className="ai-text"><strong>{`${aiName} is looking at your tips…`}</strong><p>Only merchant and pot names with their amounts are sent. No descriptions, IBANs or other transactions.</p></div>
+          <><div className="ai-text"><strong>{`${aiName} is looking at your tips…`}</strong><p>Only merchant and pot names with their amounts are sent. No descriptions, IBANs or other transactions.</p></div>
+            <button className={`btn ${ai ? 'btn-sm' : 'btn-need'} is-busy`} type="button" disabled><Icon name="sparkle" />Ranking…</button></>
         ) : aiError ? (
           <><div className="ai-text"><strong>AI tips aren’t available right now</strong><p>{aiError}</p></div>
             <button className="btn btn-sm" type="button" onClick={askClaude}>Try again</button></>
@@ -117,8 +122,12 @@ export function Cut({ data }) {
         <>
           <Segmented className="cut-filters" label="Show" value={filter} onChange={setFilter}
             options={FILTERS.filter(([k]) => k === 'all' || counts[k]).map(([k, l]) => [k, `${l} ${counts[k]}`])} />
-          <ul className="cut-list">
-            {shown.map((i) => <Tip key={i.id} i={i} ai={rank.get(i.id)} aiName={aiName} setStatus={setStatus} />)}
+          <ul className="cut-list" aria-busy={aiBusy || undefined}>
+            {shown.map((i) => (
+              <ViewTransition key={i.id} update="list-move" default="none">
+                <Tip i={i} ai={rank.get(i.id)} aiName={aiName} waiting={aiBusy} setStatus={setStatus} />
+              </ViewTransition>
+            ))}
           </ul>
         </>
       ) : (
@@ -150,7 +159,7 @@ export function Cut({ data }) {
   );
 }
 
-function Tip({ i, ai, aiName, setStatus }) {
+function Tip({ i, ai, aiName, waiting, setStatus }) {
   const d = describe(i);
   const l = look(i.category);
   const cancelling = i.status === 'cancelling';
@@ -168,7 +177,8 @@ function Tip({ i, ai, aiName, setStatus }) {
           {ai ? <span className="cut-rank" title={`${aiName}’s ranking`}>{`#${ai.n + 1}`}</span> : null}
         </div>
         <p className="cut-text">{text}</p>
-        {ai?.tip ? <p className="cut-ai"><Icon name="sparkle" />{ai.tip}{ai.monthlyEuros ? <b>{` ≈ ${fmtWhole(ai.monthlyEuros * 100)} a month`}</b> : null}</p> : null}
+        {waiting ? <p className="cut-ai is-waiting" aria-hidden="true"><Skel w="70%" /></p>
+          : ai?.tip ? <p className="cut-ai"><Icon name="sparkle" />{ai.tip}{ai.monthlyEuros ? <b>{` ≈ ${fmtWhole(ai.monthlyEuros * 100)} a month`}</b> : null}</p> : null}
         {cancelling ? (
           <p className={`cut-follow${i.chargedSince ? ' is-over' : ''}`}>
             {i.chargedSince ? `You said you’d cancel on ${fmtDate(i.statusAt)}, but it was charged again on ${fmtDate(i.chargedSince)}.`

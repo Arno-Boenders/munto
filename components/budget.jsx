@@ -1,10 +1,11 @@
 'use client';
 import { useEffect, useMemo, useState } from 'react';
-import Link from 'next/link';
+import { Link } from './navigation.jsx';
 import { look } from '@/lib/look.js';
 import { amountText, currencySign, fmtMoney, fmtMonth, fmtWhole, parseAmount, plural, txLink } from '@/lib/format.js';
 import { api, tipHandlers, useApp } from './app.jsx';
-import { Icon, Jar, Money, SaveBar, Swatch, useWidth } from './ui.jsx';
+import { Icon, Jar, Money, PotJar, SaveBar, Swatch, useWidth } from './ui.jsx';
+import { Skel } from './loading.jsx';
 import { fitToRule } from '@/lib/budget.js';
 import { Funds } from './funds.jsx';
 import { LookBack } from './lookback.jsx';
@@ -128,15 +129,18 @@ export function Budget({ data }) {
             <button className="btn btn-sm" type="button" onClick={fillAll} disabled={aiBusy}><Icon name="check" />{ai ? `Use all of ${aiName}’s` : 'Fill in all suggestions'}</button>
           </div>
         </div>
-        {ai || aiError ? (
+        {/* While the AI thinks, its summary and each pot's suggestion keep their places. */}
+        {aiBusy ? (
+          <p className="budget-ai-note is-waiting" aria-hidden="true"><Skel w="60%" /></p>
+        ) : ai || aiError ? (
           <p className={`budget-ai-note${aiError ? ' is-error' : ''}`}><Icon name="sparkle" />{aiError ? `${aiName} isn’t available right now: ${aiError}` : ai.summary}</p>
         ) : null}
         <div className="budget-head" aria-hidden="true">
           <span>Pot</span><span>History</span><span>Typical</span><span>Suggested</span><span>Budget a month</span>
         </div>
-        <ul className="budget-list">
+        <ul className="budget-list" aria-busy={aiBusy || undefined}>
           {data.pots.map((e) => (
-            <Row key={e.category} e={e} months={data.months} fund={data.funds.find((f) => f.category === e.category)} value={values[e.category] ?? ''} suggestion={suggestionOf(e)}
+            <Row key={e.category} e={e} months={data.months} fund={data.funds.find((f) => f.category === e.category)} value={values[e.category] ?? ''} suggestion={suggestionOf(e)} waiting={aiBusy}
               onChange={(v) => setValues((x) => ({ ...x, [e.category]: v }))} invalid={invalid.includes(e)}
               group={groups[e.category]} onGroup={(g) => setGroups((x) => ({ ...x, [e.category]: g }))} />
           ))}
@@ -267,7 +271,7 @@ function TrackRow({ e, budget, fund, onBudget }) {
     <li className="track-row" style={{ '--c': l.color }}>
       <Link className="track-name" href={txLink({ category: e.category })}><Swatch category={e.category} size="sm" /><span>{l.label}</span></Link>
       <span className="track-amounts">{`${whole(e.spentNow)} of ${whole(budget)}`}</span>
-      <Jar fill={budget > 0 ? e.spentNow / budget : 1} over={left < 0} className="jar-mini" />
+      <PotJar category={e.category} fill={budget > 0 ? e.spentNow / budget : 1} over={left < 0} className="jar-mini" />
       <BudgetSlider label={l.label} spent={e.spentNow} budget={budget} scale={sliderScale(e)} onChange={onBudget} />
       <span className={`track-left${left < 0 ? ' is-over' : ''}`}>
         {left >= 0 ? `${whole(left)} left` : `${whole(-left)} over`}
@@ -290,7 +294,7 @@ function BillRow({ e }) {
   );
 }
 
-function Row({ e, months, fund, value, suggestion, onChange, invalid, group, onGroup }) {
+function Row({ e, months, fund, value, suggestion, waiting, onChange, invalid, group, onGroup }) {
   const { tip } = useApp();
   const l = look(e.category);
   const budget = value.trim() ? parseAmount(value) : null;
@@ -328,7 +332,9 @@ function Row({ e, months, fund, value, suggestion, onChange, invalid, group, onG
       </div>
       <div className="budget-suggest">
         <span className="m-label">Suggested</span>
-        {suggestion.cents != null ? (
+        {waiting ? (
+          <><span className="link-btn" aria-hidden="true"><Skel w="3.5em" /></span><span className="reason" aria-hidden="true"><Skel w="9em" /></span></>
+        ) : suggestion.cents != null ? (
           <>
             <button className="link-btn" type="button" onClick={() => onChange(toText(suggestion.cents))}
               aria-label={`Use the suggestion for ${l.label}: ${fmtMoney(suggestion.cents)}`}>

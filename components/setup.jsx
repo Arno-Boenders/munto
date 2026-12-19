@@ -1,10 +1,11 @@
 'use client';
 import { useEffect, useId, useState } from 'react';
-import Link from 'next/link';
+import { Link } from './navigation.jsx';
 import { fmtMoney, plural } from '@/lib/format.js';
 import { COUNTRIES as HOME_COUNTRIES, CURRENCIES, NUMBER_STYLES, currencyName, currencyUnit, isCountry, moneyFor } from '@/lib/money.js';
 import { api, useApp } from './app.jsx';
 import { Dialog, Icon } from './ui.jsx';
+import { Skel, SkelBlock } from './loading.jsx';
 import { Backups } from './backups.jsx';
 
 const CONTROL_PANEL = 'https://enablebanking.com/cp';
@@ -208,11 +209,13 @@ export function CurrencyWarning({ from, to, summary, onCancel, onConfirm }) {
       <div className="pot-form-foot">
         <span className="pot-form-spacer" />
         <button className="btn" type="button" onClick={onCancel} data-autofocus>Cancel</button>
-        <button className={`btn btn-ink${busy ? ' is-busy' : ''}`} type="button" disabled={busy} onClick={go}>{`Change to ${to}`}</button>
+        <button className={`btn btn-ink${busy ? ' is-busy' : ''}`} type="button" disabled={busy} onClick={go}>{busy ? 'Converting…' : `Change to ${to}`}</button>
       </div>
     </Dialog>
   );
 }
+
+const LOADING_CHOICES = [0, 1, 2, 3, 4, 5, 6]; // one per AI on offer, while they load
 
 const FEATURE_LIST = [
   ['trends', 'Trends', 'Spending pace, charts over the months, money in and the biggest spends'],
@@ -430,14 +433,29 @@ export function AiStep({ onSaved }) {
     setBusy(null);
   }
 
-  if (!status) return <p className="sub">Loading…</p>;
+  const intro = (
+    <p>Suggests pots, a budget and where to cut. It sees merchant names and amounts, and your pots with what you wrote
+      under “What goes in here?”, never your IBAN or balances. Nothing is saved until you approve it. Ollama keeps it all on this computer.</p>
+  );
+  // Loading: the choices' shape, so nothing jumps when they arrive.
+  if (!status) {
+    return (
+      <>
+        {intro}
+        <div className="ai-choices skeleton" aria-hidden="true">
+          {LOADING_CHOICES.map((i) => (
+            <span key={i} className="ai-choice"><SkelBlock w="13px" h="13px" round /><span><b><Skel w="6em" /></b><span><Skel w="11em" /></span></span></span>
+          ))}
+        </div>
+      </>
+    );
+  }
   const needsKey = p?.needsKey;
   const savedKey = status.keys[provider];
   const ready = !!provider && (provider === 'off' || (provider === 'claude-code' ? status.claudeCode : (!needsKey || key.trim() || savedKey) && model.trim()));
   return (
     <>
-      <p>Suggests pots, a budget and where to cut. It sees merchant names and amounts, and your pots with what you wrote
-        under “What goes in here?”, never your IBAN or balances. Nothing is saved until you approve it. Ollama keeps it all on this computer.</p>
+      {intro}
       <div className="ai-choices" role="radiogroup" aria-label="AI provider">
         {status.providers.map((x) => (
           <label key={x.id} className={`ai-choice${provider === x.id ? ' is-on' : ''}`}>

@@ -1,15 +1,18 @@
 'use client';
 import { useEffect, useRef, useState } from 'react';
+import { look } from '@/lib/look.js';
 import { fmtDay, fmtMoney, tidy, txLink } from '@/lib/format.js';
 import { useApp } from './app.jsx';
 import { PotPick, TransactionPanel, usePot } from './details.jsx';
-import { Converted, Icon, Jar, Money, MonthStepper, Segmented, Swatch, useKey } from './ui.jsx';
+import { Converted, Icon, Jar, Money, MonthStepper, PotJar, Segmented, Swatch, useKey } from './ui.jsx';
+import { jarOf } from './overview.jsx';
 
 const hasFilters = (f) => Boolean(f.month || f.category || f.q || f.direction || f.iban || f.day);
 
-export function Transactions({ filters, months, rows }) {
+export function Transactions({ filters, months, rows, pot }) {
   const { config, router } = useApp();
   const update = (changes) => router.push(txLink({ ...filters, ...changes }));
+  const jar = pot ? jarOf(pot) : null;
   const [q, setQ] = useState(filters.q);
   const searchTimer = useRef();
   const searchInput = useRef(null);
@@ -35,7 +38,11 @@ export function Transactions({ filters, months, rows }) {
     <div>
       <div className="page-head">
         <div className="page-head-left">
-          <h1>Transactions</h1>
+          <span className="tx-title">
+            {/* Filtered by a pot: its jar, the one on its card on the Overview. */}
+            {pot ? <PotJar category={pot.category} fill={jar.fill} usual={jar.usual} over={jar.over} className="jar-mini tx-jar" style={{ '--c': look(pot.category).color }} /> : null}
+            <h1>Transactions</h1>
+          </span>
           <MonthStepper months={months} month={filters.month} onPick={(month) => update({ month, day: '' })} allowAll />
         </div>
       </div>

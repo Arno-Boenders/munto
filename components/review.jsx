@@ -1,11 +1,12 @@
 'use client';
-import Link from 'next/link';
+import { Link } from './navigation.jsx';
 import { useEffect, useRef, useState } from 'react';
 import { cleanDesc, fmtIban, fmtMoney, plural, signed, tidy } from '@/lib/format.js';
 import { currencyUnit } from '@/lib/money.js';
 import { api, useApp } from './app.jsx';
 import { TransactionPanel, shortDate } from './details.jsx';
-import { CategoryChip, Icon, Jar, Money, Spinner, useKey } from './ui.jsx';
+import { CategoryChip, Icon, Jar, Money, useKey } from './ui.jsx';
+import { Skel, SkelBlock } from './loading.jsx';
 
 const PAGE = 20;
 
@@ -97,10 +98,12 @@ export function Review({ groups }) {
   if (!config.aiConfigured) {
     aiBar = <><span className="ai-mark is-quiet"><Icon name="sparkle" /></span><div className="ai-text"><strong>Let an AI pre-sort these</strong><MissingAiHelp /></div></>;
   } else if (aiLoading && waiting) {
+    // Accept all waits, busy, where it will be once the suggestions are in.
     aiBar = (
-      <><span className="ai-mark"><Spinner /></span>
+      <><span className="ai-mark"><Icon name="sparkle" /></span>
         <div className="ai-text"><strong>{`${config.aiName ?? 'AI'} is suggesting pots for ${plural(waiting, 'merchant')}…`}</strong>
-          <p>{`You can already sort them yourself. Only the names, ${config.aiSendsAmounts ? 'amounts ' : 'in or out '}and descriptions of these unsorted transactions are sent, to ${config.aiSentTo ?? 'the AI you chose'}.`}</p></div></>
+          <p>{`You can already sort them yourself. Only the names, ${config.aiSendsAmounts ? 'amounts ' : 'in or out '}and descriptions of these unsorted transactions are sent, to ${config.aiSentTo ?? 'the AI you chose'}.`}</p></div>
+        <button className="btn btn-need is-busy" type="button" disabled><Icon name="sparkle" />Suggesting…</button></>
     );
   } else if (!config.aiAuto && !suggested.length) {
     aiBar = (
@@ -131,7 +134,7 @@ export function Review({ groups }) {
   return (
     <div>
       {head}
-      <div className="ai-bar" role="region" aria-label="AI suggestions">{aiBar}</div>
+      <div className="ai-bar" role="region" aria-label="AI suggestions" aria-busy={(aiLoading && waiting > 0) || undefined}>{aiBar}</div>
       <div className="sort-list" ref={list}>
         {visible.slice(0, limit).map((g, i) => (
           <SortCard key={g.key} group={g} category={categoryOf(g)}
@@ -237,6 +240,8 @@ function SortCard({ group, category, onPick, onGone, setDone, onOpen }) {
   }
 
   const showSave = isTransfer || (category && (suggestion || keyed.current));
+  // The AI is still looking: its pot, its Accept and its reason will land here, so their places wait for them.
+  const looking = aiLoading && !suggestion && !category;
   return (
     <div className={`sort-slot${leaving ? ' is-leaving' : ''}`}>
       <article className="sort-card" aria-label={name} ref={card} inert={leaving || undefined}>
@@ -264,13 +269,13 @@ function SortCard({ group, category, onPick, onGone, setDone, onOpen }) {
               <button className={`btn btn-ink${saving ? ' is-busy' : ''}`} type="button" disabled={saving} onClick={() => save()}>
                 <Icon name="check" />{isTransfer || !suggestion || category !== suggestion.category ? 'Save' : 'Accept'}
               </button>
-            ) : null}
+            ) : looking ? <SkelBlock w="100px" h="36px" round /> : null}
             <button className="btn btn-ghost" type="button" onClick={skipIt}>Skip</button>
           </div>
           {suggestion ? (
             <div className="sort-reason"><span className="ai-mark"><Icon name="sparkle" />Suggested</span>{' · '}{suggestion.reason || suggestion.category}</div>
-          ) : aiLoading && !category ? (
-            <div className="sort-reason is-waiting"><Spinner />Looking for a pot…</div>
+          ) : looking ? (
+            <div className="sort-reason is-waiting"><span className="visually-hidden">Looking for a pot…</span><Skel w="16em" /></div>
           ) : null}
           {incoming ? <div className="hint">Paid back? Pick the pot it was for.</div> : null}
           {isTransfer ? (

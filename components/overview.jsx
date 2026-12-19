@@ -1,10 +1,10 @@
 'use client';
 import { useState } from 'react';
-import Link from 'next/link';
+import { Link } from './navigation.jsx';
 import { look } from '@/lib/look.js';
 import { fmtDate, fmtMoney, fmtMonth, fmtNumber, fmtPeriod, fmtWhole, plural, signed, tidy, txLink } from '@/lib/format.js';
 import { api, useApp } from './app.jsx';
-import { Icon, Jar, Money, MonthStepper, Swatch, SyncButton, useGrown } from './ui.jsx';
+import { Icon, Jar, Money, MonthStepper, PotJar, Swatch, SyncButton, useGrown } from './ui.jsx';
 import { LookBackPrompt } from './lookback.jsx';
 import { PotForm } from './pots.jsx';
 
@@ -191,17 +191,28 @@ function PotGrid({ items, render, keyOf }) {
   );
 }
 
-function PotCard({ e, month, grown, focus }) {
-  const l = look(e.category);
-  const unsorted = !e.category;
+// A pot's jar: how full it is and whether it's over. The same on its card and in the Transactions header.
+export function jarOf(e) {
   // Against the budget if there is one, otherwise the usual.
-  const hasBudget = e.budget != null && !unsorted;
+  const hasBudget = e.budget != null && !!e.category;
   const target = hasBudget ? e.budget : e.usual;
   // A fund can also spend what earlier months carried in, so the jar holds budget + carried.
   const room = e.fund ? target + Math.max(0, e.fund.carried) : target;
+  return {
+    hasBudget,
+    over: e.fund ? e.fund.balance < 0 : hasBudget && e.net > e.budget,
+    fill: room > 0 ? e.net / room : e.net > 0 ? 1 : 0,
+    usual: hasBudget && e.usual > 0 ? e.usual / room : null,
+  };
+}
+
+function PotCard({ e, month, grown, focus }) {
+  const l = look(e.category);
+  const unsorted = !e.category;
+  const jar = jarOf(e);
+  const { hasBudget, over: overBudget } = jar;
   const diff = e.usual > 0 ? Math.round(((e.net - e.usual) / e.usual) * 100) : null;
   const aboveUsual = diff != null && diff > 15;
-  const overBudget = e.fund ? e.fund.balance < 0 : hasBudget && e.net > e.budget;
   const label = `${l.label}${overBudget ? ', over budget' : ''}: ${fmtMoney(e.net)} net${e.back ? `, ${fmtMoney(e.back)} paid back` : ''}${diff != null ? `, ${Math.abs(diff)}% ${diff >= 0 ? 'above' : 'below'} usual` : ''}`;
   const usualText = diff == null ? 'no usual yet'
     : diff === 0 ? 'right on usual'
@@ -223,8 +234,7 @@ function PotCard({ e, month, grown, focus }) {
     <Link className={`pot${overBudget ? ' is-over' : ''}${focus.active ? ' is-focus' : ''}`}
       href={txLink({ month, category: e.category })} style={{ '--c': l.color }} {...focus.handlers} aria-label={label}>
       <div className="pot-name"><Swatch category={e.category} size="sm" /><span>{l.label}</span></div>
-      <Jar fill={room > 0 ? e.net / room : e.net > 0 ? 1 : 0} usual={hasBudget && e.usual > 0 ? e.usual / room : null}
-        usualText={`usual ${fmtWhole(e.usual)}`} over={overBudget} grown={grown} />
+      <PotJar category={e.category} fill={jar.fill} usual={jar.usual} usualText={`usual ${fmtWhole(e.usual)}`} over={overBudget} grown={grown} />
       {left != null ? (
         <div className={`pot-amt${left < 0 ? ' is-over' : ''}`}>
           <Money cents={left} sign={left < 0} />
