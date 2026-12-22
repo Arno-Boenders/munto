@@ -4,6 +4,7 @@ import { fmtIban, fmtMoney, parseAmount, ruleWords } from '@/lib/format.js';
 import { currencyUnit } from '@/lib/money.js';
 import { api, useApp } from './app.jsx';
 import { Dot, Icon, Swatch } from './ui.jsx';
+import { potName } from '@/lib/i18n.js';
 
 export function Rules() {
   const { config, toast, refresh } = useApp();
@@ -60,8 +61,8 @@ export function Rules() {
                 {r.amountCents != null ? <span className="sub">{`only ${fmtMoney(r.amountCents, r.currency)}`}</span> : null}
               </span>
               <span className={`rule-dir sub${r.direction ? '' : ' is-both'}`}>{r.direction === 'in' ? 'Money in' : r.direction === 'out' ? 'Money out' : 'In and out'}</span>
-              <span className="cat-inline rule-pot"><Dot category={r.category} />{r.category}
-                {off.has(r.category) ? <span className="rule-off" title={`${r.category} is switched off under Pots: this rule sorts nothing until it’s on again`}>off</span> : null}</span>
+              <span className="cat-inline rule-pot"><Dot category={r.category} />{potName(r.category)}
+                {off.has(r.category) ? <span className="rule-off" title={`${potName(r.category)} is switched off under Pots: this rule sorts nothing until it’s on again`}>off</span> : null}</span>
               <button className="btn btn-ghost btn-sm rule-del" type="button" aria-label={`Delete rule ${i + 1}`} onClick={submit(async () => {
                 await api(`/api/rules/${i}`, { method: 'DELETE', body: {} });
                 toast(`Rule ${i + 1} deleted`, {

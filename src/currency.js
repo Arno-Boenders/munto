@@ -20,6 +20,7 @@ import { backup } from './backup.js';
 import { configPath, privateFile } from './paths.js';
 import { loadConfig, moneySettings, saveConfig, withMoneySettings, writeRules } from './categories.js';
 import { ECB_HISTORY, ECB_RECENT, fetchRates, latestFactor, rehome } from './rates.js';
+import { tr } from './i18n.js';
 
 const fail = (status, message) => { throw Object.assign(new Error(message), { status, expose: true }); };
 const isRecord = (x) => !!x && typeof x === 'object' && !Array.isArray(x);
@@ -102,12 +103,12 @@ export async function saveMoney(changes, { convert = false } = {}) {
     saveConfig(config);
     return moneySettings(config);
   }
-  if (!convert) fail(409, 'A new currency converts your amounts: confirm it first');
+  if (!convert) fail(409, tr('A new currency converts your amounts: confirm it first'));
   try {
     // The whole history when there are transactions to work out again (it ends with the latest day).
     await fetchRates(summary.transactions ? ECB_HISTORY : ECB_RECENT);
   } catch (err) {
-    fail(502, `Munto couldn’t get the exchange rates from the European Central Bank, so nothing changed (${err.message})`);
+    fail(502, tr('Munto couldn’t get the exchange rates from the European Central Bank, so nothing changed ({reason})', { reason: err.message }));
   }
   change(now.currency, changes);
   return moneySettings();
@@ -123,9 +124,9 @@ function change(from, changes) {
     const config = loadConfig();
     const before = readFileSync(path, 'utf8');
     const { now, next } = withMoneySettings(config, changes);
-    if (now.currency !== from) fail(409, 'The currency changed in the meantime. Look again, and save once more');
+    if (now.currency !== from) fail(409, tr('The currency changed in the meantime. Look again, and save once more'));
     const factor = latestFactor(from, next.currency);
-    if (!factor) fail(502, `The European Central Bank has no recent rate for ${from} and ${next.currency}, so nothing changed`);
+    if (!factor) fail(502, tr('The European Central Bank has no recent rate for {from} and {to}, so nothing changed', { from, to: next.currency }));
     backup('currency');
     rehome(from, next.currency);
     convertAmounts(config, from, next.currency, factor);

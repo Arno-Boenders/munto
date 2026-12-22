@@ -189,6 +189,19 @@ test('a backup from before conversion, made in pounds, counts its pounds (the po
   } finally { useHome(); }
 });
 
+test('the language travels in a backup; one Munto doesn’t speak is dropped', async () => {
+  const mine = JSON.parse(readFileSync(home.CONFIG_PATH, 'utf8'));
+  for (const [language, kept] of [['fr', true], ['de', false], [42, false]]) {
+    const empty = mkdtempSync(join(tmpdir(), 'munto-restore-'));
+    useFolder(empty);
+    try {
+      await b.restoreBundle(await b.seal({ 'budget.db': readFileSync(home.DB_PATH), 'categories.json': Buffer.from(JSON.stringify({ ...mine, language })) }, PASS), PASS);
+      const restored = JSON.parse(readFileSync(join(empty, 'categories.json'), 'utf8'));
+      assert.equal(restored.language, kept ? language : undefined, String(language));
+    } finally { useHome(); }
+  }
+});
+
 test('what a change of currency left in a backup is checked, and a database taken mid-change brings its own config', async () => {
   const mine = JSON.parse(readFileSync(home.CONFIG_PATH, 'utf8'));
   const config = {

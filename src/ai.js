@@ -17,15 +17,17 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { checkSecret, readSecret, saveSecret, where as keychainWhere } from './keychain.js';
 import { loadSettings, saveSettings } from './settings.js';
+import { msg } from '../lib/i18n.js';
+import { tr } from './i18n.js';
 
 export const PROVIDERS = {
-  'claude-code': { name: 'Claude Code', short: 'Claude', sentTo: 'Anthropic, through Claude Code on your Claude subscription', needsKey: false },
+  'claude-code': { name: 'Claude Code', short: 'Claude', sentTo: msg('Anthropic, through Claude Code on your Claude subscription'), needsKey: false },
   anthropic: { name: 'Claude API', short: 'Claude', sentTo: 'Anthropic', needsKey: true, keyHint: 'sk-ant-…', keysUrl: 'https://platform.claude.com/settings/keys' },
   openai: { name: 'OpenAI API (ChatGPT)', short: 'OpenAI', sentTo: 'OpenAI', needsKey: true, keyHint: 'sk-…', keysUrl: 'https://platform.openai.com/api-keys' },
   gemini: { name: 'Google Gemini API', short: 'Gemini', sentTo: 'Google', needsKey: true, keyHint: 'AIza…', keysUrl: 'https://aistudio.google.com/apikey' },
-  perplexity: { name: 'Perplexity API', short: 'Perplexity', sentTo: 'Perplexity, and the maker of the model you pick (e.g. Anthropic or OpenAI)', needsKey: true, keyHint: 'pplx-…', keysUrl: 'https://console.perplexity.ai/project/keys' },
-  ollama: { name: 'Ollama (on this computer)', short: 'Ollama', sentTo: 'nobody: the model runs on this computer', needsKey: false },
-  off: { name: 'Off', short: 'AI', sentTo: 'nobody', needsKey: false },
+  perplexity: { name: 'Perplexity API', short: 'Perplexity', sentTo: msg('Perplexity, and the maker of the model you pick (e.g. Anthropic or OpenAI)'), needsKey: true, keyHint: 'pplx-…', keysUrl: 'https://console.perplexity.ai/project/keys' },
+  ollama: { name: msg('Ollama (on this computer)'), short: 'Ollama', sentTo: msg('nobody: the model runs on this computer'), needsKey: false },
+  off: { name: msg('Off'), short: 'AI', sentTo: msg('nobody'), needsKey: false },
 };
 const OLLAMA = 'http://127.0.0.1:11434';
 const known = (provider) => typeof provider === 'string' && Object.hasOwn(PROVIDERS, provider);
@@ -35,10 +37,10 @@ const LOOPBACK = /^(localhost|127(\.\d{1,3}){3}|\[::1\])$/i;
 const PRIVATE = /^(10(\.\d{1,3}){3}|192\.168(\.\d{1,3}){2}|172\.(1[6-9]|2\d|3[01])(\.\d{1,3}){2}|[\w-]+\.local|\[f[cd][0-9a-f:]*\])$/i;
 export function checkOllamaUrl(address) {
   let url;
-  try { url = new URL(address); } catch { throw new Error('That isn’t a valid Ollama address, like http://127.0.0.1:11434'); }
-  if (!['http:', 'https:'].includes(url.protocol)) throw new Error('The Ollama address must start with http://');
-  if (url.username || url.password) throw new Error('The Ollama address can’t contain a name or password');
-  if (!LOOPBACK.test(url.hostname) && !PRIVATE.test(url.hostname)) throw new Error('Ollama has to run on this computer or your own network (like 192.168.x.x)');
+  try { url = new URL(address); } catch { throw new Error(tr('That isn’t a valid Ollama address, like http://127.0.0.1:11434')); }
+  if (!['http:', 'https:'].includes(url.protocol)) throw new Error(tr('The Ollama address must start with http://'));
+  if (url.username || url.password) throw new Error(tr('The Ollama address can’t contain a name or password'));
+  if (!LOOPBACK.test(url.hostname) && !PRIVATE.test(url.hostname)) throw new Error(tr('Ollama has to run on this computer or your own network (like 192.168.x.x)'));
   return url.origin;
 }
 const isLocal = (address) => { try { return LOOPBACK.test(new URL(address).hostname); } catch { return false; } };
@@ -154,15 +156,15 @@ export function aiConfigured(ai = aiSettings()) {
 export const aiName = (ai = aiSettings()) => PROVIDERS[ai.provider].short;
 
 export function aiMissingMessage(ai = aiSettings()) {
-  if (ai.provider === 'off') return 'AI is off. Turn it on under Settings → Sorting with AI.';
-  if (ai.provider === 'claude-code') return 'Claude Code was not found. Install it (claude.com/claude-code), run `claude` once to log in with your Claude subscription, then restart Munto. Or choose another AI under Settings.';
-  if (!ai.key) return `Add your ${PROVIDERS[ai.provider].name} key under Settings → Sorting with AI.`;
-  return 'Pick a model under Settings → Sorting with AI.';
+  if (ai.provider === 'off') return tr('AI is off. Turn it on under Settings → Sorting with AI.');
+  if (ai.provider === 'claude-code') return tr('Claude Code was not found. Install it (claude.com/claude-code), run `claude` once to log in with your Claude subscription, then restart Munto. Or choose another AI under Settings.');
+  if (!ai.key) return tr('Add your {provider} key under Settings → Sorting with AI.', { provider: PROVIDERS[ai.provider].name });
+  return tr('Pick a model under Settings → Sorting with AI.');
 }
 
 // Saves the choice. A key is only replaced when a new one is given, and goes into the keychain (see above).
 export function saveAi({ provider, model, key, ollamaUrl, sendAmounts, auto }) {
-  if (!known(provider)) throw new Error('Unknown AI provider');
+  if (!known(provider)) throw new Error(tr('Unknown AI provider'));
   const newKey = key && PROVIDERS[provider].needsKey ? String(key).trim() : null;
   if (newKey) checkSecret(newKey);
   const settings = loadSettings();
@@ -198,9 +200,9 @@ export function aiStatus() {
     keychain: keychainWhere(),
     models: s.models ?? {},
     providers: Object.entries(PROVIDERS).map(([id, p]) => ({
-      id, name: p.name, needsKey: p.needsKey, keyHint: p.keyHint ?? null, keysUrl: p.keysUrl ?? null,
+      id, name: tr(p.name), needsKey: p.needsKey, keyHint: p.keyHint ?? null, keysUrl: p.keysUrl ?? null,
       // Ollama on another computer of yours: say which one, not "nobody".
-      sentTo: id === 'ollama' && !isLocal(ai.ollamaUrl) ? `your computer at ${new URL(ai.ollamaUrl).host}, through Ollama` : p.sentTo,
+      sentTo: id === 'ollama' && !isLocal(ai.ollamaUrl) ? tr('your computer at {host}, through Ollama', { host: new URL(ai.ollamaUrl).host }) : tr(p.sentTo),
     })),
   };
 }
@@ -221,7 +223,7 @@ export function plainSchema(schema) {
 }
 
 const parseJson = (text, who) => {
-  try { return JSON.parse(String(text ?? '').trim().replace(/^```(?:json)?\s*|\s*```$/g, '')); } catch { throw new Error(`${who} didn’t answer in the expected format`); }
+  try { return JSON.parse(String(text ?? '').trim().replace(/^```(?:json)?\s*|\s*```$/g, '')); } catch { throw new Error(tr('{who} didn’t answer in the expected format', { who })); }
 };
 
 async function readJson(res, who) {
@@ -249,7 +251,7 @@ function viaClaudeCode(prompt, { system, schema }, ai) {
     const child = spawn(/*turbopackIgnore: true*/ c.file, [...c.pre, ...args], { cwd: tmpdir(), env, stdio: ['pipe', 'pipe', 'pipe'] });
     let out = '';
     let err = '';
-    const timer = setTimeout(() => { child.kill(); reject(new Error('Claude took longer than 3 minutes')); }, 180_000);
+    const timer = setTimeout(() => { child.kill(); reject(new Error(tr('Claude took longer than 3 minutes'))); }, 180_000);
     child.stdout.on('data', (d) => { out += d; });
     child.stderr.on('data', (d) => { err += d; });
     child.on('error', (e) => { clearTimeout(timer); reject(e); });
@@ -279,8 +281,8 @@ async function viaAnthropic(prompt, { system, schema }, ai) {
   const response = FALLBACK_MODELS.has(ai.model)
     ? await client.beta.messages.create({ ...params, betas: ['server-side-fallback-2026-07-01'], fallbacks: 'default' })
     : await client.messages.create(params);
-  if (response.stop_reason === 'refusal') throw new Error('Claude declined to answer this one');
-  if (response.stop_reason === 'max_tokens') throw new Error('Claude’s answer was cut off: try again with fewer at a time');
+  if (response.stop_reason === 'refusal') throw new Error(tr('Claude declined to answer this one'));
+  if (response.stop_reason === 'max_tokens') throw new Error(tr('Claude’s answer was cut off: try again with fewer at a time'));
   const text = response.content.filter((b) => b.type === 'text').map((b) => b.text).join('');
   return parseJson(text, 'Claude');
 }
@@ -297,7 +299,7 @@ async function viaOpenAI(prompt, { system, schema }, ai) {
   });
   const json = await readJson(res, 'OpenAI');
   const message = json.choices?.[0]?.message;
-  if (message?.refusal) throw new Error('OpenAI declined to answer this one');
+  if (message?.refusal) throw new Error(tr('OpenAI declined to answer this one'));
   return parseJson(message?.content, 'OpenAI');
 }
 
@@ -352,7 +354,7 @@ const RUN = { 'claude-code': viaClaudeCode, anthropic: viaAnthropic, openai: via
 
 // Sends one prompt to the chosen AI and returns its answer, parsed. `ai` overrides the saved choice (Test).
 export async function runModel(prompt, { system, schema }, ai = aiSettings()) {
-  if (!known(ai.provider) || !Object.hasOwn(RUN, ai.provider) && ai.provider !== 'off') throw new Error('Unknown AI provider');
+  if (!known(ai.provider) || !Object.hasOwn(RUN, ai.provider) && ai.provider !== 'off') throw new Error(tr('Unknown AI provider'));
   if (ai.provider === 'ollama') ai = { ...ai, ollamaUrl: checkOllamaUrl(ai.ollamaUrl) };
   if (!aiConfigured(ai)) throw new Error(aiMissingMessage(ai));
   return RUN[ai.provider](prompt, { system, schema }, ai);
@@ -393,6 +395,6 @@ export async function testAi(ai) {
     system: 'You are a connection test. Answer with the JSON asked for.',
     schema: { type: 'object', properties: { ok: { type: 'boolean' } }, required: ['ok'], additionalProperties: false },
   }, ai);
-  if (answer?.ok !== true) throw new Error('It answered, but not as expected');
+  if (answer?.ok !== true) throw new Error(tr('It answered, but not as expected'));
   return true;
 }

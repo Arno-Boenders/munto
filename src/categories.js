@@ -13,6 +13,8 @@ import { dirname, join } from 'node:path';
 import { PROJECT, configPath, privateDir, privateFile } from './paths.js';
 import { db, settleJournal } from './db.js';
 import { DEFAULT_MONEY, isCountry, isCurrency, isNumberStyle } from '../lib/money.js';
+import { isLanguage } from '../lib/i18n.js';
+import { tr, trPot } from './i18n.js';
 
 if (process.env.NODE_TEST_CONTEXT && !process.env.CONFIG_PATH) throw new Error('Tests must set CONFIG_PATH (import test/fixture.js and await setup() first)');
 const CONFIG_PATH = configPath(); // the app's data folder (see paths.js), or CONFIG_PATH for tests
@@ -65,21 +67,31 @@ export function withMoneySettings(config, changes) {
   const now = moneySettings(config);
   const next = { ...now };
   if ('country' in changes) {
-    if (changes.country != null && !isCountry(changes.country)) throw badRequest('Pick a country from the list');
+    if (changes.country != null && !isCountry(changes.country)) throw badRequest(tr('Pick a country from the list'));
     next.country = changes.country ?? null;
   }
   if ('currency' in changes) {
-    if (!isCurrency(changes.currency)) throw badRequest('Pick a currency from the list');
+    if (!isCurrency(changes.currency)) throw badRequest(tr('Pick a currency from the list'));
     next.currency = changes.currency;
   }
   if ('locale' in changes) {
-    if (!isNumberStyle(changes.locale)) throw badRequest('Pick a number style from the list');
+    if (!isNumberStyle(changes.locale)) throw badRequest(tr('Pick a number style from the list'));
     next.locale = changes.locale;
   }
   if (next.country) config.country = next.country; else delete config.country;
   config.currency = next.currency;
   config.locale = next.locale;
   return { now, next };
+}
+
+// The language of the pages, the server's messages and the AI's answers (lib/i18n.js), chosen in the setup guide
+// or under Settings. A config without one stays in English.
+export function saveLanguage(language) {
+  if (!isLanguage(language)) throw badRequest(tr('Pick a language from the list'));
+  const config = loadConfig();
+  config.language = language;
+  saveConfig(config);
+  return { language };
 }
 
 // Pages you can switch off under Settings. A config from before there were features has them all on;
@@ -303,7 +315,7 @@ export const neverHad = (config, name) => !config.categories.includes(name) && !
 const RESERVED = new Set(['__proto__', 'constructor', 'prototype']);
 export function checkCategory(category) {
   if (typeof category !== 'string' || !category.trim() || category.length > 80 || RESERVED.has(category)) {
-    throw Object.assign(new Error('That isn’t a usable pot name'), { status: 400 });
+    throw Object.assign(new Error(tr('That isn’t a usable pot name')), { status: 400 });
   }
   return category;
 }
@@ -316,12 +328,12 @@ const badRequest = (message) => Object.assign(new Error(message), { status: 400,
 const TAKEN = new Set(['unsorted', '__none', '__new']); // Unsorted is "no pot"; the others are values in the pot menus
 export function checkNewPot(config, name) {
   checkCategory(name);
-  if (name !== name.trim() || name.length < 2) throw badRequest('A pot’s name needs 2 to 80 characters');
-  if (TAKEN.has(name.toLowerCase())) throw badRequest(`“${name}” is taken by Munto itself. Pick another name`);
+  if (name !== name.trim() || name.length < 2) throw badRequest(tr('A pot’s name needs 2 to 80 characters'));
+  if (TAKEN.has(name.toLowerCase())) throw badRequest(tr('“{name}” is taken by Munto itself. Pick another name', { name }));
   const off = switchedOffPots(config);
   const same = [...config.categories, ...off].find((c) => sameName(c, name));
-  if (same && off.includes(same)) throw badRequest(`${same} is switched off. Switch it on under Pots first`);
-  if (same) throw badRequest(`There’s already a pot called ${same}`);
+  if (same && off.includes(same)) throw badRequest(tr('{pot} is switched off. Switch it on under Pots first', { pot: trPot(same) }));
+  if (same) throw badRequest(tr('There’s already a pot called {pot}', { pot: trPot(same) }));
   return name;
 }
 
@@ -330,7 +342,7 @@ export function checkNewPot(config, name) {
 // starter rules: checkNewPot); an unknown one is added.
 function withCategory(config, category) {
   checkCategory(category);
-  if ((config.offPots ?? []).includes(category)) throw badRequest(`${category} is switched off. Switch it on under Pots first`);
+  if ((config.offPots ?? []).includes(category)) throw badRequest(tr('{pot} is switched off. Switch it on under Pots first', { pot: trPot(category) }));
   if (!config.categories.includes(category)) config.categories.push(checkNewPot(config, category));
   return config;
 }

@@ -1,11 +1,12 @@
 'use client';
 import { Link } from './navigation.jsx';
 import { look } from '@/lib/look.js';
-import { fmtDate, fmtMoney, fmtPeriod, plural, tidy, txLink } from '@/lib/format.js';
+import { fmtDate, fmtMoney, fmtPeriod, tidy, txLink } from '@/lib/format.js';
 import { useApp } from './app.jsx';
 import { Money, MonthStepper, Swatch } from './ui.jsx';
 import { PaceChart, Trends } from './charts.jsx';
 import { EmptyState } from './overview.jsx';
+import { potName, t } from '@/lib/i18n.js';
 
 // The month in detail: spending pace, the trend charts, where the money came from and the biggest spends.
 export function TrendsPage({ data }) {
@@ -67,7 +68,7 @@ function MoneyInPanel({ data }) {
           <ul className="lines">
             {incomeFrom.map((r) => (
               <Line key={r.who} who={r.who} cents={r.cents}
-                what={r.count > 1 ? plural(r.count, 'payment') : `paid ${fmtDate(r.lastDate)}`}
+                what={r.count > 1 ? t('{n} payment|{n} payments', { n: r.count }) : `paid ${fmtDate(r.lastDate)}`}
                 href={txLink({ month: data.month, q: r.who.toLowerCase(), direction: 'in' })} />
             ))}
           </ul>
@@ -79,7 +80,7 @@ function MoneyInPanel({ data }) {
           <ul className="lines">
             {paidBackFrom.map((r) => (
               <Line key={`${r.who}\u0000${r.category}`} who={r.who} cents={r.cents} category={r.category}
-                what={`into ${r.category}${r.count > 1 ? ` · ${r.count}×` : ''}`}
+                what={`into ${potName(r.category)}${r.count > 1 ? ` · ${r.count}×` : ''}`}
                 href={txLink({ month: data.month, category: r.category, direction: 'in' })} />
             ))}
           </ul>

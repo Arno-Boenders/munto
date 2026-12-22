@@ -3,9 +3,10 @@
 import { useState } from 'react';
 import { Link } from './navigation.jsx';
 import { look } from '@/lib/look.js';
-import { addDaysIso, avg, fmtDay, fmtMoney, fmtMonth, fmtShort, fmtTight, fmtWhole, niceStep, plural, previousMonth, signed, txLink } from '@/lib/format.js';
+import { addDaysIso, avg, fmtDay, fmtMoney, fmtMonth, fmtShort, fmtTight, fmtWhole, niceStep, previousMonth, signed, txLink, weekdays } from '@/lib/format.js';
 import { tipHandlers, useApp } from './app.jsx';
 import { Money, Segmented, usePref, useWidth } from './ui.jsx';
+import { t } from '@/lib/i18n.js';
 
 // Rounded so the server and the browser draw identical paths (trig can differ in the last digit).
 const r2 = (v) => Math.round(v * 100) / 100;
@@ -142,7 +143,7 @@ function inOutView(data, trend) {
   const done = finished(data, trend);
   return {
     legend: <><Key color="var(--in-fill)" label="In" /><Key color="var(--ink)" label="Spent" /></>,
-    note: <>{`${plural(done.length, 'month')} · on average `}<b className="is-in">{fmtMoney(avg(done.map((t) => t.income - t.oneOff)))}</b>{done.some((t) => t.oneOff) ? ' regular income, ' : ' in, '}
+    note: <>{`${t('{n} month|{n} months', { n: done.length })} · on average `}<b className="is-in">{fmtMoney(avg(done.map((t) => t.income - t.oneOff)))}</b>{done.some((t) => t.oneOff) ? ' regular income, ' : ' in, '}
       <b>{fmtMoney(avg(done.map((t) => t.spent)))}</b>{' spent'}{done.length < trend.length ? ' (finished months)' : ''}</>,
     chart: <BarChart trend={trend} month={data.month} aria="Money in and spent per month"
       series={[{ label: 'In', color: 'var(--in-fill)', value: (t) => t.income }, { label: 'Spent', color: 'var(--ink)', value: (t) => t.spent }]}
@@ -159,7 +160,7 @@ function savedView(data, trend) {
   return {
     legend: <><Key color="var(--in-fill)" label="Saved" /><Key color="var(--ink)" label="Left" /><Key color="var(--over-fill)" label="Short" /></>,
     note: rate == null ? 'No income in these months yet.'
-      : <><b className="is-in">{`${rate}%`}</b>{` of income saved over the last ${plural(done.length, 'finished month')} · `}<b>{fmtMoney(avg(done.map((t) => t.saved)))}</b>{' a month'}</>,
+      : <><b className="is-in">{`${rate}%`}</b>{` of income saved over the last ${t('{n} finished month|{n} finished months', { n: done.length })} · `}<b>{fmtMoney(avg(done.map((t) => t.saved)))}</b>{' a month'}</>,
     chart: <BarChart trend={trend} month={data.month} aria="Saved and left over per month"
       series={[{ label: 'Saved', color: 'var(--in-fill)', value: (t) => t.saved }, { label: 'Left', color: leftColor, value: (t) => t.left }]}
       tip={(t) => [
@@ -385,7 +386,7 @@ function Donut({ data, pieMode }) {
     ? [slices[focus].label, fmtMoney(slices[focus].value), `${pct(slices[focus].value)}%`]
     : pieMode === 'income'
       ? [`${monthName} income`, fmtMoney(totals.income), totals.left < 0 ? `${fmtMoney(-totals.left)} short` : `${pct(Math.max(0, totals.left))}% left`]
-      : [`Spent in ${monthName}`, fmtMoney(sum), plural(potCount, 'pot')];
+      : [`Spent in ${monthName}`, fmtMoney(sum), t('{n} pot|{n} pots', { n: potCount })];
   const hover = (i) => ({ onPointerEnter: () => setFocus(i), onPointerLeave: () => setFocus(null) });
 
   return (
@@ -445,7 +446,7 @@ function Calendar({ pace, perDay, max, biggest }) {
   const lead = (new Date(start + 'T00:00:00Z').getUTCDay() + 6) % 7; // Monday first
   return (
     <div className="cal" role="grid" aria-label={`Spending per day since ${fmtShort(start)}`}>
-      {['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map((d) => <span key={d} className="cal-dow" aria-hidden="true">{d}</span>)}
+      {weekdays().map((d) => <span key={d} className="cal-dow" aria-hidden="true">{d}</span>)}
       {Array.from({ length: lead }, (_, i) => <span key={`pad${i}`} className="cal-pad" />)}
       {Array.from({ length: days }, (_, i) => {
         const iso = addDaysIso(start, i);

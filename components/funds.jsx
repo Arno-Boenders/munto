@@ -2,9 +2,10 @@
 import { useState } from 'react';
 import { Link } from './navigation.jsx';
 import { look } from '@/lib/look.js';
-import { amountText, currencySign, fmtDate, fmtMoney, fmtMonth, fmtWhole, parseAmount, plural, txLink } from '@/lib/format.js';
+import { amountText, currencySign, fmtDate, fmtMoney, fmtMonth, fmtWhole, parseAmount, txLink } from '@/lib/format.js';
 import { api, tipHandlers, useApp } from './app.jsx';
 import { Icon, Money, Swatch } from './ui.jsx';
+import { potName } from '@/lib/i18n.js';
 
 const toText = (c) => (c === 0 ? '' : amountText(c));
 const whole = (cents) => fmtWhole(Math.round(cents / 100) * 100);
@@ -45,7 +46,7 @@ export function Funds({ data, budgetOf }) {
           {data.funds.map((f) => (
             <Fund key={f.category} f={f} open={open?.category === f.category ? open : null}
               onEdit={() => setOpen({ category: f.category, start: toText(f.startCents), editing: true })}
-              onStop={() => send({ category: f.category, stop: true }, `${f.category} is a normal pot again · its budget stays`)} />
+              onStop={() => send({ category: f.category, stop: true }, `${potName(f.category)} is a normal pot again · its budget stays`)} />
           ))}
         </ul>
       ) : <p className="empty-line">No funds yet.</p>}
@@ -55,10 +56,10 @@ export function Funds({ data, budgetOf }) {
           onSave={() => {
             const startCents = open.start.trim() ? parseAmount(open.start) : 0;
             if (startCents == null) return toast('Type what you already set aside, or leave it empty');
-            if (open.editing) return send({ category: open.category, startCents }, `${open.category}: start amount saved`);
+            if (open.editing) return send({ category: open.category, startCents }, `${potName(open.category)}: start amount saved`);
             const budgetCents = parseAmount(open.budget);
-            if (!(budgetCents > 0)) return toast(`Type how much goes into ${open.category} a month`);
-            send({ category: open.category, budgetCents, startCents }, `${open.category} is a fund now · ${whole(budgetCents)} goes in every payday`);
+            if (!(budgetCents > 0)) return toast(`Type how much goes into ${potName(open.category)} a month`);
+            send({ category: open.category, budgetCents, startCents }, `${potName(open.category)} is a fund now · ${whole(budgetCents)} goes in every payday`);
           }} />
       ) : null}
 
@@ -146,19 +147,19 @@ function FundForm({ open, setOpen, onSave, busy }) {
   const set = (k) => (ev) => setOpen({ ...open, [k]: ev.target.value });
   return (
     <form className="fund-form" onSubmit={(ev) => { ev.preventDefault(); onSave(); }}>
-      <b>{open.editing ? `Edit the ${open.category} fund` : `Make ${open.category} a fund`}</b>
+      <b>{open.editing ? `Edit the ${potName(open.category)} fund` : `Make ${potName(open.category)} a fund`}</b>
       {!open.editing ? (
         <label>
           <span>Goes in every payday</span>
           <span className="money-input"><span aria-hidden="true">{currencySign()}</span>
-            <input type="text" inputMode="decimal" value={open.budget} onChange={set('budget')} aria-label={`What goes into ${open.category} a month`} autoFocus />
+            <input type="text" inputMode="decimal" value={open.budget} onChange={set('budget')} aria-label={`What goes into ${potName(open.category)} a month`} autoFocus />
             <span className="per">a month</span></span>
         </label>
       ) : null}
       <label>
         <span>Already set aside for it</span>
         <span className="money-input"><span aria-hidden="true">{currencySign()}</span>
-          <input type="text" inputMode="decimal" placeholder="0" value={open.start} onChange={set('start')} aria-label={`Already set aside for ${open.category}`} autoFocus={open.editing} /></span>
+          <input type="text" inputMode="decimal" placeholder="0" value={open.start} onChange={set('start')} aria-label={`Already set aside for ${potName(open.category)}`} autoFocus={open.editing} /></span>
       </label>
       <p className="fund-form-note">
         {open.editing

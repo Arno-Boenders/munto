@@ -1,9 +1,10 @@
 'use client';
 import { useEffect, useState } from 'react';
 import { Link } from './navigation.jsx';
-import { amountText, currencySign, fmtDate, fmtMoney, fmtShort, parseAmount, plural, tidy, txLink } from '@/lib/format.js';
+import { amountText, currencySign, fmtDate, fmtMoney, fmtShort, parseAmount, tidy, txLink } from '@/lib/format.js';
 import { api, useApp } from './app.jsx';
 import { CategoryChip, Icon, Jar, Money, Segmented, Swatch } from './ui.jsx';
+import { t } from '@/lib/i18n.js';
 
 const EVERY = [['week', 'Week'], ['month', 'Month'], ['quarter', 'Quarter'], ['year', 'Year']];
 const EVERY_LABEL = { week: 'weekly', month: 'monthly', quarter: 'every 3 months', year: 'yearly' };
@@ -32,7 +33,7 @@ export function Subscriptions({ data }) {
 
       <div className="subs-top">
         <article className="tile">
-          <div className="tile-head"><span className="stamp">A month</span><span className="tile-target">{plural(data.list.length, 'cost')}</span></div>
+          <div className="tile-head"><span className="stamp">A month</span><span className="tile-target">{t('{n} cost|{n} costs', { n: data.list.length })}</span></div>
           <div className="tile-num"><Money cents={data.monthlyCents} /></div>
           <p className="tile-status">yearly ones spread over 12 months</p>
         </article>
@@ -114,7 +115,7 @@ function Row({ s, onEdit }) {
         <p className={`subs-status is-${status.tone}`}>{status.text}</p>
         {s.mixed ? (
           <p className="subs-status is-need">
-            {`“${s.match}” links ${plural(s.mixed.count, 'payment')} from ${fmtMoney(s.mixed.low)} to ${fmtMoney(s.mixed.high)}, so it’s probably more than ${s.name}. `}
+            {`“${s.match}” links ${t('{n} payment|{n} payments', { n: s.mixed.count })} from ${fmtMoney(s.mixed.low)} to ${fmtMoney(s.mixed.high)}, so it’s probably more than ${s.name}. `}
             <button className="link-btn" type="button" onClick={keepAmount}>
               {`Only link ${fmtMoney(s.amountCents)} payments${s.mixed.day ? ` around the ${ordinal(s.mixed.day)}` : ''}`}
             </button>
@@ -215,7 +216,7 @@ function Form({ draft, setDraft, onDone }) {
                 <button type="button" className={draft.match === r.match ? 'is-picked' : ''}
                   onClick={() => set({ match: r.match, name: draft.name || r.name, amount: draft.amount || toText(r.lastCents), category: draft.category || r.category || '' })}>
                   <b>{tidy(r.key)}</b>
-                  <span>{`${plural(r.count, 'payment')} · last ${fmtMoney(r.lastCents)} on ${fmtShort(r.lastDate)}`}</span>
+                  <span>{`${t('{n} payment|{n} payments', { n: r.count })} · last ${fmtMoney(r.lastCents)} on ${fmtShort(r.lastDate)}`}</span>
                 </button>
               </li>
             ))}
@@ -256,7 +257,7 @@ function Form({ draft, setDraft, onDone }) {
         {preview ? (
           <p className={`sub subs-preview${preview.count ? '' : ' is-empty'}`}>
             {preview.count
-              ? <>{`Links ${plural(preview.count, 'payment')}: `}{preview.charges.map((c) => `${fmtShort(c.date)} ${fmtMoney(c.cents)}`).join(' · ')}{preview.count > preview.charges.length ? ' …' : ''}</>
+              ? <>{`Links ${t('{n} payment|{n} payments', { n: preview.count })}: `}{preview.charges.map((c) => `${fmtShort(c.date)} ${fmtMoney(c.cents)}`).join(' · ')}{preview.count > preview.charges.length ? ' …' : ''}</>
               : 'No payments match yet. Check the amount or the day.'}
           </p>
         ) : null}

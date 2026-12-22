@@ -2,10 +2,11 @@
 import { ViewTransition, startTransition, useState } from 'react';
 import { Link } from './navigation.jsx';
 import { look } from '@/lib/look.js';
-import { fmtDate, fmtMoney, fmtWhole, plural, tidy, txLink } from '@/lib/format.js';
+import { fmtDate, fmtMoney, fmtWhole, tidy, txLink } from '@/lib/format.js';
 import { api, useApp } from './app.jsx';
 import { Icon, Jar, Money, Segmented } from './ui.jsx';
 import { Skel } from './loading.jsx';
+import { t } from '@/lib/i18n.js';
 
 const whole = (cents) => fmtWhole(Math.round(cents / 100) * 100);
 const exact = (cents) => fmtMoney(cents);
@@ -21,7 +22,7 @@ export function describe(i) {
   const name = i.kind === 'creep' || i.kind === 'want' ? look(i.category).label : i.byAmount ? tidy(i.key).split(' ')[0] : tidy(i.key);
   switch (i.kind) {
     case 'subscription':
-      return { name, title: `${name}: ${exact(i.amountCents)} a ${i.interval}`, text: `Charged every ${i.interval}${i.day ? ` around the ${i.day}${['th', 'st', 'nd', 'rd'][i.day % 10 > 3 || [11, 12, 13].includes(i.day) ? 0 : i.day % 10]}` : ''} since ${fmtDate(i.firstDate)} (${plural(i.count, 'time')}). ${i.byAmount ? 'Add it on Subscriptions to name it. ' : ''}Still worth it?`, yearly: 'a year' };
+      return { name, title: `${name}: ${exact(i.amountCents)} a ${i.interval}`, text: `Charged every ${i.interval}${i.day ? ` around the ${i.day}${['th', 'st', 'nd', 'rd'][i.day % 10 > 3 || [11, 12, 13].includes(i.day) ? 0 : i.day % 10]}` : ''} since ${fmtDate(i.firstDate)} (${t('{n} time|{n} times', { n: i.count })}). ${i.byAmount ? 'Add it on Subscriptions to name it. ' : ''}Still worth it?`, yearly: 'a year' };
     case 'price':
       return { name, title: `${name} got more expensive`, text: `From ${exact(i.fromCents)} to ${exact(i.amountCents)} a ${i.interval}, since ${fmtDate(i.since)}. Worth checking for a cheaper plan.`, yearly: 'extra a year' };
     case 'creep':
@@ -88,7 +89,7 @@ export function Cut({ data }) {
         <div>
           <span className="stamp">Up to</span>
           <div className="story-total"><Money cents={data.potentialCents} /></div>
-          <p className="story-fun">{`a year across ${plural(open.length - needs, 'tip')}, if you acted on all of them. Pick the ones that feel easy.`}
+          <p className="story-fun">{`a year across ${t('{n} tip|{n} tips', { n: open.length - needs })}, if you acted on all of them. Pick the ones that feel easy.`}
             {needs ? ` Fixed costs like rent and energy aren’t counted.` : ''}</p>
         </div>
         {data.wins.length ? (
@@ -137,7 +138,7 @@ export function Cut({ data }) {
       {done.length ? (
         <div className="cut-done">
           <button className="btn btn-sm pay-toggle" type="button" aria-expanded={showDone} onClick={() => setShowDone((v) => !v)}>
-            <Icon name="down" />{showDone ? 'Hide' : `${plural(done.length, 'tip')} you kept or hid`}
+            <Icon name="down" />{showDone ? 'Hide' : `${t('{n} tip|{n} tips', { n: done.length })} you kept or hid`}
           </button>
           {showDone ? (
             <ul className="cut-list is-done">

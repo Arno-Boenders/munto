@@ -4,28 +4,33 @@
 // for later changes.
 import { useEffect, useRef, useState } from 'react';
 import { Link } from './navigation.jsx';
-import { fmtMoney, plural, tidy } from '@/lib/format.js';
+import { fmtMoney, tidy } from '@/lib/format.js';
 import { countryName } from '@/lib/money.js';
 import { api, useApp } from './app.jsx';
-import { BrandMark, Icon } from './ui.jsx';
+import { LANGUAGES, isLanguage, msg, t } from '@/lib/i18n.js';
+import { BrandMark, Icon, rich } from './ui.jsx';
 import { PotRowsSkeleton } from './loading.jsx';
 import { PotForm, PotRow, SwitchesSummary } from './pots.jsx';
-import { AiStep, CurrencyWarning, EnableBankingStep, MoneyFields, useMoneyDraft } from './setup.jsx';
+import { AiStep, CurrencyWarning, EnableBankingStep, LanguageChoice, MoneyFields, useLanguage, useMoneyDraft } from './setup.jsx';
 import { RestoreForm } from './backups.jsx';
 import { LinkPanel } from './accounts.jsx';
 import { Expected, MonthStart, useIncomeDraft } from './income.jsx';
 
 // [key, label in the progress line, heading]
 const STEPS = [
-  ['welcome', null, 'Welcome to Munto'],
-  ['money', 'Country', 'Your country and currency'],
-  ['eb', 'Enable Banking', 'Your Enable Banking application'],
-  ['bank', 'Your bank', 'Connect your bank'],
-  ['pots', 'Pots', 'Choose your pots'],
-  ['income', 'Payday', 'Payday and income'],
-  ['ai', 'AI', 'Sorting with AI'],
-  ['done', null, 'You’re set up'],
+  ['welcome', null, msg('Welcome to Munto')],
+  ['language', msg('Language'), msg('Your language')],
+  ['money', msg('Country'), msg('Your country and currency')],
+  ['eb', 'Enable Banking', msg('Your Enable Banking application')],
+  ['bank', msg('Your bank'), msg('Connect your bank')],
+  ['pots', msg('Pots'), msg('Choose your pots')],
+  ['income', msg('Payday'), msg('Payday and income')],
+  ['ai', msg('AI'), msg('Sorting with AI')],
+  ['done', null, msg('You’re set up')],
 ];
+
+// The browser's first language Munto speaks, for a guide that never had one chosen.
+const browserLanguage = () => (navigator.languages ?? [navigator.language]).map((l) => l?.split('-')[0]?.toLowerCase()).find(isLanguage);
 
 export function Welcome({ state: initialState, income: initialIncome }) {
   const { toast, router, refresh, clearSuggestions } = useApp();
@@ -38,6 +43,15 @@ export function Welcome({ state: initialState, income: initialIncome }) {
   const at = STEPS.findIndex(([key]) => key === step);
   const incomeDraft = useIncomeDraft(income);
   const money = useMoneyDraft(state.money, { guess: true });
+  // The Language step starts from the browser's language until one is chosen; picking one saves it at once,
+  // and the guide changes with it.
+  const lang = useLanguage();
+  const [guess, setGuess] = useState(null);
+  useEffect(() => { if (!state.language) setGuess(browserLanguage() ?? null); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  const langDraft = state.language ? lang.language : guess ?? lang.language;
+  async function chooseLanguage(language) {
+    if (await lang.save(language)) setState((s) => ({ ...s, language }));
+  }
   const [moneyWarning, setMoneyWarning] = useState(false); // a new currency with data to convert
   // The Pots step: switches only mark a change (name → on); Next makes them all at once. Kept when you go
   // back a step, so nothing is made, or lost, without Next.
@@ -64,7 +78,7 @@ export function Welcome({ state: initialState, income: initialIncome }) {
   const back = () => go(STEPS[at - 1][0]);
   const reload = () => api('/api/setup').then((s) => { setState(s); return s; });
   // Where an earlier, unfinished setup stopped.
-  const resume = !state.money.country ? 'money' : !state.enableBanking.configured ? 'eb' : !state.banks.length ? 'bank' : 'pots';
+  const resume = !state.language ? 'language' : !state.money.country ? 'money' : !state.enableBanking.configured ? 'eb' : !state.banks.length ? 'bank' : 'pots';
   const started = !!state.money.country || state.enableBanking.configured || state.banks.length > 0;
 
   // Finished or skipped: the guide doesn't open by itself again.
@@ -79,9 +93,18 @@ export function Welcome({ state: initialState, income: initialIncome }) {
     setBusy('sample'); setError(null);
     try {
       await api('/api/setup/sample', { method: 'POST', body: {} });
-      toast('Sample data added · have a look around');
+      toast(t('Sample data added · have a look around'));
       router.push('/');
     } catch (err) { setError(err.message); setBusy(null); }
+  }
+  // Next on the Language step: the guess is saved too (picking one saved it already).
+  async function saveLanguage() {
+    if (!state.language) {
+      setBusy('language');
+      await chooseLanguage(langDraft);
+      setBusy(null);
+    }
+    next();
   }
   // Next on the Country step: saves the choice, and the pages show amounts that way from now on. A new currency
   // with data to convert asks first; from that warning (`confirmed`), it shows what goes wrong itself.
@@ -133,7 +156,7 @@ export function Welcome({ state: initialState, income: initialIncome }) {
     setSummary(null);
     setPots(null);
     const off = changes.filter((c) => !c.on).length;
-    toast([off ? `${plural(off, 'pot')} switched off` : null, changes.length - off ? `${plural(changes.length - off, 'pot')} switched on` : null].filter(Boolean).join(' · '));
+    toast([off ? t('{n} pot switched off|{n} pots switched off', { n: off }) : null, changes.length - off ? t('{n} pot switched on|{n} pots switched on', { n: changes.length - off }) : null].filter(Boolean).join(' · '));
     next();
   }
   function mark(pot) {
@@ -144,8 +167,8 @@ export function Welcome({ state: initialState, income: initialIncome }) {
     });
   }
 
-  const done = { money: !!state.money.country, eb: state.enableBanking.configured, bank: state.banks.length > 0, ai: state.aiChosen };
-  const title = step === 'done' && !done.bank ? 'The rest can wait' : step === 'welcome' && restoring ? 'Restore from a backup' : STEPS[at][2];
+  const done = { language: !!state.language, money: !!state.money.country, eb: state.enableBanking.configured, bank: state.banks.length > 0, ai: state.aiChosen };
+  const title = step === 'done' && !done.bank ? t('The rest can wait') : step === 'welcome' && restoring ? t('Restore from a backup') : t(STEPS[at][2]);
 
   return (
     <div className="welcome">
@@ -155,11 +178,11 @@ export function Welcome({ state: initialState, income: initialIncome }) {
           Munto
         </span>
         {STEPS[at][1] ? (
-          <ol className="welcome-progress" aria-label="Setup steps">
+          <ol className="welcome-progress" aria-label={t('Setup steps')}>
             {STEPS.filter(([, label]) => label).map(([key, label], i) => (
               <li key={key} aria-current={key === step ? 'step' : undefined} className={done[key] ? 'is-done' : ''}>
                 {done[key] && key !== step ? <Icon name="check" /> : <span className="welcome-num" aria-hidden="true">{i + 1}</span>}
-                <span className="welcome-label">{label}</span>
+                <span className="welcome-label">{t(label)}</span>
               </li>
             ))}
           </ol>
@@ -175,36 +198,43 @@ export function Welcome({ state: initialState, income: initialIncome }) {
           </div>
         ) : step === 'welcome' ? (
           <>
-            <p className="welcome-lead">Munto sorts your bank’s transactions into pots and shows what’s left until payday.</p>
+            <p className="welcome-lead">{t('Munto sorts your bank’s transactions into pots and shows what’s left until payday.')}</p>
             <ul className="welcome-facts">
-              <li><Icon name="jar" /><span><b>Everything stays on this computer.</b> No account, no server.</span></li>
-              <li><Icon name="bank" /><span>It reads your bank through Enable Banking: free for your own accounts, and about 15 minutes to set up.</span></li>
-              <li><Icon name="sparkle" /><span>Sorting with AI is optional, and you choose which AI.</span></li>
+              <li><Icon name="jar" /><span><b>{t('Everything stays on this computer.')}</b>{` ${t('No account, no server.')}`}</span></li>
+              <li><Icon name="bank" /><span>{t('It reads your bank through Enable Banking: free for your own accounts, and about 15 minutes to set up.')}</span></li>
+              <li><Icon name="sparkle" /><span>{t('Sorting with AI is optional, and you choose which AI.')}</span></li>
             </ul>
             <div className="welcome-actions">
-              <button className="btn btn-ink" type="button" onClick={() => go(resume)}>{started ? 'Carry on with setup' : 'Set up Munto'}<Icon name="right" /></button>
+              <button className="btn btn-ink" type="button" onClick={() => go(resume)}>{started ? t('Carry on with setup') : t('Set up Munto')}<Icon name="right" /></button>
               {!state.banks.length ? (
-                <button className="btn" type="button" onClick={trySample} disabled={!!busy}>{busy === 'sample' ? 'One moment…' : 'Try with sample data first'}</button>
+                <button className="btn" type="button" onClick={trySample} disabled={!!busy}>{busy === 'sample' ? t('One moment…') : t('Try with sample data first')}</button>
               ) : null}
-              <button className="btn btn-ghost" type="button" onClick={() => finish('/')} disabled={!!busy}>Skip, set up later</button>
+              <button className="btn btn-ghost" type="button" onClick={() => finish('/')} disabled={!!busy}>{t('Skip, set up later')}</button>
             </div>
             {!state.banks.length ? (
-              <p className="welcome-restore">{'Used Munto on another computer? '}
-                <button className="link-btn" type="button" onClick={() => setRestoring(true)} disabled={!!busy}>Restore from backup</button></p>
+              <p className="welcome-restore">{`${t('Used Munto on another computer?')} `}
+                <button className="link-btn" type="button" onClick={() => setRestoring(true)} disabled={!!busy}>{t('Restore from backup')}</button></p>
             ) : null}
           </>
         ) : null}
 
+        {step === 'language' ? (
+          <div className="welcome-body">
+            <p>{t('The language of Munto’s pages, its dates and what the AI writes. You can change it later under Settings.')}</p>
+            <LanguageChoice value={langDraft} onChange={chooseLanguage} />
+          </div>
+        ) : null}
+
         {step === 'money' ? (
           <div className="welcome-body">
-            <p>Your country fills in the currency and how amounts are written. Change either if they don’t suit you.</p>
+            <p>{t('Your country fills in the currency and how amounts are written. Change either if they don’t suit you.')}</p>
             <MoneyFields {...money} />
           </div>
         ) : null}
 
         {step === 'eb' ? (
           <div className="welcome-body">
-            <EnableBankingStep state={state} onSaved={(s) => { setState(s); toast('Enable Banking is set up'); next(); }} />
+            <EnableBankingStep state={state} onSaved={(s) => { setState(s); toast(t('Enable Banking is set up')); next(); }} />
           </div>
         ) : null}
 
@@ -212,17 +242,17 @@ export function Welcome({ state: initialState, income: initialIncome }) {
           <div className="welcome-body">
             {!done.eb ? (
               <>
-                <p>Set up your Enable Banking application first: Munto connects to your bank through it.</p>
-                <p>{'No Enable Banking? '}<Link className="link-btn" href="/accounts?import=1">Import your bank’s CSV export</Link>{' instead, and carry on here later from Settings.'}</p>
+                <p>{t('Set up your Enable Banking application first: Munto connects to your bank through it.')}</p>
+                <p>{rich(t('No Enable Banking? {import} instead, and carry on here later from Settings.', { import: <Link className="link-btn" href="/accounts?import=1">{t('Import your bank’s CSV export')}</Link> }))}</p>
               </>
             ) : done.bank && busy !== 'another' ? (
               <>
-                <p className="setup-note"><Icon name="check" />{`${state.banks.join(', ')} connected · ${plural(state.transactions, 'transaction')}`}</p>
-                <div><button className="btn btn-sm" type="button" onClick={() => setBusy('another')}><Icon name="bank" />Connect another bank</button></div>
+                <p className="setup-note"><Icon name="check" />{`${t('{banks} connected', { banks: state.banks.join(', ') })} · ${t('{n} transaction|{n} transactions', { n: state.transactions })}`}</p>
+                <div><button className="btn btn-sm" type="button" onClick={() => setBusy('another')}><Icon name="bank" />{t('Connect another bank')}</button></div>
               </>
             ) : (
               <>
-                <p>Read-only access, approved at your bank, for up to 180 days. Munto brings in your transactions right after.</p>
+                <p>{t('Read-only access, approved at your bank, for up to 180 days. Munto brings in your transactions right after.')}</p>
                 <LinkPanel embedded preselect="" linkedBanks={state.banks}
                   onClose={async () => { const s = await reload(); setBusy(null); if (s.banks.length) next(); }} />
               </>
@@ -237,10 +267,10 @@ export function Welcome({ state: initialState, income: initialIncome }) {
 
         {step === 'income' ? (
           <div className="welcome-body welcome-income">
-            <p>Your month runs from payday to payday, so <i>Left</i> is what you have until the next salary.</p>
+            <p>{rich(t('Your month runs from payday to payday, so {left} is what you have until the next salary.', { left: <i>{t('Left')}</i> }))}</p>
             <MonthStart data={income} draft={incomeDraft.draft} change={incomeDraft.change} />
             <Expected data={income} draft={incomeDraft.draft} change={incomeDraft.change} />
-            <p className="sub">Which payments count as your salary: on the Income page, once your transactions are in.</p>
+            <p className="sub">{t('Which payments count as your salary: on the Income page, once your transactions are in.')}</p>
           </div>
         ) : null}
 
@@ -253,21 +283,22 @@ export function Welcome({ state: initialState, income: initialIncome }) {
         {step === 'done' ? (
           <>
             <ul className="welcome-summary">
-              <Summary ok label="Country" value={`${countryName(state.money.country) ?? 'Not chosen'} · amounts like ${fmtMoney(123456, state.money.currency, state.money)}`} />
-              <Summary ok={done.eb} label="Enable Banking" value={done.eb ? 'Set up' : 'Not yet: under Settings'} />
-              <Summary ok={done.bank} label="Bank" value={done.bank ? `${state.banks.join(', ')} · ${plural(state.transactions, 'transaction')}` : 'Not yet: under Accounts'} />
-              <Summary ok label="Month" value={income.paydayFromDay === 0 ? 'Starts on the 1st' : `Starts on payday, on or after day ${income.paydayFromDay}`} />
-              {income.expectedMonthlyCents ? <Summary ok label="Expected income" value={`${fmtMoney(income.expectedMonthlyCents)} a month`} /> : null}
-              <Summary ok={state.ai} label="AI" value={state.ai ? state.aiName : 'Off: rules and sorting by hand'} />
+              <Summary ok label={t('Language')} value={LANGUAGES.find(([code]) => code === lang.language)?.[1]} />
+              <Summary ok label={t('Country')} value={`${state.money.country ? t(countryName(state.money.country)) : t('Not chosen')} · ${t('amounts like {amount}', { amount: fmtMoney(123456, state.money.currency, state.money) })}`} />
+              <Summary ok={done.eb} label="Enable Banking" value={done.eb ? t('Set up#done') : t('Not yet: under Settings')} />
+              <Summary ok={done.bank} label={t('Bank')} value={done.bank ? `${state.banks.join(', ')} · ${t('{n} transaction|{n} transactions', { n: state.transactions })}` : t('Not yet: under Accounts')} />
+              <Summary ok label={t('Month')} value={income.paydayFromDay === 0 ? t('Starts on the 1st') : t('Starts on payday, on or after day {day}', { day: income.paydayFromDay })} />
+              {income.expectedMonthlyCents ? <Summary ok label={t('Expected income')} value={t('{amount} a month', { amount: fmtMoney(income.expectedMonthlyCents) })} /> : null}
+              <Summary ok={state.ai} label={t('AI')} value={state.ai ? state.aiName : t('Off: rules and sorting by hand')} />
             </ul>
             <div className="welcome-actions">
               {state.uncategorised > 0 ? (
                 <>
-                  <button className="btn btn-ink" type="button" onClick={() => finish('/review')} disabled={!!busy}>{`Sort ${plural(state.uncategorised, 'transaction')}`}<Icon name="right" /></button>
-                  <button className="btn" type="button" onClick={() => finish('/')} disabled={!!busy}>See the Overview</button>
+                  <button className="btn btn-ink" type="button" onClick={() => finish('/review')} disabled={!!busy}>{t('Sort {n} transaction|Sort {n} transactions', { n: state.uncategorised })}<Icon name="right" /></button>
+                  <button className="btn" type="button" onClick={() => finish('/')} disabled={!!busy}>{t('See the Overview')}</button>
                 </>
               ) : (
-                <button className="btn btn-ink" type="button" onClick={() => finish('/')} disabled={!!busy}>See the Overview<Icon name="right" /></button>
+                <button className="btn btn-ink" type="button" onClick={() => finish('/')} disabled={!!busy}>{t('See the Overview')}<Icon name="right" /></button>
               )}
             </div>
           </>
@@ -278,19 +309,21 @@ export function Welcome({ state: initialState, income: initialIncome }) {
 
       {step !== 'welcome' && step !== 'done' ? (
         <footer className="welcome-foot">
-          <button className="btn btn-ghost" type="button" onClick={back} disabled={busy === 'income' || busy === 'pots' || busy === 'money'}><Icon name="left" />Back</button>
-          <span className="welcome-count">{`Step ${at} of ${STEPS.length - 2}`}</span>
+          <button className="btn btn-ghost" type="button" onClick={back} disabled={busy === 'income' || busy === 'pots' || busy === 'money' || busy === 'language'}><Icon name="left" />{t('Back')}</button>
+          <span className="welcome-count">{t('Step {step} of {steps}', { step: at, steps: STEPS.length - 2 })}</span>
           {step === 'pots' ? (
             // Not `disabled` while it asks: the button keeps focus, so it gets it back when the summary closes.
-            <button className="btn btn-ink" type="button" onClick={savePots} aria-disabled={busy === 'pots' || undefined}>{busy === 'pots' ? 'One moment…' : 'Next'}<Icon name="right" /></button>
+            <button className="btn btn-ink" type="button" onClick={savePots} aria-disabled={busy === 'pots' || undefined}>{busy === 'pots' ? t('One moment…') : t('Next')}<Icon name="right" /></button>
+          ) : step === 'language' ? (
+            <button className="btn btn-ink" type="button" onClick={saveLanguage} disabled={busy === 'language'}>{busy === 'language' ? t('Saving…') : t('Next')}<Icon name="right" /></button>
           ) : step === 'money' ? (
-            <button className="btn btn-ink" type="button" onClick={() => saveMoney()} disabled={busy === 'money'}>{busy === 'money' ? 'Saving…' : 'Next'}<Icon name="right" /></button>
+            <button className="btn btn-ink" type="button" onClick={() => saveMoney()} disabled={busy === 'money'}>{busy === 'money' ? t('Saving…') : t('Next')}<Icon name="right" /></button>
           ) : step === 'income' ? (
-            <button className="btn btn-ink" type="button" onClick={saveIncome} disabled={busy === 'income'}>{busy === 'income' ? 'Saving…' : 'Next'}<Icon name="right" /></button>
+            <button className="btn btn-ink" type="button" onClick={saveIncome} disabled={busy === 'income'}>{busy === 'income' ? t('Saving…') : t('Next')}<Icon name="right" /></button>
           ) : done[step] ? (
-            <button className="btn btn-ink" type="button" onClick={next}>Next<Icon name="right" /></button>
+            <button className="btn btn-ink" type="button" onClick={next}>{t('Next')}<Icon name="right" /></button>
           ) : (
-            <button className="btn btn-ghost" type="button" onClick={next}>{step === 'ai' ? 'Skip: no AI for now' : 'Skip for now'}</button>
+            <button className="btn btn-ghost" type="button" onClick={next}>{step === 'ai' ? t('Skip: no AI for now') : t('Skip for now')}</button>
           )}
         </footer>
       ) : null}
@@ -309,10 +342,10 @@ function PotsStep({ pots, marks, changes, onMark, onUndo, onCreated }) {
   return (
     <div className="welcome-body welcome-pots">
       <div className="welcome-pots-head">
-        <p>Every payment goes into a pot. Switch off the ones you won’t use, or make your own. You can change this later under Pots.</p>
-        <button className="btn btn-sm" type="button" disabled={!pots} onClick={() => setCreating(true)}><Icon name="plus" />New pot</button>
+        <p>{t('Every payment goes into a pot. Switch off the ones you won’t use, or make your own. You can change this later under Pots.')}</p>
+        <button className="btn btn-sm" type="button" disabled={!pots} onClick={() => setCreating(true)}><Icon name="plus" />{t('New pot')}</button>
       </div>
-      <p className="visually-hidden" role="status">{pots ? '' : 'Loading your pots…'}</p>
+      <p className="visually-hidden" role="status">{pots ? '' : t('Loading your pots…')}</p>
       {/* Loading: the list's shape, so nothing jumps when the pots arrive. */}
       {!pots ? <PotRowsSkeleton n={8} /> : (
         <ul className="pot-rows">
@@ -321,17 +354,17 @@ function PotsStep({ pots, marks, changes, onMark, onUndo, onCreated }) {
             return (
               <PotRow key={p.name} pot={p} on={on} counts={counts} onSwitch={() => onMark(p)}
                 lines={[{ text: p.payees?.length ? p.payees.map(tidy).join(', ') : null },
-                  { text: on === p.on ? null : on ? 'Comes on when you press Next' : 'Goes off when you press Next', strong: true }]} />
+                  { text: on === p.on ? null : on ? t('Comes on when you press Next') : t('Goes off when you press Next'), strong: true }]} />
             );
           })}
         </ul>
       )}
       <p className="welcome-pots-marked" aria-live="polite">
-        {changes.length ? <>{`${plural(changes.length, 'change')}, made when you press Next. `}<button className="link-btn" type="button" onClick={onUndo}>Undo</button></> : null}
+        {changes.length ? <>{`${t('{n} change, made when you press Next.|{n} changes, made when you press Next.', { n: changes.length })} `}<button className="link-btn" type="button" onClick={onUndo}>{t('Undo')}</button></> : null}
       </p>
       {creating ? (
         <PotForm pot={null} names={pots.map((p) => p.name)} onClose={() => setCreating(false)} onSaved={onCreated}
-          note={changes.length ? 'Counted with your pots as they are now. The switches you changed are made when you press Next.' : null} />
+          note={changes.length ? t('Counted with your pots as they are now. The switches you changed are made when you press Next.') : null} />
       ) : null}
     </div>
   );

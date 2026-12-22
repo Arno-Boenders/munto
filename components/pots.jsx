@@ -4,13 +4,15 @@
 // Overview's "+ New pot" use the row, the form and the summary of several switches from here.
 import { useEffect, useId, useState } from 'react';
 import { POT_COLORS, POT_ICONS, defaultLook, look } from '@/lib/look.js';
-import { fmtMoney, fmtShort, plural, ruleWords, tidy } from '@/lib/format.js';
+import { fmtMoney, fmtShort, ruleWords, tidy } from '@/lib/format.js';
+import { msg, potName, t } from '@/lib/i18n.js';
 import { api, useApp } from './app.jsx';
-import { Dialog, Icon, Money, Segmented, Spinner } from './ui.jsx';
+import { Dialog, Icon, Money, Segmented, Spinner, rich } from './ui.jsx';
 
-const GROUPS = [['needs', 'Need'], ['wants', 'Want']];
-const groupName = (g) => (g === 'needs' ? 'Need' : g === 'wants' ? 'Want' : null);
-const ruleText = (match) => ruleWords(match).map((w) => w.text).join(' or ');
+const GROUPS = [['needs', msg('Need')], ['wants', msg('Want')]];
+const groupName = (g) => (g === 'needs' ? t('Need') : g === 'wants' ? t('Want') : null);
+const ruleText = (match) => ruleWords(match).map((w) => w.text).join(` ${t('or')} `);
+const payments = (n) => t('{n} payment|{n} payments', { n });
 
 export function Pots({ data }) {
   const { toast, refresh, clearSuggestions } = useApp();
@@ -33,8 +35,8 @@ export function Pots({ data }) {
   async function switchOn(pot) {
     setBusy(pot.name);
     try {
-      const { payments } = await api('/api/pots/switch', { method: 'POST', body: { name: pot.name, on: true } });
-      toast(`${pot.name} is on${pot.firstOn ? '' : ' again'}${payments ? ` · ${plural(payments, 'payment')} in it` : ''}`);
+      const { payments: count } = await api('/api/pots/switch', { method: 'POST', body: { name: pot.name, on: true } });
+      toast(`${pot.firstOn ? t('{pot} is on', { pot: potName(pot.name) }) : t('{pot} is on again', { pot: potName(pot.name) })}${count ? ` · ${t('{n} payment in it|{n} payments in it', { n: count })}` : ''}`);
       changed();
     } catch (err) { toast(err.message); }
     setBusy(null);
@@ -44,19 +46,19 @@ export function Pots({ data }) {
     if (action === 'delete') await api('/api/pots/delete', { method: 'POST', body: { name: pot.name } });
     else await api('/api/pots/switch', { method: 'POST', body: { name: pot.name, on: false } });
     setWarning(null);
-    toast(action === 'delete' ? `${pot.name} deleted` : `${pot.name} is switched off`);
+    toast(action === 'delete' ? t('{pot} deleted', { pot: potName(pot.name) }) : t('{pot} is switched off', { pot: potName(pot.name) }));
     changed();
   }
 
   return (
     <div>
       <div className="page-head">
-        <h1>Pots</h1>
-        <button className="btn btn-ink" type="button" onClick={() => setForm({ pot: null })}><Icon name="plus" />New pot</button>
+        <h1>{t('Pots')}</h1>
+        <button className="btn btn-ink" type="button" onClick={() => setForm({ pot: null })}><Icon name="plus" />{t('New pot')}</button>
       </div>
 
       <section aria-labelledby="pots-on-h">
-        <h2 id="pots-on-h" className="pots-list-h">Your pots</h2>
+        <h2 id="pots-on-h" className="pots-list-h">{t('Your pots')}</h2>
         <ul className="pot-rows">
           {on.map((p) => (
             <PotRow key={p.name} pot={p} busy={busy === p.name}
@@ -67,7 +69,7 @@ export function Pots({ data }) {
 
       {off.length ? (
         <section className="section" aria-labelledby="pots-off-h">
-          <h2 id="pots-off-h" className="pots-list-h">Switched off</h2>
+          <h2 id="pots-off-h" className="pots-list-h">{t('Switched off')}</h2>
           <ul className="pot-rows">
             {off.map((p) => (
               <PotRow key={p.name} pot={p} busy={busy === p.name}
@@ -88,28 +90,29 @@ export function Pots({ data }) {
 // payments; `lines`: more lines under the name, e.g. [{ text, strong }].
 export function PotRow({ pot, on = pot.on, counts = on, lines = [], busy, onSwitch, onEdit, onDelete }) {
   const l = look(pot.name);
+  const name = potName(pot.name);
   const meta = [
     groupName(pot.group),
-    counts ? (pot.payments ? plural(pot.payments, 'payment') : 'no payments') : null,
-    pot.rules.length ? plural(pot.rules.length, 'rule') : null,
-    pot.own ? 'your pot' : null,
+    counts ? (pot.payments ? payments(pot.payments) : t('no payments')) : null,
+    pot.rules.length ? t('{n} rule|{n} rules', { n: pot.rules.length }) : null,
+    pot.own ? t('your pot') : null,
   ].filter(Boolean).join(' · ');
   return (
     <li className={`pot-row${on ? '' : ' is-off'}`}>
       <span className="swatch" style={{ '--c': on ? l.color : 'var(--muted)' }}><Icon name={l.icon} /></span>
       <span className="pot-row-text">
-        <b>{pot.name}</b>
+        <b>{name}</b>
         {meta ? <span className="sub">{meta}</span> : null}
         {lines.filter((x) => x?.text).map((x) => <span key={x.text} className={`sub${x.strong ? ' pot-row-mark' : ''}`}>{x.text}</span>)}
       </span>
-      {pot.locked ? <span className="sub pot-row-always">Always on</span> : (
-        <button className="switch" type="button" role="switch" aria-checked={on} aria-label={pot.name}
-          title={on ? `Switch ${pot.name} off` : `Switch ${pot.name} on`} aria-disabled={busy || undefined} onClick={() => { if (!busy) onSwitch(); }}>
+      {pot.locked ? <span className="sub pot-row-always">{t('Always on')}</span> : (
+        <button className="switch" type="button" role="switch" aria-checked={on} aria-label={name}
+          title={on ? t('Switch {pot} off', { pot: name }) : t('Switch {pot} on', { pot: name })} aria-disabled={busy || undefined} onClick={() => { if (!busy) onSwitch(); }}>
           <span />
         </button>
       )}
-      {onEdit ? <button className="btn btn-sm" type="button" aria-label={`Edit ${pot.name}`} onClick={onEdit}>Edit</button> : null}
-      {onDelete ? <button className="btn btn-sm is-danger" type="button" aria-label={`Delete ${pot.name}`} aria-disabled={busy || undefined} onClick={() => { if (!busy) onDelete(); }}>Delete</button> : null}
+      {onEdit ? <button className="btn btn-sm" type="button" aria-label={t('Edit {pot}', { pot: name })} onClick={onEdit}>{t('Edit')}</button> : null}
+      {onDelete ? <button className="btn btn-sm is-danger" type="button" aria-label={t('Delete {pot}', { pot: name })} aria-disabled={busy || undefined} onClick={() => { if (!busy) onDelete(); }}>{t('Delete')}</button> : null}
     </li>
   );
 }
@@ -158,7 +161,7 @@ export function PotForm({ pot, names, note, onClose, onSaved, onDelete, onCreate
   const moves = seen ? (editing ? seen.moves : seen.entering) : 0;
 
   function addRule() {
-    if (draftText.length < 3) { setError('A rule needs at least 3 characters'); return; }
+    if (draftText.length < 3) { setError(t('A rule needs at least {n} characters', { n: 3 })); return; }
     if (!added.some((r) => r.toLowerCase() === draftText.toLowerCase())) setAdded((a) => [draftText, ...a]);
     setDraft('');
     setError(null);
@@ -166,8 +169,9 @@ export function PotForm({ pot, names, note, onClose, onSaved, onDelete, onCreate
 
   async function save(e) {
     e.preventDefault();
-    if (!editing && name.trim().length < 2) { setError('Give the pot a name'); return; }
-    if (!editing && names.some((n) => n.toLowerCase() === name.trim().toLowerCase())) { setError(`There’s already a pot called ${name.trim()}`); return; }
+    if (!editing && name.trim().length < 2) { setError(t('Give the pot a name')); return; }
+    const taken = names.find((n) => n.toLowerCase() === name.trim().toLowerCase());
+    if (!editing && taken) { setError(t('There’s already a pot called {pot}', { pot: potName(taken) })); return; }
     setSaving(true); setError(null);
     try {
       if (editing) {
@@ -177,11 +181,11 @@ export function PotForm({ pot, names, note, onClose, onSaved, onDelete, onCreate
         if (icon !== pot.icon) body.icon = icon;
         if (spending && group !== pot.group) body.group = group;
         await api('/api/pots/update', { method: 'POST', body });
-        toast(`${pot.name} saved${moves ? ` · ${plural(moves, 'payment')} moved` : ''}`);
+        toast(`${t('{pot} saved', { pot: potName(pot.name) })}${moves ? ` · ${t('{n} payment moved|{n} payments moved', { n: moves })}` : ''}`);
       } else {
         await api('/api/pots', { method: 'POST', body: { name: name.trim(), description: description.trim() || null, color, icon, group, rules } });
         if (onCreated) onCreated(name.trim(), moves);
-        else toast(`${name.trim()} is a pot now${moves ? ` · ${plural(moves, 'payment')} sorted into it` : ''}`);
+        else toast(`${t('{pot} is a pot now', { pot: name.trim() })}${moves ? ` · ${t('{n} payment sorted into it|{n} payments sorted into it', { n: moves })}` : ''}`);
       }
       onClose();
       onSaved();
@@ -197,31 +201,31 @@ export function PotForm({ pot, names, note, onClose, onSaved, onDelete, onCreate
       <form onSubmit={save} noValidate>
         <div className="pot-form-head">
           <span className="swatch" style={{ '--c': lookNow.color }} aria-hidden="true"><Icon name={lookNow.icon} /></span>
-          <h2 id={`${id}h`}>{editing ? pot.name : 'New pot'}</h2>
+          <h2 id={`${id}h`}>{editing ? potName(pot.name) : t('New pot')}</h2>
         </div>
 
         {editing ? null : (
-          <label className="field-col pot-field"><span>Name</span>
+          <label className="field-col pot-field"><span>{t('Name')}</span>
             <input type="text" value={name} maxLength={80} data-autofocus autoComplete="off" onChange={(e) => setName(e.target.value)} /></label>
         )}
-        <label className="field-col pot-field"><span>What goes in here? <i>Optional</i></span>
-          <input type="text" value={description} maxLength={200} data-autofocus={editing || undefined} placeholder="e.g. Food, the vet and toys for the dog" onChange={(e) => setDescription(e.target.value)} />
+        <label className="field-col pot-field"><span>{t('What goes in here?')} <i>{t('Optional')}</i></span>
+          <input type="text" value={description} maxLength={200} data-autofocus={editing || undefined} placeholder={t('e.g. Food, the vet and toys for the dog')} onChange={(e) => setDescription(e.target.value)} />
           <span className="pot-note">{config.aiConfigured
-            ? `Sent to ${config.aiSentTo ?? 'your AI'} with the pot’s name, for its suggestions.`
-            : 'For AI suggestions, which are off.'}</span>
+            ? t('Sent to {who} with the pot’s name, for its suggestions.', { who: config.aiSentTo ?? t('your AI') })
+            : t('For AI suggestions, which are off.')}</span>
         </label>
 
         <section className="pot-form-section" aria-labelledby={`${id}r`}>
-          <h3 id={`${id}r`}>Sort automatically <i>Optional</i></h3>
-          <p className="pot-form-lead">Payments containing a shop, payee or word go into this pot.</p>
+          <h3 id={`${id}r`}>{t('Sort automatically')} <i>{t('Optional')}</i></h3>
+          <p className="pot-form-lead">{t('Payments containing a shop, payee or word go into this pot.')}</p>
           <div className="pot-rule-add">
-            <input type="text" aria-label="Shop, payee or word" placeholder="Shop, payee or word" value={draft} maxLength={100} autoComplete="off"
+            <input type="text" aria-label={t('Shop, payee or word')} placeholder={t('Shop, payee or word')} value={draft} maxLength={100} autoComplete="off"
               onChange={(e) => setDraft(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); addRule(); } }} />
-            <button className="btn" type="button" onClick={addRule} disabled={!draftText}>Add</button>
+            <button className="btn" type="button" onClick={addRule} disabled={!draftText}>{t('Add')}</button>
           </div>
           {draftText.length >= 3 && !added.some((r) => r.toLowerCase() === draftText.toLowerCase()) ? (
             <p className="pot-note pot-draft" aria-live="polite">
-              {seen ? <><b>{draftText}</b>{` ${matchesText(seen.rules.at(-1))}. Press Add or Enter to keep it.`}</> : <><Spinner /> Looking…</>}
+              {seen ? <><b>{draftText}</b>{` ${matchesText(seen.rules.at(-1))}. ${t('Press Add or Enter to keep it.')}`}</> : <><Spinner />{` ${t('Looking…')}`}</>}
             </p>
           ) : null}
 
@@ -237,47 +241,47 @@ export function PotForm({ pot, names, note, onClose, onSaved, onDelete, onCreate
               ))}
               {removed.map((r) => (
                 <li key={`gone:${r.match}`} className="pot-rule is-removed">
-                  <span><s>{ruleText(r.match)}</s> <span className="sub">· removed when you save</span></span>
-                  <button className="link-btn" type="button" onClick={() => setRemoved((x) => x.filter((y) => y !== r))}>Undo</button>
+                  <span><s>{ruleText(r.match)}</s> <span className="sub">{`· ${t('removed when you save')}`}</span></span>
+                  <button className="link-btn" type="button" onClick={() => setRemoved((x) => x.filter((y) => y !== r))}>{t('Undo')}</button>
                 </li>
               ))}
             </ul>
           ) : null}
-          {seen && editing && seen.leaving ? <p className="pot-note">{`${plural(seen.leaving, 'payment')} leave this pot: back to Unsorted, or to the pot of another rule that matches.`}</p> : null}
+          {seen && editing && seen.leaving ? <p className="pot-note">{t('{n} payment leave this pot: back to Unsorted, or to the pot of another rule that matches.|{n} payments leave this pot: back to Unsorted, or to the pot of another rule that matches.', { n: seen.leaving })}</p> : null}
           {preview.error && preview.key === key ? <p className="pot-note is-error" role="alert">{preview.error}</p> : null}
           {note && wanted ? <p className="pot-note">{note}</p> : null}
 
           <details className="pot-how">
-            <summary><span className="pot-how-mark" aria-hidden="true">?</span>How rules work</summary>
+            <summary><span className="pot-how-mark" aria-hidden="true">?</span>{t('How rules work')}</summary>
             <ul>
-              <li>Matches the payee name or description, ignoring capitals. At least 3 characters.</li>
-              <li>One matching rule is enough. New rules go before older ones, but after rules with an amount.</li>
-              <li>Works for money out and in, so refunds land here too.</li>
-              <li>Hand-sorted and recurring cost payments don’t move.</li>
-              <li>Without rules, sort by hand or approve AI suggestions.</li>
+              <li>{t('Matches the payee name or description, ignoring capitals. At least 3 characters.')}</li>
+              <li>{t('One matching rule is enough. New rules go before older ones, but after rules with an amount.')}</li>
+              <li>{t('Works for money out and in, so refunds land here too.')}</li>
+              <li>{t('Hand-sorted and recurring cost payments don’t move.')}</li>
+              <li>{t('Without rules, sort by hand or approve AI suggestions.')}</li>
             </ul>
           </details>
         </section>
 
         <section className="pot-form-section" aria-labelledby={`${id}l`}>
-          <h3 id={`${id}l`}>{spending ? 'Look and budget check' : 'Look'} <i>Optional</i></h3>
+          <h3 id={`${id}l`}>{spending ? t('Look and budget check') : t('Look')} <i>{t('Optional')}</i></h3>
           <fieldset className="pot-pick">
-            <legend>Colour</legend>
+            <legend>{t('Colour')}</legend>
             <div className="pot-pick-row">
-              {[[null, 'Default colour', base.color], ...POT_COLORS.filter(([hex]) => hex !== base.color).map(([hex, label]) => [hex, label, hex])].map(([value, label, hex]) => (
-                <label key={label} className="pot-color" title={label}>
-                  <input type="radio" name={`${id}c`} checked={color === value} aria-label={label} onChange={() => setColor(value)} />
+              {[[null, msg('Default colour'), base.color], ...POT_COLORS.filter(([hex]) => hex !== base.color).map(([hex, label]) => [hex, label, hex])].map(([value, label, hex]) => (
+                <label key={label} className="pot-color" title={t(label)}>
+                  <input type="radio" name={`${id}c`} checked={color === value} aria-label={t(label)} onChange={() => setColor(value)} />
                   <span style={{ '--c': hex }} />
                 </label>
               ))}
             </div>
           </fieldset>
           <fieldset className="pot-pick">
-            <legend>Icon</legend>
+            <legend>{t('Icon')}</legend>
             <div className="pot-pick-row">
-              {[[null, 'Default icon', base.icon], ...POT_ICONS.filter(([key]) => key !== base.icon).map(([key, label]) => [key, label, key])].map(([value, label, key]) => (
-                <label key={label} className="pot-icon" title={label}>
-                  <input type="radio" name={`${id}i`} checked={icon === value} aria-label={label} onChange={() => setIcon(value)} />
+              {[[null, msg('Default icon'), base.icon], ...POT_ICONS.filter(([key]) => key !== base.icon).map(([key, label]) => [key, label, key])].map(([value, label, key]) => (
+                <label key={label} className="pot-icon" title={t(label)}>
+                  <input type="radio" name={`${id}i`} checked={icon === value} aria-label={t(label)} onChange={() => setIcon(value)} />
                   <span><Icon name={key} /></span>
                 </label>
               ))}
@@ -285,20 +289,20 @@ export function PotForm({ pot, names, note, onClose, onSaved, onDelete, onCreate
           </fieldset>
           {spending ? (
             <div className="pot-pick">
-              <span className="pot-pick-label" id={`${id}g`}>Need or want</span>
-              <Segmented label="Need or want" options={GROUPS} value={group} onChange={setGroup} />
-              <span className="pot-note">For the budget check and tips.</span>
+              <span className="pot-pick-label" id={`${id}g`}>{t('Need or want')}</span>
+              <Segmented label={t('Need or want')} options={GROUPS.map(([g, label]) => [g, t(label)])} value={group} onChange={setGroup} />
+              <span className="pot-note">{t('For the budget check and tips.')}</span>
             </div>
           ) : null}
         </section>
 
         {error ? <p className="pot-note is-error" role="alert">{error}</p> : null}
         <div className="pot-form-foot">
-          {editing && pot.own ? <button className="btn is-danger" type="button" onClick={onDelete}>Delete pot</button> : null}
+          {editing && pot.own ? <button className="btn is-danger" type="button" onClick={onDelete}>{t('Delete pot')}</button> : null}
           <span className="pot-form-spacer" />
-          <button className="btn" type="button" onClick={onClose}>Cancel</button>
+          <button className="btn" type="button" onClick={onClose}>{t('Cancel')}</button>
           <button className={`btn btn-ink${saving ? ' is-busy' : ''}`} type="submit" disabled={saving || pending}>
-            {pending ? 'Checking rules…' : `${editing ? 'Save' : 'Create pot'}${moves ? ` · moves ${plural(moves, 'payment')}` : ''}`}
+            {pending ? t('Checking rules…') : `${editing ? t('Save') : t('Create pot')}${moves ? ` · ${t('moves {n} payment|moves {n} payments', { n: moves })}` : ''}`}
           </button>
         </div>
       </form>
@@ -308,30 +312,31 @@ export function PotForm({ pot, names, note, onClose, onSaved, onDelete, onCreate
 
 function matchesText(result) {
   if (!result) return '';
-  const main = result.count ? `matches ${plural(result.count, 'payment')}` : 'matches no payments yet';
-  return result.stays ? `${main}; ${result.stays} more stay where they are` : main;
+  const main = result.count ? t('matches {n} payment|matches {n} payments', { n: result.count }) : t('matches no payments yet');
+  return result.stays ? `${main}; ${t('{n} more stay where they are', { n: result.stays })}` : main;
 }
-const fromText = (from) => from.map(({ pot, count }) => (pot === 'here' ? `${count} already here` : pot ? `${count} move from ${pot}` : `${count} from Unsorted`)).join(' · ');
-const fromLabel = (from) => (from === 'here' ? 'Already here' : from ?? 'Unsorted');
+const fromText = (from) => from.map(({ pot, count }) => (pot === 'here' ? t('{n} already here', { n: count })
+  : pot ? t('{n} move from {pot}', { n: count, pot: potName(pot) }) : t('{n} from Unsorted', { n: count }))).join(' · ');
+const fromLabel = (from) => (from === 'here' ? t('Already here') : from ? potName(from) : t('Unsorted'));
 
 function RuleCard({ text, rule, result, pending, onRemove }) {
   const [all, setAll] = useState(false);
-  const payments = result?.payments ?? [];
-  const extra = [rule?.direction === 'in' ? 'only money in' : rule?.direction === 'out' ? 'only money out' : null,
-    rule?.amountCents != null ? `only ${fmtMoney(rule.amountCents, rule.currency)}` : null].filter(Boolean).join(', ');
+  const list = result?.payments ?? [];
+  const extra = [rule?.direction === 'in' ? t('only money in') : rule?.direction === 'out' ? t('only money out') : null,
+    rule?.amountCents != null ? t('only {amount}', { amount: fmtMoney(rule.amountCents, rule.currency) }) : null].filter(Boolean).join(', ');
   return (
     <li className="pot-rule">
       <div className="pot-rule-head">
         <span><b>{text}</b>{extra ? <span className="sub">{` (${extra})`}</span> : null}{' '}
-          <span className="sub">{result ? `· ${matchesText(result)}` : pending ? '· checking…' : ''}</span></span>
-        <button className="btn btn-sm btn-icon pot-rule-x" type="button" aria-label={`Remove rule ${text}`} onClick={onRemove}>×</button>
+          <span className="sub">{result ? `· ${matchesText(result)}` : pending ? `· ${t('checking…')}` : ''}</span></span>
+        <button className="btn btn-sm btn-icon pot-rule-x" type="button" aria-label={t('Remove rule {rule}', { rule: text })} onClick={onRemove}>×</button>
       </div>
       {result?.from.length ? <p className="pot-rule-from">{fromText(result.from)}</p> : null}
-      {result?.stays ? <p className="pot-note">Sorted by hand, by a recurring cost or by a rule with an amount: those don’t move.</p> : null}
-      {payments.length ? (
+      {result?.stays ? <p className="pot-note">{t('Sorted by hand, by a recurring cost or by a rule with an amount: those don’t move.')}</p> : null}
+      {list.length ? (
         <>
-          <ul className="pot-rule-payments" aria-label={`Payments ${text} matches`}>
-            {payments.slice(0, all ? payments.length : 3).map((p) => (
+          <ul className="pot-rule-payments" aria-label={t('Payments {rule} matches', { rule: text })}>
+            {list.slice(0, all ? list.length : 3).map((p) => (
               <li key={p.id}>
                 <span className="pot-rule-who">{`${tidy(p.who)} · ${fmtShort(p.date)}`}</span>
                 <span className="sub">{fromLabel(p.from)}</span>
@@ -341,7 +346,7 @@ function RuleCard({ text, rule, result, pending, onRemove }) {
           </ul>
           {result.count > 3 ? (
             <button className="link-btn" type="button" aria-expanded={all} onClick={() => setAll((a) => !a)}>
-              {all ? 'Show fewer' : result.count > payments.length ? `Show the latest ${payments.length} of ${result.count}` : `Show all ${plural(result.count, 'payment')}`}
+              {all ? t('Show fewer') : result.count > list.length ? t('Show the latest {shown} of {n}', { shown: list.length, n: result.count }) : t('Show all {n} payment|Show all {n} payments', { n: result.count })}
             </button>
           ) : null}
         </>
@@ -357,59 +362,64 @@ function Warning({ pot, action, impact, onCancel, onConfirm }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
   const del = action === 'delete';
-  const goes = (n) => `${n} ${n === 1 ? 'goes' : 'go'}`;
-  const moved = impact.toPots.map(({ pot: p, count }) => `${goes(count)} to ${p}`);
-  const list = (xs) => (xs.length > 1 ? `${xs.slice(0, -1).join(', ')} and ${xs.at(-1)}` : xs[0]);
+  const name = potName(pot.name);
+  const moved = impact.toPots.map(({ pot: p, count }) => goesTo(count, p));
   async function go() {
     setBusy(true); setError(null);
     try { await onConfirm(); } catch (err) { setError(err.message); setBusy(false); }
   }
   return (
     <Dialog labelledBy={`${id}h`} alert className="pot-warning" onClose={onCancel}>
-      <h2 id={`${id}h`}>{del ? `Delete “${pot.name}”?` : `Switch off “${pot.name}”?`}</h2>
+      <h2 id={`${id}h`}>{del ? t('Delete “{pot}”?', { pot: name }) : t('Switch off “{pot}”?', { pot: name })}</h2>
       <ul>
         {impact.payments ? (
           <li>
-            <b>{plural(impact.payments, 'payment')}</b>
+            <b>{payments(impact.payments)}</b>
             {moved.length
-              ? ` leave it, including past months: ${list([impact.unsorted ? `${goes(impact.unsorted)} back to Unsorted` : null, ...moved].filter(Boolean))}. Another ${del ? '' : 'active '}rule matches those.`
-              : ' go back to Unsorted, including past months.'}
+              ? ` ${(del ? t('leave it, including past months: {where}. Another rule matches those.', { where: listOf([impact.unsorted ? goesBack(impact.unsorted) : null, ...moved].filter(Boolean)) })
+                : t('leave it, including past months: {where}. Another active rule matches those.', { where: listOf([impact.unsorted ? goesBack(impact.unsorted) : null, ...moved].filter(Boolean)) }))}`
+              : ` ${t('go back to Unsorted, including past months.')}`}
           </li>
-        ) : <li>It has no payments.</li>}
+        ) : <li>{t('It has no payments.')}</li>}
         {del ? (
           <>
-            {impact.rules.length ? <li><b>{plural(impact.rules.length, 'rule')}</b>{` ${impact.rules.length === 1 ? 'is' : 'are'} deleted: ${impact.rules.map(ruleText).join(', ')}.`}</li> : null}
-            {impact.budget ? <li>Its <b>{`budget of ${fmtMoney(impact.budget)} a month`}</b> and budget history are removed.</li> : null}
-            {impact.fund ? <li>{'Its fund, holding '}<b>{fmtMoney(impact.fund.balance)}</b>, is removed.</li> : null}
-            {impact.subscriptions ? <li>{`${plural(impact.subscriptions, 'recurring cost')} ${impact.subscriptions === 1 ? 'loses its' : 'lose their'} pot.`}</li> : null}
+            {impact.rules.length ? <li>{rich(t('{rules} is deleted: {list}.|{rules} are deleted: {list}.', { n: impact.rules.length, rules: <b>{t('{n} rule|{n} rules', { n: impact.rules.length })}</b>, list: impact.rules.map(ruleText).join(', ') }))}</li> : null}
+            {impact.budget ? <li>{rich(t('Its {budget} and budget history are removed.', { budget: <b>{t('budget of {amount} a month', { amount: fmtMoney(impact.budget) })}</b> }))}</li> : null}
+            {impact.fund ? <li>{rich(t('Its fund, holding {amount}, is removed.', { amount: <b>{fmtMoney(impact.fund.balance)}</b> }))}</li> : null}
+            {impact.subscriptions ? <li>{t('{n} recurring cost loses its pot.|{n} recurring costs lose their pot.', { n: impact.subscriptions })}</li> : null}
           </>
         ) : (
           <>
-            <li>Its rules, budget and look are kept. Switch it on again and the rules sort matching payments again.</li>
-            {impact.byHand ? <li><b>{`${plural(impact.byHand, 'payment')} you sorted by hand`}</b>{` won’t come back by ${impact.byHand === 1 ? 'itself' : 'themselves'}.`}</li> : null}
-            {impact.fund ? <li>{'Its fund keeps '}<b>{fmtMoney(impact.fund.balance)}</b>{' and nothing goes in while it’s off.'}</li> : null}
-            {impact.subscriptions ? <li>{`Its ${impact.subscriptions === 1 ? 'recurring cost doesn’t' : 'recurring costs don’t'} sort payments while it’s off.`}</li> : null}
+            <li>{t('Its rules, budget and look are kept. Switch it on again and the rules sort matching payments again.')}</li>
+            {impact.byHand ? <li>{byHand(impact.byHand)}</li> : null}
+            {impact.fund ? <li>{rich(t('Its fund keeps {amount} and nothing goes in while it’s off.', { amount: <b>{fmtMoney(impact.fund.balance)}</b> }))}</li> : null}
+            {impact.subscriptions ? <li>{t('Its recurring cost doesn’t sort payments while it’s off.|Its recurring costs don’t sort payments while it’s off.', { n: impact.subscriptions })}</li> : null}
           </>
         )}
       </ul>
-      {del ? <p className="pot-warning-final">You can’t undo this.</p> : null}
-      <p className="pot-note">Your data is backed up first.</p>
+      {del ? <p className="pot-warning-final">{t('You can’t undo this.')}</p> : null}
+      <p className="pot-note">{t('Your data is backed up first.')}</p>
       {error ? <p className="pot-note is-error" role="alert">{error}</p> : null}
       <div className="pot-form-foot">
         <span className="pot-form-spacer" />
-        <button className="btn" type="button" onClick={onCancel} data-autofocus>Cancel</button>
+        <button className="btn" type="button" onClick={onCancel} data-autofocus>{t('Cancel')}</button>
         <button className={`btn ${del ? 'btn-over' : 'btn-ink'}${busy ? ' is-busy' : ''}`} type="button" disabled={busy} onClick={go}>
-          {del ? 'Delete pot' : 'Switch off'}
+          {del ? t('Delete pot') : t('Switch off')}
         </button>
       </div>
     </Dialog>
   );
 }
 
-// ---------- several switches at once (the setup guide) ----------
+// "Groceries and Health", "Groceries, Health and Travel".
+const listOf = (xs) => (xs.length > 1 ? t('{list} and {last}', { list: xs.slice(0, -1).join(', '), last: xs.at(-1) }) : xs[0]);
+// "3 go to Groceries", "1 goes back to Unsorted"
+const goesTo = (n, pot) => t('{n} goes to {pot}|{n} go to {pot}', { n, pot: potName(pot) });
+const goesBack = (n) => t('{n} goes back to Unsorted|{n} go back to Unsorted', { n });
+const byHand = (n) => rich(t('{payments} won’t come back by itself.|{payments} won’t come back by themselves.',
+  { n, payments: <b>{t('{n} payment you sorted by hand|{n} payments you sorted by hand', { n })}</b> }));
 
-const listOf = (xs) => (xs.length > 1 ? `${xs.slice(0, -1).join(', ')} and ${xs.at(-1)}` : xs[0]);
-const goesTo = (n) => `${n} ${n === 1 ? 'goes' : 'go'}`;
+// ---------- several switches at once (the setup guide) ----------
 
 // Before making the marked switches: what happens to payments, budgets, funds and recurring costs, counted for
 // all of them together.
@@ -419,51 +429,63 @@ export function SwitchesSummary({ impact, onCancel, onConfirm }) {
   const [error, setError] = useState(null);
   const { off, on } = impact;
   const few = off.length + on.length <= 4;
-  const title = [off.length ? `switch off ${few ? listOf(off) : plural(off.length, 'pot')}` : null,
-    on.length ? `switch on ${few ? listOf(on) : plural(on.length, 'pot')}` : null].filter(Boolean).join(', and ');
-  const them = off.length === 1 ? 'it' : 'them';
-  const moved = impact.toPots.map(({ pot: p, count }) => `${goesTo(count)} to ${p}`);
+  const names = (list) => list.map((p) => potName(p));
+  const title = off.length && on.length
+    ? t('Switch off {off}, and switch on {on}?', { off: few ? listOf(names(off)) : t('{n} pot|{n} pots', { n: off.length }), on: few ? listOf(names(on)) : t('{n} pot|{n} pots', { n: on.length }) })
+    : off.length ? t('Switch off {pots}?', { pots: few ? listOf(names(off)) : t('{n} pot|{n} pots', { n: off.length }) })
+    : t('Switch on {pots}?', { pots: few ? listOf(names(on)) : t('{n} pot|{n} pots', { n: on.length }) });
+  const moved = impact.toPots.map(({ pot: p, count }) => goesTo(count, p));
   async function go() {
     setBusy(true); setError(null);
     try { await onConfirm(); } catch (err) { setError(err.message); setBusy(false); }
   }
+  const where = listOf([impact.unsorted ? goesBack(impact.unsorted) : null, ...moved].filter(Boolean));
   return (
     <Dialog labelledBy={`${id}h`} alert className="pot-warning" onClose={onCancel}>
-      <h2 id={`${id}h`}>{`${title[0].toUpperCase()}${title.slice(1)}?`}</h2>
-      {few ? null : <p className="pot-switch-names">{[off.length ? `Off: ${off.join(', ')}.` : null, on.length ? `On: ${on.join(', ')}.` : null].filter(Boolean).join(' ')}</p>}
+      <h2 id={`${id}h`}>{title}</h2>
+      {few ? null : <p className="pot-switch-names">{[off.length ? t('Off: {pots}.', { pots: names(off).join(', ') }) : null, on.length ? t('On: {pots}.', { pots: names(on).join(', ') }) : null].filter(Boolean).join(' ')}</p>}
       <ul>
         {off.length ? (impact.payments ? (
           <li>
-            <b>{plural(impact.payments, 'payment')}</b>
+            <b>{payments(impact.payments)}</b>
             {moved.length
-              ? ` leave ${them}, including past months: ${listOf([impact.unsorted ? `${goesTo(impact.unsorted)} back to Unsorted` : null, ...moved].filter(Boolean))}. Another active rule matches those.`
-              : ' go back to Unsorted, including past months.'}
+              ? ` ${off.length === 1 ? t('leave it, including past months: {where}. Another active rule matches those.', { where }) : t('leave them, including past months: {where}. Another active rule matches those.', { where })}`
+              : ` ${t('go back to Unsorted, including past months.')}`}
           </li>
-        ) : <li>{off.length === 1 ? 'It has no payments.' : 'They have no payments.'}</li>) : null}
-        {impact.byHand ? <li><b>{`${plural(impact.byHand, 'payment')} you sorted by hand`}</b>{` won’t come back by ${impact.byHand === 1 ? 'itself' : 'themselves'}.`}</li> : null}
+        ) : <li>{off.length === 1 ? t('It has no payments.') : t('They have no payments.')}</li>) : null}
+        {impact.byHand ? <li>{byHand(impact.byHand)}</li> : null}
         {impact.into.map(({ pot: p, count, from }) => (
-          <li key={p}><b>{plural(count, 'payment')}</b>{` ${count === 1 ? 'goes' : 'go'} into ${p}: ${from.map((f) => `${f.count} from ${f.pot ?? 'Unsorted'}`).join(', ')}. Its rules match them.`}</li>
+          <li key={p}>{rich(t('{payments} goes into {pot}: {from}. Its rules match them.|{payments} go into {pot}: {from}. Its rules match them.', {
+            n: count, payments: <b>{payments(count)}</b>, pot: potName(p),
+            from: from.map((f) => (f.pot ? t('{n} from {pot}', { n: f.count, pot: potName(f.pot) }) : t('{n} from Unsorted', { n: f.count }))).join(', '),
+          }))}</li>
         ))}
         {off.length ? (
           <li>{off.length === 1
-            ? `Its rules, ${impact.budgets.length ? `budget of ${fmtMoney(impact.budgets[0].cents)} a month` : 'budget'} and look are kept. Switch it on again and its rules sort again.`
-            : `Their rules, budgets and look are kept${impact.budgets.length
-              ? `, including ${listOf(impact.budgets.map((b) => `${b.pot}’s budget of ${fmtMoney(b.cents)} a month`))}`
-              : ''}. Switch one on again and its rules sort again.`}</li>
+            ? (impact.budgets.length
+              ? t('Its rules, budget of {amount} a month and look are kept. Switch it on again and its rules sort again.', { amount: fmtMoney(impact.budgets[0].cents) })
+              : t('Its rules, budget and look are kept. Switch it on again and its rules sort again.'))
+            : impact.budgets.length
+              ? t('Their rules, budgets and look are kept, including {budgets}. Switch one on again and its rules sort again.', {
+                budgets: listOf(impact.budgets.map((b) => t('{pot}’s budget of {amount} a month', { pot: potName(b.pot), amount: fmtMoney(b.cents) }))),
+              })
+              : t('Their rules, budgets and look are kept. Switch one on again and its rules sort again.')}</li>
         ) : null}
         {impact.funds.map((f) => (
-          <li key={f.pot}>{`${f.pot}’s fund keeps `}<b>{fmtMoney(f.balance)}</b>{' and nothing goes in while it’s off.'}</li>
+          <li key={f.pot}>{rich(t('{pot}’s fund keeps {amount} and nothing goes in while it’s off.', { pot: potName(f.pot), amount: <b>{fmtMoney(f.balance)}</b> }))}</li>
         ))}
-        {impact.subscriptions ? <li>{`${impact.subscriptions === 1 ? 'A recurring cost doesn’t' : `${impact.subscriptions} recurring costs don’t`} sort payments while ${off.length === 1 ? 'it’s' : impact.subscriptions === 1 ? 'its pot is' : 'their pot is'} off.`}</li> : null}
-        {impact.restarted.length ? <li>{`The paused ${impact.restarted.length === 1 ? 'fund' : 'funds'} of ${listOf(impact.restarted)} ${impact.restarted.length === 1 ? 'starts' : 'start'} again.`}</li> : null}
+        {impact.subscriptions ? <li>{off.length === 1
+          ? t('A recurring cost doesn’t sort payments while it’s off.|{n} recurring costs don’t sort payments while it’s off.', { n: impact.subscriptions })
+          : t('A recurring cost doesn’t sort payments while its pot is off.|{n} recurring costs don’t sort payments while their pot is off.', { n: impact.subscriptions })}</li> : null}
+        {impact.restarted.length ? <li>{t('The paused fund of {pots} starts again.|The paused funds of {pots} start again.', { n: impact.restarted.length, pots: listOf(names(impact.restarted)) })}</li> : null}
       </ul>
-      {off.length ? <p className="pot-note">Your data is backed up first.</p> : null}
+      {off.length ? <p className="pot-note">{t('Your data is backed up first.')}</p> : null}
       {error ? <p className="pot-note is-error" role="alert">{error}</p> : null}
       <div className="pot-form-foot">
         <span className="pot-form-spacer" />
-        <button className="btn" type="button" onClick={onCancel} data-autofocus>Cancel</button>
+        <button className="btn" type="button" onClick={onCancel} data-autofocus>{t('Cancel')}</button>
         <button className={`btn btn-ink${busy ? ' is-busy' : ''}`} type="button" disabled={busy} onClick={go}>
-          {on.length && off.length ? 'Switch and go on' : off.length ? 'Switch off and go on' : 'Switch on and go on'}
+          {on.length && off.length ? t('Switch and go on') : off.length ? t('Switch off and go on') : t('Switch on and go on')}
         </button>
       </div>
     </Dialog>
