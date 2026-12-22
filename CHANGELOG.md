@@ -5,6 +5,9 @@ GitHub.
 
 ## Unreleased
 
+- A clearer Overview. Without a budget, a pot's jar now has a line at your usual, so a month above it shows
+  in the jar. The month's totals sit in a centred box no wider than the sum, on one line on a wide screen, and take
+  less room on a phone. The empty Budget page is centred too
 - Change your currency once you have data, under Settings or in the setup guide. After a warning and a
   backup, every transaction counts at the European Central Bank's rate of its day, and your budgets, funds,
   goals, savings plan, expected income and recurring costs are converted at today's rate. Rules with an

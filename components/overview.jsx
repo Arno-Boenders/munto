@@ -192,18 +192,22 @@ function PotGrid({ items, render, keyOf }) {
   );
 }
 
+// Without a budget the jar holds this many times the usual, so a month above usual rises past its line
+// instead of looking the same as one right on it.
+const USUAL_HEADROOM = 1.5;
+
 // A pot's jar: how full it is and whether it's over. The same on its card and in the Transactions header.
 export function jarOf(e) {
   // Against the budget if there is one, otherwise the usual.
   const hasBudget = e.budget != null && !!e.category;
   const target = hasBudget ? e.budget : e.usual;
   // A fund can also spend what earlier months carried in, so the jar holds budget + carried.
-  const room = e.fund ? target + Math.max(0, e.fund.carried) : target;
+  const room = e.fund ? target + Math.max(0, e.fund.carried) : hasBudget ? target : target * USUAL_HEADROOM;
   return {
     hasBudget,
     over: e.fund ? e.fund.balance < 0 : hasBudget && e.net > e.budget,
     fill: room > 0 ? e.net / room : e.net > 0 ? 1 : 0,
-    usual: hasBudget && e.usual > 0 ? e.usual / room : null,
+    usual: e.usual > 0 ? e.usual / room : null,
   };
 }
 
