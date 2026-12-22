@@ -3,9 +3,10 @@
 // merchant on Unsorted it lists all of its transactions first; one of them opens with Back to the list.
 // Also the pot picker for one transaction, shared with the rows on Transactions.
 import { useEffect, useId, useRef, useState } from 'react';
-import { cleanDesc, fmtDate, fmtIban, fmtShort, plural, ruleWords, tidy } from '@/lib/format.js';
+import { cleanDesc, fmtDate, fmtIban, fmtShort, ruleWords, tidy } from '@/lib/format.js';
 import { api, useApp } from './app.jsx';
 import { CategoryChip, Converted, Dialog, Dot, Icon, Money, Spinner } from './ui.jsx';
+import { potName, t } from '@/lib/i18n.js';
 
 // Puts one transaction in a pot by hand, or back in Unsorted (the rules apply to it again). It shows at once,
 // and goes back if saving fails. The toast offers a rule, so the merchant's next payments go there too.
@@ -75,7 +76,7 @@ export function TransactionPanel({ ids, group = null, name = '', start = null, s
   const show = (txId) => { moved.current = '.detail-back'; setView(txId); };
   const back = () => { moved.current = `[data-id="${CSS.escape(view)}"]`; setView(null); };
 
-  const t = view ? data?.[view] : null;
+  const tx = view ? data?.[view] : null;
   const list = ids.map((x) => data?.[x]).filter(Boolean);
   const bar = view && listed && group
     ? <button className="btn btn-ghost btn-sm detail-back" type="button" onClick={back}><Icon name="left" />Back</button>
@@ -85,14 +86,14 @@ export function TransactionPanel({ ids, group = null, name = '', start = null, s
   return (
     <Dialog labelledBy={`${id}h`} className="detail-panel" bar={bar} dismiss fallback={fallback} onClose={onClose}>
       <div className="detail-body" ref={body}>
-        {view ? (t ? <Details t={t} labelId={`${id}h`} /> : data ? <p className="sub" id={`${id}h`}>This transaction is gone.</p> : waiting) : (
+        {view ? (tx ? <Details t={tx} labelId={`${id}h`} /> : data ? <p className="sub" id={`${id}h`}>This transaction is gone.</p> : waiting) : (
           <>
             <header className="detail-head">
               <h2 id={`${id}h`}>{name}</h2>
               {group ? (
                 <>
                   <Money cents={group.totalCents} sign className={`detail-amt${group.totalCents > 0 ? ' is-in' : ''}`} />
-                  <p className="sub">{plural(group.count, 'transaction')}</p>
+                  <p className="sub">{t('{n} transaction|{n} transactions', { n: group.count })}</p>
                 </>
               ) : <p className="sub">All sorted.</p>}
             </header>
@@ -159,7 +160,7 @@ function Details({ t, labelId }) {
         <Field label="Status"><>{status}{explain ? <span className="sub">{explain}</span> : null}</></Field>
         <Field label="Pot">
           {t.category_source === 'mirror'
-            ? <span className="detail-pot"><Dot category={t.category} />{t.category}</span>
+            ? <span className="detail-pot"><Dot category={t.category} />{potName(t.category)}</span>
             : <DetailPot key={t.id} t={t} name={who} />}
         </Field>
         <Field label="Sorted">{sortedText(t)}</Field>

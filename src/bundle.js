@@ -32,6 +32,8 @@ import { PROJECT, configPath, dbPath, privateDir, privateFile } from './paths.js
 import { KEY_SETTINGS, storedKey } from './settings.js';
 import { compareVersions } from './updates.js';
 import { isCurrency } from '../lib/money.js';
+import { isLanguage } from '../lib/i18n.js';
+import { tr } from './i18n.js';
 
 const { DatabaseSync } = sqlite;
 const MAGIC = Buffer.from('MUNTOBAK');
@@ -83,7 +85,7 @@ function pack(files) {
 function unpack(buf) {
   const files = {};
   let at = 0;
-  const damaged = () => new BundleError('The backup file is damaged: it doesn’t hold what a Munto backup holds');
+  const damaged = () => new BundleError(tr('The backup file is damaged: it doesn’t hold what a Munto backup holds'));
   while (at < buf.length) {
     const len = buf[at]; at += 1;
     if (at + len + 4 > buf.length) throw damaged();
@@ -107,18 +109,18 @@ function header(version, salt, iv) {
 // What the header says, read without the passphrase. Refuses a file that isn't a Munto backup, and one a
 // newer Munto made (this one may not understand it).
 export function bundleInfo(buf) {
-  const notOurs = () => new BundleError('This isn’t a Munto backup file (.mbak)');
+  const notOurs = () => new BundleError(tr('This isn’t a Munto backup file (.mbak)'));
   if (!Buffer.isBuffer(buf) || buf.length < MAGIC.length + 2 || !buf.subarray(0, MAGIC.length).equals(MAGIC)) throw notOurs();
   const format = buf[MAGIC.length];
   const len = buf[MAGIC.length + 1];
   const start = MAGIC.length + 2;
   const app = buf.subarray(start, start + len).toString('utf8');
   if (format > FORMAT || (/^\d+(\.\d+)*/.test(app) && compareVersions(app, appVersion()) > 0)) {
-    throw new BundleError(`This backup was made by a newer Munto${/^[\w.-]{1,40}$/.test(app) ? ` (${app})` : ''}. Update Munto first, then restore it.`);
+    throw new BundleError(/^[\w.-]{1,40}$/.test(app) ? tr('This backup was made by a newer Munto ({version}). Update Munto first, then restore it.', { version: app }) : tr('This backup was made by a newer Munto. Update Munto first, then restore it.'));
   }
   if (format < 1 || !/^[\w.-]{1,40}$/.test(app)) throw notOurs();
   const bodyAt = start + len + SALT + IV;
-  if (buf.length < bodyAt + TAG) throw new BundleError('The backup file is damaged: it’s cut short');
+  if (buf.length < bodyAt + TAG) throw new BundleError(tr('The backup file is damaged: it’s cut short'));
   return { format, app, headerEnd: bodyAt };
 }
 
@@ -126,10 +128,10 @@ export function bundleInfo(buf) {
 
 // Any characters (spaces too: a few words work well), at least 10 of them.
 export function checkPassphrase(passphrase) {
-  if (typeof passphrase !== 'string' || !passphrase.length) throw new BundleError('Type the backup passphrase');
-  if (/[\0-\x1f\x7f]/.test(passphrase)) throw new BundleError('The passphrase can’t have line breaks or tabs in it');
-  if ([...passphrase].length < 10) throw new BundleError('Use at least 10 characters for the passphrase: a few words you’ll remember work well');
-  if (Buffer.byteLength(passphrase, 'utf8') > 300) throw new BundleError('That passphrase is too long: keep it under 200 characters');
+  if (typeof passphrase !== 'string' || !passphrase.length) throw new BundleError(tr('Type the backup passphrase'));
+  if (/[\0-\x1f\x7f]/.test(passphrase)) throw new BundleError(tr('The passphrase can’t have line breaks or tabs in it'));
+  if ([...passphrase].length < 10) throw new BundleError(tr('Use at least 10 characters for the passphrase: a few words you’ll remember work well'));
+  if (Buffer.byteLength(passphrase, 'utf8') > 300) throw new BundleError(tr('That passphrase is too long: keep it under 200 characters'));
 }
 
 // ---------- encrypt and decrypt ----------
@@ -150,7 +152,7 @@ export async function seal(files, passphrase, version = appVersion()) {
 // newer Munto.
 export async function openBundle(buf, passphrase) {
   const info = bundleInfo(buf);
-  if (typeof passphrase !== 'string' || !passphrase) throw new BundleError('Type the passphrase this backup was made with');
+  if (typeof passphrase !== 'string' || !passphrase) throw new BundleError(tr('Type the passphrase this backup was made with'));
   const head = buf.subarray(0, info.headerEnd);
   const salt = head.subarray(head.length - SALT - IV, head.length - IV);
   const iv = head.subarray(head.length - IV);
@@ -163,10 +165,10 @@ export async function openBundle(buf, passphrase) {
     packed = Buffer.concat([decipher.update(buf.subarray(info.headerEnd, buf.length - TAG)), decipher.final()]);
   } catch {
     // GCM can't tell the two apart: either way, not one byte of it is trusted.
-    throw new BundleError('That passphrase doesn’t open this backup, or the file is damaged');
+    throw new BundleError(tr('That passphrase doesn’t open this backup, or the file is damaged'));
   }
   let raw;
-  try { raw = await promisify(gunzip)(packed, { maxOutputLength: MAX_UNPACKED }); } catch { throw new BundleError('The backup file is damaged: it can’t be unpacked'); }
+  try { raw = await promisify(gunzip)(packed, { maxOutputLength: MAX_UNPACKED }); } catch { throw new BundleError(tr('The backup file is damaged: it can’t be unpacked')); }
   return { app: info.app, format: info.format, files: unpack(raw) };
 }
 
@@ -215,26 +217,26 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 // older one, and without triggers or views (Munto makes none, and they'd run code on every change).
 function checkDatabase(file) {
   let conn;
-  try { conn = new DatabaseSync(file, { readOnly: true }); } catch { throw new BundleError('The database in this backup can’t be opened'); }
+  try { conn = new DatabaseSync(file, { readOnly: true }); } catch { throw new BundleError(tr('The database in this backup can’t be opened')); }
   try {
     let ok = false;
     try { ok = conn.prepare('PRAGMA integrity_check').all().map((r) => Object.values(r)[0]).join() === 'ok'; } catch { /* not a database */ }
-    if (!ok) throw new BundleError('The database in this backup is damaged');
+    if (!ok) throw new BundleError(tr('The database in this backup is damaged'));
     const objects = conn.prepare('SELECT type, name FROM sqlite_master').all();
     const tables = objects.filter((o) => o.type === 'table').map((o) => o.name);
-    if (!REQUIRED_TABLES.every((t) => tables.includes(t))) throw new BundleError('The database in this backup isn’t a Munto database');
-    if (objects.some((o) => o.type === 'trigger' || o.type === 'view')) throw new BundleError('The database in this backup has things in it Munto never makes; it isn’t restored');
+    if (!REQUIRED_TABLES.every((t) => tables.includes(t))) throw new BundleError(tr('The database in this backup isn’t a Munto database'));
+    if (objects.some((o) => o.type === 'trigger' || o.type === 'view')) throw new BundleError(tr('The database in this backup has things in it Munto never makes; it isn’t restored'));
     const version = conn.prepare('PRAGMA user_version').get().user_version;
-    if (version > (migrations.at(-1)?.version ?? 0)) throw new BundleError('This backup was made by a newer Munto. Update Munto first, then restore it.');
+    if (version > (migrations.at(-1)?.version ?? 0)) throw new BundleError(tr('This backup was made by a newer Munto. Update Munto first, then restore it.'));
   } finally {
     conn.close();
   }
 }
 
-function parseJson(buf, what) {
+function parseJson(buf, damaged) {
   let value;
-  try { value = JSON.parse(buf.toString('utf8')); } catch { throw new BundleError(`The ${what} in this backup is damaged`); }
-  if (!value || typeof value !== 'object' || Array.isArray(value)) throw new BundleError(`The ${what} in this backup is damaged`);
+  try { value = JSON.parse(buf.toString('utf8')); } catch { throw new BundleError(damaged); }
+  if (!value || typeof value !== 'object' || Array.isArray(value)) throw new BundleError(damaged);
   return value;
 }
 
@@ -244,8 +246,8 @@ const isRecord = (x) => !!x && typeof x === 'object' && !Array.isArray(x);
 const soundChange = (c) => isRecord(c) && isCurrency(c.from) && isCurrency(c.to) && isRecord(c.amounts)
   && Object.values(c.amounts).every((v) => Array.isArray(v) && v.length === 2 && v.every(Number.isSafeInteger));
 function checkCategories(buf) {
-  const config = parseJson(buf, 'pots and rules');
-  if (!Array.isArray(config.categories) || !config.categories.every((c) => typeof c === 'string')) throw new BundleError('The pots and rules in this backup are damaged');
+  const config = parseJson(buf, tr('The pots and rules in this backup are damaged'));
+  if (!Array.isArray(config.categories) || !config.categories.every((c) => typeof c === 'string')) throw new BundleError(tr('The pots and rules in this backup are damaged'));
   let cleaned = false;
   for (const r of Array.isArray(config.rules) ? config.rules : []) {
     if (isRecord(r) && 'currency' in r && !isCurrency(r.currency)) { delete r.currency; cleaned = true; }
@@ -256,6 +258,7 @@ function checkCategories(buf) {
     }
   }
   if ('currencyChange' in config && !soundChange(config.currencyChange)) { delete config.currencyChange; cleaned = true; }
+  if ('language' in config && !isLanguage(config.language)) { delete config.language; cleaned = true; }
   return cleaned ? Buffer.from(JSON.stringify(config, null, 2) + '\n') : buf;
 }
 
@@ -276,7 +279,7 @@ function takeJournal(file) {
 // Settings from the backup, cleaned the way the Settings page would have saved them: only what checks out
 // is kept (an Ollama address that isn't local would send your transactions elsewhere).
 async function checkSettings(buf) {
-  const s = portableSettings(parseJson(buf, 'settings'));
+  const s = portableSettings(parseJson(buf, tr('The settings in this backup are damaged')));
   const eb = s.enableBanking;
   if (eb != null) {
     const fine = typeof eb === 'object' && UUID.test(eb.appId ?? '') && /^[A-Z]{2}$/.test(eb.country ?? '')
@@ -297,7 +300,7 @@ async function checkSettings(buf) {
 function checkKey(buf) {
   try {
     if (createPrivateKey(buf.toString('utf8')).asymmetricKeyType !== 'rsa') throw new Error();
-  } catch { throw new BundleError('The Enable Banking key in this backup is damaged'); }
+  } catch { throw new BundleError(tr('The Enable Banking key in this backup is damaged')); }
   return buf;
 }
 
@@ -316,7 +319,7 @@ function replaceFile(file, data) {
 // data (with its settings and key), then the database, the files, and the migrations a database from an older
 // Munto needs. The AI keys saved on this computer stay. Returns { app, safetyBackup }.
 export async function restoreBundle(buf, passphrase, { now = new Date() } = {}) {
-  if (typeof sqlite.backup !== 'function') throw new BundleError('Restoring needs a newer Node.js (22.16 or later)');
+  if (typeof sqlite.backup !== 'function') throw new BundleError(tr('Restoring needs a newer Node.js (22.16 or later)'));
   const { app, files } = await openBundle(buf, passphrase);
   const db = dbPath();
   const folder = dirname(db);

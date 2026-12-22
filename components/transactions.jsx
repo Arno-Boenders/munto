@@ -6,6 +6,7 @@ import { useApp } from './app.jsx';
 import { PotPick, TransactionPanel, usePot } from './details.jsx';
 import { Converted, Icon, Jar, Money, MonthStepper, PotJar, Segmented, Swatch, useKey } from './ui.jsx';
 import { jarOf } from './overview.jsx';
+import { potName } from '@/lib/i18n.js';
 
 const hasFilters = (f) => Boolean(f.month || f.category || f.q || f.direction || f.iban || f.day);
 
@@ -62,7 +63,7 @@ export function Transactions({ filters, months, rows, pot }) {
         <select aria-label="Category" value={filters.category} onChange={(e) => update({ category: e.target.value })}>
           <option value="">All categories</option>
           <option value="__none">Unsorted</option>
-          {config.categories.map((c) => <option key={c} value={c}>{c}</option>)}
+          {config.categories.map((c) => <option key={c} value={c}>{potName(c)}</option>)}
         </select>
         <Segmented label="Direction" options={[['', 'All'], ['out', 'Out'], ['in', 'In']]} value={filters.direction} onChange={(direction) => update({ direction })} />
         {hasFilters(filters) ? <button className="btn btn-ghost btn-sm" type="button" onClick={() => router.push('/transactions')}>Clear filters</button> : null}

@@ -4,17 +4,18 @@
 // The passphrase is only ever typed here and sent to Munto on this computer; nothing sends it back.
 import { useEffect, useState } from 'react';
 import { api, useApp } from './app.jsx';
-import { Icon } from './ui.jsx';
+import { dateLocale, msg, t } from '@/lib/i18n.js';
+import { Icon, rich } from './ui.jsx';
 
-const KEYCHAIN = { keychain: 'your Keychain', dpapi: 'Windows, encrypted for your account', 'secret-service': 'your keyring' };
-const ago = (days) => (days == null ? 'not yet' : days === 0 ? 'today' : days === 1 ? 'yesterday' : `${days} days ago`);
-const fmtDay = (iso) => new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' });
+const KEYCHAIN = { keychain: msg('Saved in your Keychain'), dpapi: msg('Saved in Windows, encrypted for your account'), 'secret-service': msg('Saved in your keyring') };
+const ago = (days) => (days == null ? t('not yet') : days === 0 ? t('today') : days === 1 ? t('yesterday') : t('{n} days ago', { n: days }));
+const fmtDay = (iso) => new Date(iso).toLocaleDateString(dateLocale(), { day: 'numeric', month: 'long', year: 'numeric' });
 
 // A file as base64, for the JSON API (FileReader does it without copying the bytes around in JavaScript).
 const readBase64 = (file) => new Promise((resolve, reject) => {
   const reader = new FileReader();
   reader.onload = () => resolve(String(reader.result).replace(/^data:[^,]*,/, ''));
-  reader.onerror = () => reject(new Error('Munto couldn’t read that file'));
+  reader.onerror = () => reject(new Error(t('Munto couldn’t read that file')));
   reader.readAsDataURL(file);
 });
 function download(name, base64) {
@@ -38,13 +39,11 @@ function printNote() {
 function RecoveryNote({ passphrase }) {
   return (
     <div className="recovery-note" aria-hidden="true">
-      <h1>Munto backup passphrase</h1>
+      <h1>{t('Munto backup passphrase')}</h1>
       <p className="recovery-pass">{passphrase}</p>
-      <p>{`Written down on ${fmtDay(new Date().toISOString())}.`}</p>
-      <p>This passphrase opens your Munto backup files (<b>munto-….mbak</b>). Without it, nobody can open them: not you,
-        not anyone else. Keep this paper somewhere safe, away from your computer.</p>
-      <p>To restore on a new computer: install Munto, choose <b>Restore from backup</b> on the first screen, pick the
-        newest backup file and type this passphrase.</p>
+      <p>{t('Written down on {date}.', { date: fmtDay(new Date().toISOString()) })}</p>
+      <p>{rich(t('This passphrase opens your Munto backup files ({files}). Without it, nobody can open them: not you, not anyone else. Keep this paper somewhere safe, away from your computer.', { files: <b>munto-….mbak</b> }))}</p>
+      <p>{rich(t('To restore on a new computer: install Munto, choose {restore} on the first screen, pick the newest backup file and type this passphrase.', { restore: <b>{t('Restore from backup')}</b> }))}</p>
     </div>
   );
 }
@@ -59,24 +58,23 @@ function PassphraseForm({ changing, onSaved, onCancel }) {
   const same = pass.length > 0 && pass === again;
   async function save(e) {
     e.preventDefault();
-    if (!same) return setError('The two passphrases aren’t the same');
+    if (!same) return setError(t('The two passphrases aren’t the same'));
     setBusy(true); setError(null);
-    try { onSaved(await api('/api/backup/passphrase', { method: 'POST', body: { passphrase: pass } })); toast('Backup passphrase saved'); } catch (err) { setError(err.message); }
+    try { onSaved(await api('/api/backup/passphrase', { method: 'POST', body: { passphrase: pass } })); toast(t('Backup passphrase saved')); } catch (err) { setError(err.message); }
     setBusy(false);
   }
   return (
     <form className="setup-form" onSubmit={save}>
-      <p className="backup-warn">If you forget the passphrase, your backups can’t be opened. Nobody can get it back for you,
-        so write it down or print the note, and keep it somewhere safe.</p>
-      {changing ? <p className="sub">Only new backups use the new passphrase. The ones you already made still open with the old one.</p> : null}
-      <label className="field-col"><span>{changing ? 'New passphrase' : 'Passphrase'}</span>
-        <input type="password" value={pass} onChange={(e) => setPass(e.target.value)} autoComplete="new-password" spellCheck={false} placeholder="At least 10 characters: a few words work well" /></label>
-      <label className="field-col"><span>Type it again</span>
+      <p className="backup-warn">{t('If you forget the passphrase, your backups can’t be opened. Nobody can get it back for you, so write it down or print the note, and keep it somewhere safe.')}</p>
+      {changing ? <p className="sub">{t('Only new backups use the new passphrase. The ones you already made still open with the old one.')}</p> : null}
+      <label className="field-col"><span>{changing ? t('New passphrase') : t('Passphrase')}</span>
+        <input type="password" value={pass} onChange={(e) => setPass(e.target.value)} autoComplete="new-password" spellCheck={false} placeholder={t('At least 10 characters: a few words work well')} /></label>
+      <label className="field-col"><span>{t('Type it again')}</span>
         <input type="password" value={again} onChange={(e) => setAgain(e.target.value)} autoComplete="new-password" spellCheck={false} /></label>
       <div className="link-row">
-        <button className="btn btn-ink" type="submit" disabled={busy || !same}><Icon name="check" />{busy ? 'Saving…' : 'Save the passphrase'}</button>
-        <button className="btn" type="button" onClick={printNote} disabled={!same}>Print a recovery note</button>
-        {onCancel ? <button className="btn btn-ghost" type="button" onClick={onCancel}>Cancel</button> : null}
+        <button className="btn btn-ink" type="submit" disabled={busy || !same}><Icon name="check" />{busy ? t('Saving…') : t('Save the passphrase')}</button>
+        <button className="btn" type="button" onClick={printNote} disabled={!same}>{t('Print a recovery note')}</button>
+        {onCancel ? <button className="btn btn-ghost" type="button" onClick={onCancel}>{t('Cancel')}</button> : null}
       </div>
       {same ? <RecoveryNote passphrase={pass} /> : null}
       {error ? <p className="link-error" role="alert">{error}</p> : null}
@@ -102,17 +100,16 @@ export function RestoreForm({ saved = false, onCancel }) {
   }
   return (
     <form className="setup-form" onSubmit={restore}>
-      <p>Choose a backup file (<b>munto-….mbak</b>) and type the passphrase it was made with. It brings back your
-        transactions, pots, rules and your Enable Banking setup. AI keys aren’t in it: add yours again under Settings.</p>
-      <label className="field-col"><span>Backup file</span>
+      <p>{rich(t('Choose a backup file ({files}) and type the passphrase it was made with. It brings back your transactions, pots, rules and your Enable Banking setup. AI keys aren’t in it: add yours again under Settings.', { files: <b>munto-….mbak</b> }))}</p>
+      <label className="field-col"><span>{t('Backup file')}</span>
         <input type="file" accept=".mbak,application/octet-stream" onChange={(e) => { setFile(e.target.files?.[0] ?? null); setError(null); }} /></label>
-      <label className="field-col"><span>Passphrase</span>
+      <label className="field-col"><span>{t('Passphrase')}</span>
         <input type="password" value={pass} onChange={(e) => setPass(e.target.value)} autoComplete="current-password" spellCheck={false}
-          placeholder={saved ? 'Leave empty to use the one saved on this computer' : ''} /></label>
-      <p className="sub">This replaces what’s in Munto now. A copy of it is kept first, in the backups folder in your data folder.</p>
+          placeholder={saved ? t('Leave empty to use the one saved on this computer') : ''} /></label>
+      <p className="sub">{t('This replaces what’s in Munto now. A copy of it is kept first, in the backups folder in your data folder.')}</p>
       <div className="link-row">
-        <button className="btn btn-ink" type="submit" disabled={busy || !file || (!pass && !saved)}>{busy ? 'Restoring…' : 'Restore'}</button>
-        {onCancel ? <button className="btn btn-ghost" type="button" onClick={onCancel} disabled={busy}>Cancel</button> : null}
+        <button className="btn btn-ink" type="submit" disabled={busy || !file || (!pass && !saved)}>{busy ? t('Restoring…') : t('Restore')}</button>
+        {onCancel ? <button className="btn btn-ghost" type="button" onClick={onCancel} disabled={busy}>{t('Cancel')}</button> : null}
       </div>
       {error ? <p className="link-error" role="alert">{error}</p> : null}
     </form>
@@ -135,22 +132,21 @@ function ExportForm({ onCancel }) {
   const [error, setError] = useState(null);
   async function run(e) {
     e.preventDefault();
-    if (pass !== again) return setError('The two passphrases aren’t the same');
+    if (pass !== again) return setError(t('The two passphrases aren’t the same'));
     setBusy(true); setError(null);
-    try { toast(`Backup saved as ${await exportBackup(pass)}`); onCancel(); } catch (err) { setError(err.message); setBusy(false); }
+    try { toast(t('Backup saved as {file}', { file: await exportBackup(pass) })); onCancel(); } catch (err) { setError(err.message); setBusy(false); }
   }
   return (
     <form className="setup-form" onSubmit={run}>
-      <p>The backup file is encrypted with this passphrase. You need it to restore the file, so keep it somewhere safe:
-        nobody can open the file without it.</p>
-      <label className="field-col"><span>Passphrase</span>
-        <input type="password" value={pass} onChange={(e) => setPass(e.target.value)} autoComplete="new-password" spellCheck={false} placeholder="At least 10 characters" /></label>
-      <label className="field-col"><span>Type it again</span>
+      <p>{t('The backup file is encrypted with this passphrase. You need it to restore the file, so keep it somewhere safe: nobody can open the file without it.')}</p>
+      <label className="field-col"><span>{t('Passphrase')}</span>
+        <input type="password" value={pass} onChange={(e) => setPass(e.target.value)} autoComplete="new-password" spellCheck={false} placeholder={t('At least 10 characters')} /></label>
+      <label className="field-col"><span>{t('Type it again')}</span>
         <input type="password" value={again} onChange={(e) => setAgain(e.target.value)} autoComplete="new-password" spellCheck={false} /></label>
       <div className="link-row">
-        <button className="btn btn-ink" type="submit" disabled={busy || !pass || pass !== again}>{busy ? 'Making the backup file…' : 'Export backup'}</button>
-        <button className="btn" type="button" onClick={printNote} disabled={!pass || pass !== again}>Print a recovery note</button>
-        <button className="btn btn-ghost" type="button" onClick={onCancel} disabled={busy}>Cancel</button>
+        <button className="btn btn-ink" type="submit" disabled={busy || !pass || pass !== again}>{busy ? t('Making the backup file…') : t('Export backup')}</button>
+        <button className="btn" type="button" onClick={printNote} disabled={!pass || pass !== again}>{t('Print a recovery note')}</button>
+        <button className="btn btn-ghost" type="button" onClick={onCancel} disabled={busy}>{t('Cancel')}</button>
       </div>
       {pass && pass === again ? <RecoveryNote passphrase={pass} /> : null}
       {error ? <p className="link-error" role="alert">{error}</p> : null}
@@ -179,38 +175,37 @@ function CloudFolder({ status, onStatus }) {
     try { onStatus(await api('/api/backup/copy', { method: 'POST', body: {} })); } catch (err) { setError(err.message); }
     setBusy(null);
   }
-  if (!status.passphrase) return <p className="sub">Set a passphrase first: the copy is encrypted with it.</p>;
+  if (!status.passphrase) return <p className="sub">{t('Set a passphrase first: the copy is encrypted with it.')}</p>;
   const picker = status.canChoose ? (
-    <button className="btn btn-sm" type="button" onClick={choose} disabled={!!busy}>{busy === 'folder' ? 'Copying…' : cloud ? 'Choose another folder' : 'Choose a folder'}</button>
+    <button className="btn btn-sm" type="button" onClick={choose} disabled={!!busy}>{busy === 'folder' ? t('Copying…') : cloud ? t('Choose another folder') : t('Choose a folder')}</button>
   ) : (
     <form className="backup-path" onSubmit={(e) => { e.preventDefault(); use(typed); }}>
-      <input type="text" value={typed} onChange={(e) => setTyped(e.target.value)} placeholder="The folder’s whole path, like /Users/you/Dropbox/Munto" spellCheck={false} aria-label="Cloud folder path" />
-      <button className="btn btn-sm" type="submit" disabled={!!busy || !typed.trim()}>{busy === 'folder' ? 'Copying…' : 'Use this folder'}</button>
+      <input type="text" value={typed} onChange={(e) => setTyped(e.target.value)} placeholder={t('The folder’s whole path, like /Users/you/Dropbox/Munto')} spellCheck={false} aria-label={t('Cloud folder path')} />
+      <button className="btn btn-sm" type="submit" disabled={!!busy || !typed.trim()}>{busy === 'folder' ? t('Copying…') : t('Use this folder')}</button>
     </form>
   );
   return (
     <>
       {cloud ? (
         <>
-          <p>{'After each daily backup, an encrypted copy goes to '}<code>{cloud.folder}</code>{'. The last 14 are kept.'}</p>
+          <p>{rich(t('After each daily backup, an encrypted copy goes to {folder}. The last 14 are kept.', { folder: <code>{cloud.folder}</code> }))}</p>
           {cloud.error ? (
-            <p className="backup-warn" role="status">{`Last copied to the cloud folder: ${ago(cloud.daysAgo)}. ${cloud.error}`}</p>
+            <p className="backup-warn" role="status">{`${t('Last copied to the cloud folder: {when}.', { when: ago(cloud.daysAgo) })} ${cloud.error}`}</p>
           ) : cloud.daysAgo == null || cloud.daysAgo > 1 ? (
-            <p className="backup-warn" role="status">{`Last copied to the cloud folder: ${ago(cloud.daysAgo)}.`}</p>
+            <p className="backup-warn" role="status">{t('Last copied to the cloud folder: {when}.', { when: ago(cloud.daysAgo) })}</p>
           ) : (
-            <p className="setup-note"><Icon name="check" />{`Last copied ${ago(cloud.daysAgo)}.`}</p>
+            <p className="setup-note"><Icon name="check" />{t('Last copied {when}.', { when: ago(cloud.daysAgo) })}</p>
           )}
           <div className="link-row">
-            <button className="btn btn-sm" type="button" onClick={copyNow} disabled={!!busy}>{busy === 'copy' ? 'Copying…' : 'Copy now'}</button>
-            {status.canChoose ? picker : <button className="btn btn-sm" type="button" onClick={() => setEditing(!editing)} disabled={!!busy}>Change folder</button>}
-            <button className="btn btn-sm btn-ghost" type="button" onClick={() => use(null)} disabled={!!busy}>Stop copying</button>
+            <button className="btn btn-sm" type="button" onClick={copyNow} disabled={!!busy}>{busy === 'copy' ? t('Copying…') : t('Copy now')}</button>
+            {status.canChoose ? picker : <button className="btn btn-sm" type="button" onClick={() => setEditing(!editing)} disabled={!!busy}>{t('Change folder')}</button>}
+            <button className="btn btn-sm btn-ghost" type="button" onClick={() => use(null)} disabled={!!busy}>{t('Stop copying')}</button>
           </div>
           {editing && !status.canChoose ? picker : null}
         </>
       ) : (
         <>
-          <p>Choose a folder your cloud app keeps in sync, like iCloud Drive, Dropbox or OneDrive. After each daily
-            backup, an encrypted copy goes there, so a new computer can restore it.</p>
+          <p>{t('Choose a folder your cloud app keeps in sync, like iCloud Drive, Dropbox or OneDrive. After each daily backup, an encrypted copy goes there, so a new computer can restore it.')}</p>
           <div className="link-row">{picker}</div>
         </>
       )}
@@ -230,42 +225,41 @@ export function Backups() {
   async function exportClicked() {
     if (!status.passphrase) return setOpen(open === 'export' ? null : 'export');
     setBusy(true); setError(null);
-    try { toast(`Backup saved as ${await exportBackup()}`); } catch (err) { setError(err.message); }
+    try { toast(t('Backup saved as {file}', { file: await exportBackup() })); } catch (err) { setError(err.message); }
     setBusy(false);
   }
   return (
     <section className="panel setup-backups" id="backups" aria-labelledby="backups-h">
-      <div className="panel-head"><h2 id="backups-h">Backups</h2></div>
-      {!status ? <p className="sub">{error ?? 'Loading…'}</p> : (
+      <div className="panel-head"><h2 id="backups-h">{t('Backups')}</h2></div>
+      {!status ? <p className="sub">{error ?? t('Loading…')}</p> : (
         <div className="backup-body">
-          <p>Munto backs up your data every day, in its data folder on this computer. For when this computer is lost, or to
-            move to a new one, make an <b>encrypted backup file</b>: your transactions, pots, rules and Enable Banking setup,
-            locked with a passphrase. AI keys stay out of it.</p>
+          <p>{rich(t('Munto backs up your data every day, in its data folder on this computer. For when this computer is lost, or to move to a new one, make an {file}: your transactions, pots, rules and Enable Banking setup, locked with a passphrase. AI keys stay out of it.', { file: <b>{t('encrypted backup file')}</b> }))}</p>
 
-          <h3>Passphrase</h3>
+          <h3>{t('Passphrase')}</h3>
           {!status.canRemember ? (
-            <p className="sub">This computer has no keychain to keep a passphrase in{status.keychain === 'file' ? ' (on Linux: install secret-tool)' : ''}, so
-              Munto asks for it each time you export a backup, and can’t copy to a cloud folder by itself.</p>
+            <p className="sub">{status.keychain === 'file'
+              ? t('This computer has no keychain to keep a passphrase in (on Linux: install secret-tool), so Munto asks for it each time you export a backup, and can’t copy to a cloud folder by itself.')
+              : t('This computer has no keychain to keep a passphrase in, so Munto asks for it each time you export a backup, and can’t copy to a cloud folder by itself.')}</p>
           ) : open === 'passphrase' || !status.passphrase ? (
             <PassphraseForm changing={!!status.passphrase} onSaved={(st) => { setStatus(st); setOpen(null); }} onCancel={status.passphrase ? () => setOpen(null) : null} />
           ) : (
             <div className="link-row">
-              <p className="setup-note"><Icon name="check" />{`Saved in ${KEYCHAIN[status.keychain] ?? 'the keychain'}${status.passphrase.setAt ? ` on ${fmtDay(status.passphrase.setAt)}` : ''}`}</p>
-              <button className="btn btn-sm" type="button" onClick={() => setOpen('passphrase')}>Change passphrase</button>
+              <p className="setup-note"><Icon name="check" />{`${t(KEYCHAIN[status.keychain] ?? msg('Saved in the keychain'))}${status.passphrase.setAt ? ` ${t('on {date}', { date: fmtDay(status.passphrase.setAt) })}` : ''}`}</p>
+              <button className="btn btn-sm" type="button" onClick={() => setOpen('passphrase')}>{t('Change passphrase')}</button>
             </div>
           )}
 
           {status.canRemember ? (
             <>
-              <h3>Copy to a cloud folder</h3>
+              <h3>{t('Copy to a cloud folder')}</h3>
               <CloudFolder status={status} onStatus={setStatus} />
             </>
           ) : null}
 
-          <h3>Export and restore</h3>
+          <h3>{t('Export and restore')}</h3>
           <div className="link-row">
-            <button className="btn btn-sm" type="button" onClick={exportClicked} disabled={busy || open === 'export'}>{busy ? 'Making the backup file…' : 'Export backup'}</button>
-            <button className="btn btn-sm" type="button" onClick={() => setOpen(open === 'restore' ? null : 'restore')} disabled={busy}>Restore from backup</button>
+            <button className="btn btn-sm" type="button" onClick={exportClicked} disabled={busy || open === 'export'}>{busy ? t('Making the backup file…') : t('Export backup')}</button>
+            <button className="btn btn-sm" type="button" onClick={() => setOpen(open === 'restore' ? null : 'restore')} disabled={busy}>{t('Restore from backup')}</button>
           </div>
           {error ? <p className="link-error" role="alert">{error}</p> : null}
           {open === 'export' ? <ExportForm onCancel={() => setOpen(null)} /> : null}

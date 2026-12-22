@@ -9,7 +9,7 @@ import { budgetIn, readiness, runFund } from './funds.js';
 import {
   addCategory, addOwnIbans, addRule, applyRules, compile, deleteRule, escapeRegex, groupUncategorised, incomeSettings, loadConfig,
   featureSettings, fitsSub, matchFor, matchesAll, merchantKey, normIban, removeOwnIbans, saveConfig, saveFeatures, saveIncomeSettings, setIncomingCategory, setManualCategory,
-  moneySettings,
+  moneySettings, saveLanguage,
 } from './categories.js';
 import { changeSummary, saveMoney } from './currency.js';
 import { currencySign, fmtNumber, fmtTight, fmtWhole } from '../lib/format.js';
@@ -18,6 +18,8 @@ import { restoreRule } from './categories.js';
 import { endingSoon } from './reminders.js';
 import { SAMPLE_SESSION } from './sample.js';
 import { startRates, uncounted } from './rates.js';
+import { isLanguage, languageOf } from '../lib/i18n.js';
+import { tr } from './i18n.js';
 
 // Survives Next.js dev reloads, so asking Claude again isn't needed after every code change.
 const suggestionCache = (globalThis.__budgetSuggestions ??= new Map()); // merchant key -> { category, reason }
@@ -1086,6 +1088,7 @@ async function setupState() {
     aiChosen: ai.chosen,
     income: { expected: incomeSettings(config).expectedMonthlyCents, payers: (config.income?.salary ?? []).length },
     money: { ...moneySettings(config), currencyChange: changeSummary(config) },
+    language: isLanguage(config.language) ? config.language : null, // null: never chosen (the pages are in English)
     uncategorised: uncategorisedCount(),
   };
 }
@@ -1128,7 +1131,7 @@ export async function api(method, path, query, body) {
       const { testCredentials } = await import('./enablebanking.js');
       await testCredentials(creds);
     } catch (err) {
-      throw new HttpError(400, `Enable Banking didn’t accept these. Check the application ID and that the key file belongs to that application. (${String(err.message).slice(0, 200)})`);
+      throw new HttpError(400, tr('Enable Banking didn’t accept these. Check the application ID and that the key file belongs to that application. ({reason})', { reason: String(err.message).slice(0, 200) }));
     }
     saveEnableBanking(creds);
     return setupState();
@@ -1140,7 +1143,7 @@ export async function api(method, path, query, body) {
     // A key typed in now, or else the one saved for that provider (or set in the environment).
     const withSaved = (b) => {
       const s = loadSettings().ai ?? {};
-      if (!Object.hasOwn(ai.PROVIDERS, b.provider)) throw new Error('Unknown AI provider');
+      if (!Object.hasOwn(ai.PROVIDERS, b.provider)) throw new Error(tr('Unknown AI provider'));
       return { provider: b.provider, model: b.model || s.models?.[b.provider] || null, key: b.key || ai.savedKey(b.provider) || process.env[ai.ENV_KEYS[b.provider]] || null,
         ollamaUrl: ai.checkOllamaUrl(b.ollamaUrl || s.ollamaUrl || 'http://127.0.0.1:11434') };
     };
@@ -1169,15 +1172,15 @@ export async function api(method, path, query, body) {
       }
       if (route === 'POST /api/backup/export') {
         const passphrase = typed(body?.passphrase) ?? cloud.savedPassphrase();
-        if (!passphrase) throw new HttpError(400, 'Type the backup passphrase');
+        if (!passphrase) throw new HttpError(400, tr('Type the backup passphrase'));
         const file = await bundle.makeBundle(passphrase);
         return { name: bundle.bundleName(), data: file.toString('base64') };
       }
       if (route === 'POST /api/backup/restore') {
         const data = body?.data;
-        if (typeof data !== 'string' || !data || !/^[A-Za-z0-9+/]+={0,2}$/.test(data)) throw new HttpError(400, 'Choose the backup file (.mbak) to restore');
+        if (typeof data !== 'string' || !data || !/^[A-Za-z0-9+/]+={0,2}$/.test(data)) throw new HttpError(400, tr('Choose the backup file (.mbak) to restore'));
         const passphrase = typed(body?.passphrase) ?? cloud.savedPassphrase();
-        if (!passphrase) throw new HttpError(400, 'Type the passphrase this backup was made with');
+        if (!passphrase) throw new HttpError(400, tr('Type the passphrase this backup was made with'));
         const result = await bundle.restoreBundle(Buffer.from(data, 'base64'), passphrase);
         startRates(); // amounts in other currencies in an older backup count once converted
         suggestionCache.clear();
@@ -1186,7 +1189,7 @@ export async function api(method, path, query, body) {
       }
       // The desktop app's folder picker; in the browser the path is typed.
       if (route === 'POST /api/backup/folder/choose') {
-        if (typeof globalThis.__muntoApp?.chooseFolder !== 'function') throw new HttpError(400, 'Type the folder’s path instead');
+        if (typeof globalThis.__muntoApp?.chooseFolder !== 'function') throw new HttpError(400, tr('Type the folder’s path instead'));
         return { folder: (await globalThis.__muntoApp.chooseFolder()) ?? null };
       }
       if (route === 'POST /api/backup/folder') {
@@ -1213,21 +1216,21 @@ export async function api(method, path, query, body) {
     return { ...info, inApp: !!globalThis.__muntoApp };
   }
   if (route === 'POST /api/update') {
-    if (!globalThis.__muntoApp) throw new HttpError(400, 'In the browser, update with git pull and restart npm run ui.');
+    if (!globalThis.__muntoApp) throw new HttpError(400, tr('In the browser, update with git pull and restart npm run ui.'));
     // Checked again here, not just by the button: only when there's an update and nothing of yours in the way.
     const { checkForUpdate } = await import('./updates.js');
     const { PROJECT } = await import('./paths.js');
     const info = await checkForUpdate(PROJECT);
-    if (!info.canUpdate) throw new HttpError(409, info.reason ?? 'There’s nothing to update.');
-    if (!globalThis.__muntoApp.startUpdate()) throw new HttpError(409, 'An update is already running.');
+    if (!info.canUpdate) throw new HttpError(409, info.reason ?? tr('There’s nothing to update.'));
+    if (!globalThis.__muntoApp.startUpdate()) throw new HttpError(409, tr('An update is already running.'));
     return { ok: true };
   }
 
   if (route === 'POST /api/setup/sample') {
     const { hasOwnBank } = await import('./sample.js');
-    if (!body?.remove && hasOwnBank()) throw new HttpError(409, 'Sample data is only for before your own bank is linked.');
+    if (!body?.remove && hasOwnBank()) throw new HttpError(409, tr('Sample data is only for before your own bank is linked.'));
     const result = await runScript('src/seed.js', body?.remove ? ['--remove'] : []);
-    if (!result.ok) throw new HttpError(500, result.output.split('\n').at(-1) || 'The sample data couldn’t be made');
+    if (!result.ok) throw new HttpError(500, result.output.split('\n').at(-1) || tr('The sample data couldn’t be made'));
     return setupState();
   }
   // For the desktop app's menu-bar icon and notifications: how many transactions, how many to sort, and
@@ -1268,6 +1271,13 @@ export async function api(method, path, query, body) {
     }
   }
   if (route === 'POST /api/features') return saveFeatures(body ?? {});
+  // The language (Settings, and the first step of the setup guide). The pages show it after a refresh.
+  if (route === 'POST /api/language') {
+    const saved = saveLanguage(body?.language);
+    suggestionCache.clear(); // the AI's reasons and tips were written in the language before
+    insightAiCache.clear();
+    return saved;
+  }
   // The home currency and number style (Settings, and the setup guide). Validated in withMoneySettings; a new
   // currency with data converts it (currency.js), once `convert` says the warning was seen.
   if (route === 'POST /api/money') {
@@ -1284,12 +1294,12 @@ export async function api(method, path, query, body) {
     const changes = {};
     if ('paydayFromDay' in body) {
       const day = Number(body.paydayFromDay);
-      if (!Number.isInteger(day) || day < 0 || day > 28) throw new HttpError(400, 'Pick a day between 1 and 28');
+      if (!Number.isInteger(day) || day < 0 || day > 28) throw new HttpError(400, tr('Pick a day between 1 and 28'));
       changes.paydayFromDay = day;
     }
     if ('expectedMonthlyCents' in body) {
       const cents = body.expectedMonthlyCents == null ? null : Math.round(Number(body.expectedMonthlyCents));
-      if (cents != null && !(cents > 0)) throw new HttpError(400, `Expected income must be more than ${fmtWhole(0, undefined, moneySettings())}`);
+      if (cents != null && !(cents > 0)) throw new HttpError(400, tr('Expected income must be more than {amount}', { amount: fmtWhole(0, undefined, moneySettings()) }));
       changes.expectedMonthlyCents = cents;
     }
     return saveIncomeSettings(changes);
@@ -1708,7 +1718,7 @@ export async function appConfig() {
   const ai = aiSettings();
   const sentTo = aiStatus().providers.find((p) => p.id === ai.provider)?.sentTo ?? null;
   const config = loadConfig();
-  return { ...config, ...moneySettings(config), features: featureSettings(config), aiConfigured: aiConfigured(), aiName: aiName(), aiAuto: ai.auto, aiSendsAmounts: ai.sendAmounts, aiSentTo: sentTo };
+  return { ...config, ...moneySettings(config), language: languageOf(config), features: featureSettings(config), aiConfigured: aiConfigured(), aiName: aiName(), aiAuto: ai.auto, aiSendsAmounts: ai.sendAmounts, aiSentTo: sentTo };
 }
 
 // Each bank of your own and when its access ends (its earliest consent), soonest first. Not the sample data,

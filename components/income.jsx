@@ -1,10 +1,11 @@
 'use client';
 import { useEffect, useMemo, useState } from 'react';
-import { amountText, currencySign, fmtDate, fmtMoney, fmtMonth, fmtShort, fmtTight, niceStep, parseAmount, plural, tidy, txLink } from '@/lib/format.js';
+import { amountText, currencySign, fmtDate, fmtMoney, fmtMonth, fmtShort, fmtTight, niceStep, parseAmount, tidy, txLink } from '@/lib/format.js';
 import { Link } from './navigation.jsx';
 import { api, tipHandlers, useApp } from './app.jsx';
-import { CategoryChip, Icon, Money, SaveBar, Segmented, Swatch, usePref, useWidth } from './ui.jsx';
+import { CategoryChip, Icon, Money, SaveBar, Segmented, Swatch, rich, usePref, useWidth } from './ui.jsx';
 import { BarChart } from './charts.jsx';
+import { potName, t } from '@/lib/i18n.js';
 
 const KINDS = [['salary', 'Salary'], ['other', 'Other income'], ['none', 'Not income']];
 
@@ -29,8 +30,8 @@ export function useIncomeDraft(data) {
   const nextDay = draft.calendar ? 0 : day;
   if (nextDay !== data.paydayFromDay) changes.paydayFromDay = nextDay;
   if ((expectedCents ?? null) !== (data.expectedMonthlyCents ?? null)) changes.expectedMonthlyCents = expectedCents;
-  const problem = !draft.calendar && !(Number.isInteger(day) && day >= 1 && day <= 28) ? 'Payday: pick a day between 1 and 28'
-    : draft.expected.trim() && !(expectedCents > 0) ? `Expected income: type an amount, like ${amountText(250000)}` : null;
+  const problem = !draft.calendar && !(Number.isInteger(day) && day >= 1 && day <= 28) ? t('Payday: pick a day between 1 and 28')
+    : draft.expected.trim() && !(expectedCents > 0) ? t('Expected income: type an amount, like {amount}', { amount: amountText(250000) }) : null;
   return { draft, change, changes, problem, reset: () => setDraft(initial) };
 }
 
@@ -66,7 +67,7 @@ export function Income({ data }) {
         </div>
       </div>
       {count ? (
-        <SaveBar label={problem ?? `${plural(count, 'setting')} changed`} onUndo={reset} onSave={saveAll}
+        <SaveBar label={problem ?? `${t('{n} setting|{n} settings', { n: count })} changed`} onUndo={reset} onSave={saveAll}
           busy={saving} blocked={problem ? 'Fix it first' : null} />
       ) : null}
     </div>
@@ -89,21 +90,22 @@ function useSave() {
 export function MonthStart({ data, draft, change }) {
   return (
     <section className="panel" aria-labelledby="start-h">
-      <div className="panel-head"><h2 id="start-h">When your month starts</h2></div>
-      <Segmented label="Month starts" value={draft.calendar ? 'calendar' : 'payday'}
-        options={[['payday', 'On payday'], ['calendar', 'On the 1st']]}
+      <div className="panel-head"><h2 id="start-h">{t('When your month starts')}</h2></div>
+      <Segmented label={t('Month starts')} value={draft.calendar ? 'calendar' : 'payday'}
+        options={[['payday', t('On payday')], ['calendar', t('On the 1st')]]}
         onChange={(v) => change({ calendar: v === 'calendar' })} />
       {draft.calendar ? null : (
         <label className="income-day">
-          <span>Payday is on or after day</span>
-          <input type="number" min="1" max="28" inputMode="numeric" value={draft.day} aria-label="Day of the month"
+          <span>{t('Payday is on or after day')}</span>
+          <input type="number" min="1" max="28" inputMode="numeric" value={draft.day} aria-label={t('Day of the month')}
             onChange={(e) => change({ day: e.target.value })} />
         </label>
       )}
       {data.period ? (
         <p className="sub">
-          {`This month started ${fmtDate(data.period.start)}`}
-          {data.paydayFromDay === 0 ? '.' : data.period.payday ? ', on payday.' : ': no salary found, so on the 1st.'}
+          {data.paydayFromDay === 0 ? t('This month started {date}.', { date: fmtDate(data.period.start) })
+            : data.period.payday ? t('This month started {date}, on payday.', { date: fmtDate(data.period.start) })
+            : t('This month started {date}: no salary found, so on the 1st.', { date: fmtDate(data.period.start) })}
         </p>
       ) : null}
     </section>
@@ -117,23 +119,23 @@ export function Expected({ data, draft, change }) {
   return (
     <section className="panel" aria-labelledby="expected-h" style={{ marginTop: 18 }}>
       <div className="panel-head">
-        <h2 id="expected-h">Expected income</h2>
+        <h2 id="expected-h">{t('Expected income')}</h2>
         {current ? <span className="panel-total is-in"><Money cents={current} /></span> : null}
       </div>
-      <p className="income-explain">Fills in what’s left before your salary lands. Leave it empty to count only what comes in.</p>
+      <p className="income-explain">{t('Fills in what’s left before your salary lands. Leave it empty to count only what comes in.')}</p>
       <div className="inline-form">
         <label className="money-input">
           <span aria-hidden="true">{currencySign()}</span>
           <input type="text" inputMode="decimal" placeholder={amountText(suggestion || 250000)}
-            aria-label="Expected income a month" value={draft.expected} onChange={(e) => change({ expected: e.target.value })} />
-          <span className="per">a month</span>
+            aria-label={t('Expected income a month')} value={draft.expected} onChange={(e) => change({ expected: e.target.value })} />
+          <span className="per">{t('a month')}</span>
         </label>
-        {draft.expected ? <button className="btn btn-ghost" type="button" onClick={() => change({ expected: '' })}>Clear</button> : null}
+        {draft.expected ? <button className="btn btn-ghost" type="button" onClick={() => change({ expected: '' })}>{t('Clear')}</button> : null}
       </div>
       {suggestion && suggestion !== typed ? (
         <p className="sub" style={{ marginTop: 10 }}>
-          {'Your usual: '}<b>{fmtMoney(suggestion)}</b>{'. '}
-          <button className="link-btn" type="button" onClick={() => change({ expected: amountText(suggestion) })}>Use this</button>
+          {rich(t('Your usual: {amount}.', { amount: <b>{fmtMoney(suggestion)}</b> }))}{' '}
+          <button className="link-btn" type="button" onClick={() => change({ expected: amountText(suggestion) })}>{t('Use this')}</button>
         </p>
       ) : null}
     </section>
@@ -168,13 +170,13 @@ function Source({ source: s, incomeCategory }) {
   const setKind = (kind, category) => save(
     () => api('/api/income/source', { method: 'POST', body: { key: s.key, kind, category } }),
     (r) => {
-      const what = kind === 'salary' ? 'your salary' : kind === 'other' ? 'other income' : `paid back into ${category}`;
+      const what = kind === 'salary' ? 'your salary' : kind === 'other' ? 'other income' : `paid back into ${potName(category)}`;
       return r.rule ? `${name} now counts as ${what}` : `${name} counts as ${what} for these payments; new ones follow your rules`;
     },
   ).then((ok) => { if (ok) setPicking(false); });
 
   const meta = [
-    plural(s.count, 'payment'),
+    t('{n} payment|{n} payments', { n: s.count }),
     s.usualCents ? `usually ${fmtMoney(s.usualCents)}` : null,
     `last ${fmtShort(s.lastDate)}`,
   ].filter(Boolean).join(' · ');
@@ -209,7 +211,7 @@ function Source({ source: s, incomeCategory }) {
         <div className="src-payments">
           <button className={`btn btn-sm pay-toggle${open ? ' is-open' : ''}`} type="button" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
             <Icon name="down" />
-            {open ? 'Hide payments' : `Show ${plural(s.payments.length, 'payment')} · mark one-offs`}
+            {open ? 'Hide payments' : `Show ${t('{n} payment|{n} payments', { n: s.payments.length })} · mark one-offs`}
             {!open && oneOffs ? <span className="src-tag">{`${oneOffs} one-off`}</span> : null}
           </button>
           {open ? <Payments payments={s.payments} /> : null}
@@ -274,7 +276,7 @@ function IncomeStory({ data }) {
           <h2 id="story-h">{`Earned since ${fmtMonth(history[0].month)}`}</h2>
           <div className="story-total"><Money cents={total} /></div>
           <p className="story-fun">
-            {`${plural(history.length, 'month')} of income`}
+            {`${t('{n} month|{n} months', { n: history.length })} of income`}
           </p>
         </div>
         <dl className="story-facts">

@@ -4,8 +4,15 @@
 // transactions (or monthly totals), and the pot names with what you wrote under "What goes in here?", are
 // sent, to that provider; nothing else leaves your machine.
 import { aiConfigured, aiMissingMessage, runModel } from './ai.js';
+import { serverLanguage } from './i18n.js';
 
-const SYSTEM = `You categorise Belgian bank transactions for a personal budgeting app.
+// The language the AI writes its reasons, tips and summaries in: the one chosen under Settings.
+const WRITTEN_IN = { en: 'English', nl: 'Dutch (as written in Belgium, addressing the person as "je")', fr: 'French (as written in Belgium, addressing the person as "vous")' };
+const writtenIn = (language = serverLanguage()) => WRITTEN_IN[language] ?? WRITTEN_IN.en;
+// The summaries too (English prompts stay as they always were).
+const summaryIn = (language) => (language === WRITTEN_IN.en ? '' : `\nWrite the summary in ${language} too.`);
+
+const categoriseSystem = (language) => `You categorise Belgian bank transactions for a personal budgeting app.
 Descriptions are often in Dutch or French (e.g. "BETALING MET DEBETKAART" = card payment,
 "OVERSCHRIJVING" = transfer, "DOMICILIERING" = direct debit). Payconiq transfers to a
 person's name are usually paying friends back. For each merchant, pick the single best
@@ -16,7 +23,7 @@ shop or health insurer (mutualiteit/ziekenfonds), is almost always someone payin
 refunded expense. Pick the category of that expense (Groceries, Housing, Eating out, Health, ...),
 never the income category. Income is only salary, wages and benefits.
 
-Also give a reason of at most 8 words, in English, that a person can check at a glance
+Also give a reason of at most 8 words, in ${language}, that a person can check at a glance
 (e.g. "Belgian supermarket chain", "Pays you back via Payconiq").`;
 
 // Turns merchant groups ({ key, txs }) into the compact input the model sees, amounts in your currency.
@@ -69,7 +76,7 @@ export async function suggestCategories(groups, categories, descriptions = {}) {
     `Allowed categories: ${categories.join(', ')}\n\n`
       + (Object.keys(described).length ? `What the person puts in some of them, in their own words:\n${JSON.stringify(described, null, 2)}\n\n` : '')
       + `Merchants:\n${JSON.stringify(groups, null, 2)}`,
-    { system: SYSTEM, schema },
+    { system: categoriseSystem(writtenIn()), schema },
   );
   return new Map(suggestions
     .filter((s) => categories.includes(s.category))
@@ -81,7 +88,7 @@ export async function suggestCategories(groups, categories, descriptions = {}) {
 // money: how to write amounts and where you live (api.js aiMoney); euros in Belgium unless you chose otherwise.
 const EURO = { sign: '€', units: 'euros', country: 'Belgium' };
 
-const budgetSystem = (money) => `You help one person in ${money.country} set a realistic monthly budget per spending pot.
+const budgetSystem = (money, language) => `You help one person in ${money.country} set a realistic monthly budget per spending pot.
 You get, per pot, the net spend (after money paid back) of each of the last finished months, oldest
 first, and how the app classified it: fixed (the same every month: rent, insurance, subscriptions),
 flexible (varies: groceries, eating out) or irregular (big now and then: travel, gifts, car).
@@ -99,7 +106,7 @@ income. Make the total of budgets plus planned savings fit within the expected i
 something has to give, trim wants first (flexible ones before irregular ones), then flexible needs; never
 cut fixed costs below what they cost. If savings are below their share, mention it. Say in the summary
 how the needs and wants totals compare with their targets.
-Give each a reason of at most 12 words in English, and a summary of at most 2 sentences.`;
+Give each a reason of at most 12 words in ${language}, and a summary of at most 2 sentences.${summaryIn(language)}`;
 
 // pots: [{ category, kind, months: [euros...] }]; returns { budgets: [{ category, euros, reason }], summary }
 export async function suggestBudget({ pots, incomeEuros, savingsEuros, rule, money = EURO }) {
@@ -132,7 +139,7 @@ export async function suggestBudget({ pots, incomeEuros, savingsEuros, rule, mon
   const prompt = `Expected income a month: ${m}${incomeEuros}\nPlanned savings a month: ${m}${savingsEuros}\n`
     + `Rule: needs ${pct(rule.needs)} (${m}${target(rule.needs)}), wants ${pct(rule.wants)} (${m}${target(rule.wants)}), savings ${pct(rule.savings)} (${m}${target(rule.savings)})\n\n`
     + `Pots:\n${JSON.stringify(pots, null, 2)}`;
-  const result = await runModel(prompt, { system: budgetSystem(money), schema });
+  const result = await runModel(prompt, { system: budgetSystem(money, writtenIn()), schema });
   return {
     budgets: (result.budgets ?? []).filter((b) => categories.includes(b.category) && Number.isFinite(b.euros) && b.euros >= 0),
     summary: String(result.summary ?? ''),
@@ -141,15 +148,15 @@ export async function suggestBudget({ pots, incomeEuros, savingsEuros, rule, mon
 
 // ---------- where could I cut ----------
 
-const cutSystem = (money) => `You help one person in ${money.country} find realistic ways to spend less. You get findings the app
+const cutSystem = (money, language) => `You help one person in ${money.country} find realistic ways to spend less. You get findings the app
 detected in their own transactions (subscriptions, price rises, pots that crept up, small frequent
 payments, possible double charges, their biggest wants), each with a yearly figure.
 
 Rank them by what is most worth doing: big yearly impact, easy to act on, and not essential. Skip anything
 that looks like a necessity (rent, insurance, health, groceries basics) unless it really stands out, and say
 nothing judgemental. For each kept finding write a short title (at most 7 words) and one concrete tip of at
-most 22 words, in plain friendly English, with a realistic monthly saving in whole ${money.units} (0 if it is
-just worth checking, e.g. a possible double charge). Also a summary of at most 2 sentences.`;
+most 22 words, in plain friendly ${language}, with a realistic monthly saving in whole ${money.units} (0 if it is
+just worth checking, e.g. a possible double charge). Also a summary of at most 2 sentences.${summaryIn(language)}`;
 
 export async function rankInsights({ incomeEuros, rule, findings, money = EURO }) {
   if (!aiConfigured()) throw new Error(aiMissingMessage());
@@ -177,7 +184,7 @@ export async function rankInsights({ incomeEuros, rule, findings, money = EURO }
     additionalProperties: false,
   };
   const prompt = `Income a month: ${money.sign}${incomeEuros}. Budget rule: ${rule.replace(/-/g, '/')} (needs/wants/savings).\n\nFindings:\n${JSON.stringify(findings, null, 2)}`;
-  const result = await runModel(prompt, { system: cutSystem(money), schema });
+  const result = await runModel(prompt, { system: cutSystem(money, writtenIn()), schema });
   return {
     ranked: (result.ranked ?? []).filter((r) => ids.includes(r.id)).map((r) => ({ ...r, monthlyEuros: Math.max(0, Math.round(Number(r.monthlyEuros) || 0)) })),
     summary: String(result.summary ?? ''),

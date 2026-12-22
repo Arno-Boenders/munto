@@ -1,10 +1,11 @@
 'use client';
 import { useEffect, useRef, useState } from 'react';
-import { daysUntil, fmtDate, fmtIban, plural, tidy } from '@/lib/format.js';
+import { daysUntil, fmtDate, fmtIban, tidy } from '@/lib/format.js';
 import { api, useApp } from './app.jsx';
-import { Icon, Jar, Money, Swatch, SyncButton } from './ui.jsx';
+import { Icon, Jar, Money, Swatch, SyncButton, rich } from './ui.jsx';
 import { Skel } from './loading.jsx';
 import { ImportPanel } from './importer.jsx';
+import { t } from '@/lib/i18n.js';
 
 const isCsv = (a) => a.uid.startsWith('csv-'); // imported from a CSV export (see src/csvimport.js)
 
@@ -59,7 +60,7 @@ export function Accounts({ accounts, connect = false, importing: startImport = f
                     {!a.uid.startsWith('sample-') && days <= 14 ? ( // only once it's due
                       <div className="account-renew">
                         <button className="btn btn-sm btn-need" type="button" onClick={() => setLinking(a.bank)}>
-                          {days <= 0 ? 'Renew access' : `Renew: ${plural(days, 'day')} left`}
+                          {days <= 0 ? 'Renew access' : `Renew: ${t('{n} day|{n} days', { n: days })} left`}
                         </button>
                       </div>
                     ) : null}
@@ -92,7 +93,7 @@ function Uncounted({ list }) {
         const [are, them] = u.count === 1 ? ['isn’t', 'it'] : ['aren’t', 'them'];
         return (
           <li key={u.currency}>
-            <b>{`${plural(u.count, 'transaction')} in ${u.currency}`}</b>
+            <b>{`${t('{n} transaction|{n} transactions', { n: u.count })} in ${u.currency}`}</b>
             {u.convertible
               ? ` ${are} counted yet: Munto converts ${them} once it has the European Central Bank’s rate for that day. The next sync tries again.`
               : ` ${are} counted: the European Central Bank has no rate for ${u.currency}.`}
@@ -111,20 +112,20 @@ function CsvAccount({ a, onImport }) {
   async function remove() {
     try {
       const { removed } = await api('/api/import/remove', { method: 'POST', body: { uid: a.uid } });
-      toast(`${tidy(a.name) || a.bank} removed · ${plural(removed, 'transaction')}`);
+      toast(`${tidy(a.name) || a.bank} removed · ${t('{n} transaction|{n} transactions', { n: removed })}`);
       refresh();
     } catch (err) { toast(err.message); }
   }
   return (
     <>
       <div className="account-meta">
-        <span>{`Imported from a CSV · ${plural(a.tx_count, 'transaction')}${a.last_synced ? ` · last import ${fmtDate(a.last_synced.slice(0, 10))}` : ''}`}</span>
+        <span>{`Imported from a CSV · ${t('{n} transaction|{n} transactions', { n: a.tx_count })}${a.last_synced ? ` · last import ${fmtDate(a.last_synced.slice(0, 10))}` : ''}`}</span>
       </div>
       <div className="account-renew">
         <button className="btn btn-sm" type="button" onClick={onImport}>Import again</button>
         {sure ? (
           <>
-            <button className="btn btn-sm btn-ghost is-danger" type="button" onClick={remove}>{`Remove ${plural(a.tx_count, 'transaction')}`}</button>
+            <button className="btn btn-sm btn-ghost is-danger" type="button" onClick={remove}>{`Remove ${t('{n} transaction|{n} transactions', { n: a.tx_count })}`}</button>
             <button className="btn btn-sm btn-ghost" type="button" onClick={() => setSure(false)}>Keep</button>
           </>
         ) : <button className="btn btn-sm btn-ghost" type="button" onClick={() => setSure(true)}>Remove</button>}
@@ -172,9 +173,9 @@ export function LinkPanel({ preselect, linkedBanks, onClose, embedded = false })
     clearInterval(poll.current);
     setStep('syncing');
     const n = result.accounts?.length ?? 0;
-    toast(`${result.bank} connected · ${plural(n, 'account')}${result.accounts?.some((a) => a.renewed) ? ' renewed' : ''} · syncing…`);
+    toast(`${t('{bank} connected', { bank: result.bank })} · ${result.accounts?.some((a) => a.renewed) ? t('{n} account renewed|{n} accounts renewed', { n }) : t('{n} account|{n} accounts', { n })} · ${t('syncing…')}`);
     const sync = await api('/api/sync', { method: 'POST' }).catch((err) => ({ ok: false, output: err.message }));
-    toast(sync.ok ? `${result.bank} is up to date` : 'Connected, but the sync failed: try Sync now');
+    toast(sync.ok ? t('{bank} is up to date', { bank: result.bank }) : t('Connected, but the sync failed: try Sync now'));
     refresh();
     onClose();
   }
@@ -200,9 +201,10 @@ export function LinkPanel({ preselect, linkedBanks, onClose, embedded = false })
     setError(null);
     try { done(await api('/api/link/finish', { method: 'POST', body: { callbackUrl: pasted } })); } catch (err) { failed(err.message); }
   }
-  // No accounts shared: in restricted mode the account has to be linked in the control panel first.
+  // No accounts shared: in restricted mode the account has to be linked in the control panel first (the message
+  // names its address in every language).
   function failed(message) {
-    if (/control panel/i.test(message)) { setError(null); setStep('prepare'); setRetry(true); return; }
+    if (/enablebanking\.com\/cp/i.test(message)) { setError(null); setStep('prepare'); setRetry(true); return; }
     setError(message);
     setStep('choose');
   }
@@ -211,46 +213,46 @@ export function LinkPanel({ preselect, linkedBanks, onClose, embedded = false })
   const go = () => (linkedBanks.includes(bank) || step === 'prepare' ? start() : (setError(null), setStep('prepare')));
 
   return (
-    <section className={embedded ? 'link-panel is-embedded' : 'panel link-panel'} aria-labelledby={embedded ? undefined : 'link-h'} aria-label={embedded ? 'Connect a bank' : undefined}>
+    <section className={embedded ? 'link-panel is-embedded' : 'panel link-panel'} aria-labelledby={embedded ? undefined : 'link-h'} aria-label={embedded ? t('Connect a bank') : undefined}>
       {embedded ? null : (
         <div className="panel-head">
-          <h2 id="link-h">{preselect ? `Renew ${preselect}` : 'Connect a bank'}</h2>
-          <button className="btn btn-ghost btn-sm" type="button" onClick={() => { clearInterval(poll.current); onClose(); }}>Cancel</button>
+          <h2 id="link-h">{preselect ? t('Renew {bank}', { bank: preselect }) : t('Connect a bank')}</h2>
+          <button className="btn btn-ghost btn-sm" type="button" onClick={() => { clearInterval(poll.current); onClose(); }}>{t('Cancel')}</button>
         </div>
       )}
       {step === 'choose' ? (
         <div className="link-step">
-          {embedded ? null : <p className="sub">Read-only access, approved at your bank, for up to 180 days.</p>}
+          {embedded ? null : <p className="sub">{t('Read-only access, approved at your bank, for up to 180 days.')}</p>}
           <div className="link-row">
             <label className="field">
-              <span>Bank</span>
+              <span>{t('Bank')}</span>
               <select value={bank} onChange={(e) => setBank(e.target.value)} disabled={!banks}>
-                <option value="">{banks ? 'Choose your bank…' : 'Loading the banks…'}</option>
+                <option value="">{banks ? t('Choose your bank…') : t('Loading the banks…')}</option>
                 {(banks ?? []).map((b) => <option key={b.name} value={b.name}>{`${b.name}${b.beta ? ' (beta)' : ''}`}</option>)}
               </select>
             </label>
-            <button className="btn btn-ink" type="button" onClick={go} disabled={!bank}><Icon name="bank" />{linkedBanks.includes(bank) || !bank ? `Go to ${bank || 'your bank'}` : 'Next'}</button>
+            <button className="btn btn-ink" type="button" onClick={go} disabled={!bank}><Icon name="bank" />{linkedBanks.includes(bank) || !bank ? t('Go to {bank}', { bank: bank || t('your bank') }) : t('Next')}</button>
           </div>
         </div>
       ) : step === 'prepare' ? (
         <ControlPanelSteps bank={bank} appId={appId} retry={retry} inApp={inApp} onReady={start} onBack={() => { setRetry(false); setStep('choose'); }} />
       ) : step === 'waiting' ? (
         <div className="link-step">
-          <p><b>{`Approve access in ${inApp ? 'the window that opened' : 'the new tab'}.`}</b>{' '}
-            {inApp ? 'Munto notices by itself when you’re done.' : 'Come back here afterwards: it notices by itself.'}</p>
+          <p><b>{inApp ? t('Approve access in the window that opened.') : t('Approve access in the new tab.')}</b>{' '}
+            {inApp ? t('Munto notices by itself when you’re done.') : t('Come back here afterwards: it notices by itself.')}</p>
           {!inApp ? (
             <div className="link-paste">
-              <p className="sub">If it doesn’t: after approving, your browser ends up on <code>{link?.redirectUrl}</code>, maybe with an error page. Copy that whole address and paste it here.</p>
+              <p className="sub">{rich(t('If it doesn’t: after approving, your browser ends up on {url}, maybe with an error page. Copy that whole address and paste it here.', { url: <code>{link?.redirectUrl}</code> }))}</p>
               <div className="link-row">
-                <input type="text" value={pasted} onChange={(e) => setPasted(e.target.value)} placeholder="https://localhost:3443/callback?code=…" aria-label="The address your browser ended up on" />
-                <button className="btn" type="button" onClick={finishPasted} disabled={!pasted.trim()}>Connect</button>
+                <input type="text" value={pasted} onChange={(e) => setPasted(e.target.value)} placeholder="https://localhost:3443/callback?code=…" aria-label={t('The address your browser ended up on')} />
+                <button className="btn" type="button" onClick={finishPasted} disabled={!pasted.trim()}>{t('Connect')}</button>
               </div>
             </div>
           ) : null}
-          <p className="sub"><button className="link-btn" type="button" onClick={() => openBankPage(link.url, inApp, windowNo.current)}>Open the bank page again</button></p>
+          <p className="sub"><button className="link-btn" type="button" onClick={() => openBankPage(link.url, inApp, windowNo.current)}>{t('Open the bank page again')}</button></p>
         </div>
       ) : (
-        <p className="link-step"><b>Connected.</b> Bringing in your transactions…</p>
+        <p className="link-step"><b>{t('Connected.')}</b>{` ${t('Bringing in your transactions…')}`}</p>
       )}
       {error ? <p className="link-error" role="alert">{error}</p> : null}
     </section>
@@ -264,20 +266,22 @@ const CONTROL_PANEL = 'https://enablebanking.com/cp';
 function ControlPanelSteps({ bank, appId, retry, inApp, onReady, onBack }) {
   return (
     <div className="link-step">
-      <p><b>{retry ? `${bank} didn’t share any accounts yet.` : `First, once: add ${bank} to your Enable Banking application.`}</b>{' '}
-        Munto uses Enable Banking’s free tier for your own accounts. In that tier, an account only comes through after you’ve linked it to your application in Enable Banking’s control panel too.</p>
+      <p><b>{retry ? t('{bank} didn’t share any accounts yet.', { bank }) : t('First, once: add {bank} to your Enable Banking application.', { bank })}</b>{' '}
+        {t('Munto uses Enable Banking’s free tier for your own accounts. In that tier, an account only comes through after you’ve linked it to your application in Enable Banking’s control panel too.')}</p>
       <ol className="link-steps">
-        <li><b>Open the control panel</b> and sign in to your Enable Banking account.
-          {inApp ? ' It opens in a window of Munto. (If Enable Banking emails you a sign-in link, that opens in your browser: carry on there.)' : ' It opens in a new tab.'}</li>
-        <li>Go to <b>API applications</b> and open your application{appId ? <> (its ID ends in <code>{appId}</code>)</> : null}.</li>
-        <li>Find where you <b>link your own accounts</b> to it (something like <i>Link accounts</i>). Pick <b>Belgium</b> and <b>{bank}</b>, then approve at your bank, the same way you would here.</li>
-        <li>Come back here and click <b>{`Go to ${bank}`}</b>.</li>
+        <li>{rich(t('{open} and sign in to your Enable Banking account.', { open: <b>{t('Open the control panel')}</b> }))}
+          {` ${inApp ? t('It opens in a window of Munto. (If Enable Banking emails you a sign-in link, that opens in your browser: carry on there.)') : t('It opens in a new tab.')}`}</li>
+        <li>{rich(appId ? t('Go to {apps} and open your application (its ID ends in {id}).', { apps: <b>API applications</b>, id: <code>{appId}</code> })
+          : t('Go to {apps} and open your application.', { apps: <b>API applications</b> }))}</li>
+        <li>{rich(t('Find where you {link} to it (something like {example}). Pick {country} and {bank}, then approve at your bank, the same way you would here.', {
+          link: <b>{t('link your own accounts')}</b>, example: <i>Link accounts</i>, country: <b>{t('Belgium')}</b>, bank: <b>{bank}</b> }))}</li>
+        <li>{rich(t('Come back here and click {button}.', { button: <b>{t('Go to {bank}', { bank })}</b> }))}</li>
       </ol>
       <div className="link-row">
-        <button className="btn" type="button" onClick={() => (inApp ? window.open(CONTROL_PANEL, 'munto-control-panel')?.focus() : window.open(CONTROL_PANEL, '_blank', 'noopener'))}>Open the control panel</button>
-        <button className="btn btn-ink" type="button" onClick={onReady}><Icon name="bank" />{retry ? `Try ${bank} again` : `I’ve done this · go to ${bank}`}</button>
-        {!retry ? <button className="btn btn-ghost" type="button" onClick={onReady}>It’s already linked</button> : null}
-        <button className="btn btn-ghost" type="button" onClick={onBack}>Choose another bank</button>
+        <button className="btn" type="button" onClick={() => (inApp ? window.open(CONTROL_PANEL, 'munto-control-panel')?.focus() : window.open(CONTROL_PANEL, '_blank', 'noopener'))}>{t('Open the control panel')}</button>
+        <button className="btn btn-ink" type="button" onClick={onReady}><Icon name="bank" />{retry ? t('Try {bank} again', { bank }) : t('I’ve done this · go to {bank}', { bank })}</button>
+        {!retry ? <button className="btn btn-ghost" type="button" onClick={onReady}>{t('It’s already linked')}</button> : null}
+        <button className="btn btn-ghost" type="button" onClick={onBack}>{t('Choose another bank')}</button>
       </div>
     </div>
   );

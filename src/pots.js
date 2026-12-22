@@ -16,6 +16,7 @@ import {
   sameAmount, saveConfig, sortWith, sortableTransactions, starterRules, switchedOffPots as offList,
 } from './categories.js';
 import { budgetPeriods, funds, groupOf } from './api.js';
+import { tr, trPot } from './i18n.js';
 
 export { defaultPots };
 const today = () => process.env.BUDGET_TODAY || new Date().toISOString().slice(0, 10);
@@ -30,12 +31,12 @@ const RULE_MIN = 3;
 const RULE_MAX = 100;
 function ruleTexts(list) {
   if (list == null) return [];
-  if (!Array.isArray(list)) fail(400, 'Rules should be a list');
+  if (!Array.isArray(list)) fail(400, tr('Rules should be a list'));
   const texts = [];
   for (const raw of list) {
     const text = String(raw ?? '').trim();
-    if (text.length < RULE_MIN) fail(400, `A rule needs at least ${RULE_MIN} characters`);
-    if (text.length > RULE_MAX) fail(400, `A rule can have at most ${RULE_MAX} characters`);
+    if (text.length < RULE_MIN) fail(400, tr('A rule needs at least {n} characters', { n: RULE_MIN }));
+    if (text.length > RULE_MAX) fail(400, tr('A rule can have at most {n} characters', { n: RULE_MAX }));
     if (!texts.some((t) => t.toLowerCase() === text.toLowerCase())) texts.push(text);
   }
   return texts;
@@ -52,16 +53,16 @@ const withStarters = (rules, name) => [...rules, ...starterRules(name).filter((s
 function lookChanges(body) {
   const out = {};
   if ('color' in body) {
-    if (body.color != null && !POT_COLORS.some(([hex]) => hex === body.color)) fail(400, 'Pick one of the colours');
+    if (body.color != null && !POT_COLORS.some(([hex]) => hex === body.color)) fail(400, tr('Pick one of the colours'));
     out.color = body.color ?? null;
   }
   if ('icon' in body) {
-    if (body.icon != null && !(typeof body.icon === 'string' && Object.hasOwn(ICONS, body.icon))) fail(400, 'Pick one of the icons');
+    if (body.icon != null && !(typeof body.icon === 'string' && Object.hasOwn(ICONS, body.icon))) fail(400, tr('Pick one of the icons'));
     out.icon = body.icon ?? null;
   }
   if ('description' in body) {
     const text = body.description == null ? '' : String(body.description).trim();
-    if (text.length > 200) fail(400, 'Keep “What goes in here?” to 200 characters');
+    if (text.length > 200) fail(400, tr('Keep “What goes in here?” to 200 characters'));
     out.description = text || null;
   }
   return out;
@@ -74,7 +75,7 @@ function applyLook(config, name, changes) {
   if (Object.keys(pots).length || config.pots) config.pots = pots;
 }
 function checkGroup(group) {
-  if (group != null && group !== 'needs' && group !== 'wants') fail(400, 'A pot is a need or a want');
+  if (group != null && group !== 'needs' && group !== 'wants') fail(400, tr('A pot is a need or a want'));
   return group ?? null;
 }
 
@@ -205,15 +206,15 @@ export function updatePot(body = {}) {
   const config = loadConfig();
   const name = String(body.name ?? '');
   if (!config.categories.includes(name)) {
-    if (offList(config).includes(name)) fail(400, `${name} is switched off. Switch it on first`);
-    fail(404, `There’s no pot called ${name}`);
+    if (offList(config).includes(name)) fail(400, tr('{pot} is switched off. Switch it on first', { pot: trPot(name) }));
+    fail(404, tr('There’s no pot called {pot}', { pot: trPot(name) }));
   }
   const look = lookChanges(body);
   const texts = ruleTexts(body.addRules);
   const remove = Array.isArray(body.removeRules) ? body.removeRules.filter((r) => r && typeof r.match === 'string') : [];
   if ('group' in body) {
     const group = checkGroup(body.group);
-    if (kindOf(config, name) !== 'spending') fail(400, `${name} isn’t spending, so it isn’t a need or a want`);
+    if (kindOf(config, name) !== 'spending') fail(400, tr('{pot} isn’t spending, so it isn’t a need or a want', { pot: trPot(name) }));
     const groups = { ...(config.budgetGroups ?? {}) };
     if (group) groups[name] = group; else delete groups[name];
     config.budgetGroups = groups;
@@ -231,15 +232,15 @@ export function updatePot(body = {}) {
 
 function checkAction(config, name, action) {
   const off = offList(config);
-  if (!config.categories.includes(name) && !off.includes(name)) fail(404, `There’s no pot called ${name}`);
+  if (!config.categories.includes(name) && !off.includes(name)) fail(404, tr('There’s no pot called {pot}', { pot: trPot(name) }));
   if (action === 'on') {
-    if (!off.includes(name)) fail(400, `${name} is already on`);
+    if (!off.includes(name)) fail(400, tr('{pot} is already on', { pot: trPot(name) }));
     return;
   }
-  if (lockedPots(config).has(name)) fail(400, `${name} is always on`);
-  if (action === 'off' && !config.categories.includes(name)) fail(400, `${name} is already off`);
-  if (action === 'delete' && defaultsIn(config).includes(name)) fail(400, `${name} comes with Munto: you can switch it off, not delete it`);
-  if (action !== 'off' && action !== 'delete') fail(400, 'Switch off or delete?');
+  if (lockedPots(config).has(name)) fail(400, tr('{pot} is always on', { pot: trPot(name) }));
+  if (action === 'off' && !config.categories.includes(name)) fail(400, tr('{pot} is already off', { pot: trPot(name) }));
+  if (action === 'delete' && defaultsIn(config).includes(name)) fail(400, tr('{pot} comes with Munto: you can switch it off, not delete it', { pot: trPot(name) }));
+  if (action !== 'off' && action !== 'delete') fail(400, tr('Switch off or delete?'));
 }
 
 const switchedOff = (config, name) => {
@@ -348,13 +349,13 @@ const thisMonth = () => budgetPeriods().find((p) => p.end == null)?.month;
 
 // [{ name, on }] → the same list, every entry checked before anything changes: one bad entry and nothing does.
 function checkSwitches(config, list) {
-  if (!Array.isArray(list)) fail(400, 'Which pots?');
-  if (list.length > 500) fail(400, 'That’s too many pots at once');
+  if (!Array.isArray(list)) fail(400, tr('Which pots?'));
+  if (list.length > 500) fail(400, tr('That’s too many pots at once'));
   const seen = new Set();
   return list.map((c) => {
     const name = String(c?.name ?? '');
-    if (typeof c?.on !== 'boolean') fail(400, `Switch ${name} on or off?`);
-    if (seen.has(name)) fail(400, `${name} is in the list twice`);
+    if (typeof c?.on !== 'boolean') fail(400, tr('Switch {pot} on or off?', { pot: trPot(name) }));
+    if (seen.has(name)) fail(400, tr('{pot} is in the list twice', { pot: trPot(name) }));
     seen.add(name);
     checkAction(config, name, c.on ? 'on' : 'off');
     return { name, on: c.on };

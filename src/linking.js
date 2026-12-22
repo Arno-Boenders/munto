@@ -14,6 +14,7 @@ import { normIban } from './categories.js';
 import { PROJECT } from './paths.js';
 import { removeSampleData } from './sample.js';
 import { enableBanking, isConfigured } from './settings.js';
+import { tr } from './i18n.js';
 
 const TTL = 15 * 60_000; // an authorisation has to be finished within 15 minutes
 const pending = (globalThis.__muntoLinks ??= new Map()); // state -> { bank, validUntil, at, status, result, error }
@@ -36,16 +37,16 @@ const escapeHtml = (s) => String(s).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt
 // Starts an authorisation. `browser`: also listen on the redirect address, for a browser tab.
 export async function startLink(bankName, { browser = false } = {}) {
   const { redirectUrl } = enableBanking();
-  if (!isConfigured()) throw new LinkError('Enable Banking isn’t set up yet: do that on the Settings page first');
+  if (!isConfigured()) throw new LinkError(tr('Enable Banking isn’t set up yet: do that on the Settings page first'));
   const { listBanks, startAuth } = await eb();
   const bank = (await listBanks(country())).find((b) => b.name === bankName);
-  if (!bank) throw new LinkError(`${bankName} isn't in the list of banks for ${country()}`);
+  if (!bank) throw new LinkError(tr('{bank} isn’t in the list of banks for {country}', { bank: bankName, country: country() }));
   // The longest access the bank allows (PSD2 caps it, typically 90-180 days).
   const validUntil = new Date(Date.now() + (bank.maximum_consent_validity ?? 90 * 86400) * 1000);
   const state = randomUUID();
   const { url } = await startAuth({ bank: bank.name, country: country(), redirectUrl, state, validUntil });
   // The page opens this address: only ever a real https page, never javascript: or another scheme.
-  if (!isHttps(url)) throw new LinkError('Enable Banking sent an unexpected address for the bank page; try again');
+  if (!isHttps(url)) throw new LinkError(tr('Enable Banking sent an unexpected address for the bank page; try again'));
   for (const [s, p] of pending) if (Date.now() - p.at > TTL) pending.delete(s);
   pending.set(state, { bank: bank.name, validUntil: validUntil.toISOString(), at: Date.now(), status: 'waiting' });
   if (browser) listenForRedirect(redirectUrl);
@@ -55,16 +56,16 @@ export async function startLink(bankName, { browser = false } = {}) {
 // The code and state from the address the bank sent you back to (or its error, e.g. you cancelled).
 export function fromCallback(address) {
   let url;
-  try { url = new URL(String(address ?? '').trim()); } catch { throw new LinkError('That doesn’t look like the address the bank sent you to'); }
+  try { url = new URL(String(address ?? '').trim()); } catch { throw new LinkError(tr('That doesn’t look like the address the bank sent you to')); }
   const p = url.searchParams;
-  if (p.get('error')) throw new LinkError(p.get('error_description') || `The bank said: ${p.get('error')}`);
-  if (!p.get('code') || !p.get('state')) throw new LinkError('That address has no code in it: copy the whole address from the address bar');
+  if (p.get('error')) throw new LinkError(p.get('error_description') || tr('The bank said: {error}', { error: p.get('error') }));
+  if (!p.get('code') || !p.get('state')) throw new LinkError(tr('That address has no code in it: copy the whole address from the address bar'));
   return { code: p.get('code'), state: p.get('state') };
 }
 
 export async function finishLink({ code, state }, create) {
   const p = pending.get(state);
-  if (!p || Date.now() - p.at > TTL) throw new LinkError('This link has expired or wasn’t started here. Start again.');
+  if (!p || Date.now() - p.at > TTL) throw new LinkError(tr('This link has expired or wasn’t started here. Start again.'));
   if (p.status === 'done') return p.result;
   try {
     const session = await (create ?? (await eb()).createSession)(code);
@@ -96,12 +97,12 @@ export function saveSession(session, bankName, validUntil) {
   // In restricted mode Enable Banking only shares accounts that are also linked to the application in its
   // control panel: the bank approves access, but no accounts come back.
   if (!accounts.length) {
-    throw new LinkError(`${bankName} approved access but shared no accounts. In restricted mode, first link this account to your application in the Enable Banking control panel (enablebanking.com/cp), then try again.`);
+    throw new LinkError(tr('{bank} approved access but shared no accounts. In restricted mode, first link this account to your application in the Enable Banking control panel (enablebanking.com/cp), then try again.', { bank: bankName }));
   }
   // "csv-" and "sample-" ids are Munto's own (imported accounts, the sample data): a bank's session or account
   // never gets one, or removing the sample data or an import could take your bank's data with it.
   const reserved = (id) => !String(id ?? '').trim() || /^(csv|sample)-/i.test(String(id));
-  if (reserved(session.session_id) || accounts.some((a) => reserved(a.uid))) throw new LinkError(`${bankName} sent an id Munto can't use, so nothing was saved. Try connecting again.`);
+  if (reserved(session.session_id) || accounts.some((a) => reserved(a.uid))) throw new LinkError(tr('{bank} sent an id Munto can’t use, so nothing was saved. Try connecting again.', { bank: bankName }));
   const findOld = db.prepare(`
     SELECT uid FROM accounts WHERE uid != ? AND bank = ? AND uid NOT LIKE 'csv-%' AND (
       (iban IS NOT NULL AND upper(replace(iban, ' ', '')) = ?)

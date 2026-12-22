@@ -1,12 +1,13 @@
 'use client';
 import { Link } from './navigation.jsx';
 import { useEffect, useRef, useState } from 'react';
-import { cleanDesc, fmtIban, fmtMoney, plural, signed, tidy } from '@/lib/format.js';
+import { cleanDesc, fmtIban, fmtMoney, signed, tidy } from '@/lib/format.js';
 import { currencyUnit } from '@/lib/money.js';
 import { api, useApp } from './app.jsx';
 import { TransactionPanel, shortDate } from './details.jsx';
 import { CategoryChip, Icon, Jar, Money, useKey } from './ui.jsx';
 import { Skel, SkelBlock } from './loading.jsx';
+import { potName, t } from '@/lib/i18n.js';
 
 const PAGE = 20;
 
@@ -64,7 +65,7 @@ export function Review({ groups }) {
       <div>
         <h1>Unsorted</h1>
         <p className="sub" style={{ marginTop: 4 }}>
-          {groups.length ? `${plural(remaining, 'transaction')} from ${plural(groups.length, 'merchant')}` : 'Nothing left to sort'}
+          {groups.length ? `${t('{n} transaction|{n} transactions', { n: remaining })} from ${t('{n} merchant|{n} merchants', { n: groups.length })}` : 'Nothing left to sort'}
         </p>
         {groups.length ? <p className="sub keys-hint"><kbd>j</kbd> <kbd>k</kbd> move between merchants, <kbd>Enter</kbd> saves the pot you picked</p> : null}
       </div>
@@ -88,7 +89,7 @@ export function Review({ groups }) {
     const items = suggested.map((g) => ({ group: g, category: categoryOf(g) })).filter((i) => i.category && i.category !== '__new');
     try {
       const { rules } = await acceptGroups(items);
-      toast(`Sorted ${plural(items.length, 'merchant')} · ${plural(rules, 'rule')} saved for next time`);
+      toast(`Sorted ${t('{n} merchant|{n} merchants', { n: items.length })} · ${t('{n} rule|{n} rules', { n: rules })} saved for next time`);
       refresh();
     } catch (err) { toast(err.message); }
     setBusy(false);
@@ -101,14 +102,14 @@ export function Review({ groups }) {
     // Accept all waits, busy, where it will be once the suggestions are in.
     aiBar = (
       <><span className="ai-mark"><Icon name="sparkle" /></span>
-        <div className="ai-text"><strong>{`${config.aiName ?? 'AI'} is suggesting pots for ${plural(waiting, 'merchant')}…`}</strong>
+        <div className="ai-text"><strong>{`${config.aiName ?? 'AI'} is suggesting pots for ${t('{n} merchant|{n} merchants', { n: waiting })}…`}</strong>
           <p>{`You can already sort them yourself. Only the names, ${config.aiSendsAmounts ? 'amounts ' : 'in or out '}and descriptions of these unsorted transactions are sent, to ${config.aiSentTo ?? 'the AI you chose'}.`}</p></div>
         <button className="btn btn-need is-busy" type="button" disabled><Icon name="sparkle" />Suggesting…</button></>
     );
   } else if (!config.aiAuto && !suggested.length) {
     aiBar = (
       <><span className="ai-mark"><Icon name="sparkle" /></span>
-        <div className="ai-text"><strong>{`Ask ${config.aiName ?? 'the AI'} to pre-sort ${plural(groups.length, 'merchant')}?`}</strong>
+        <div className="ai-text"><strong>{`Ask ${config.aiName ?? 'the AI'} to pre-sort ${t('{n} merchant|{n} merchants', { n: groups.length })}?`}</strong>
           <p>{`It sees their names, ${config.aiSendsAmounts ? 'amounts ' : 'whether money went in or out '}and descriptions. Sent to ${config.aiSentTo ?? 'the AI you chose'}.`}</p></div>
         <button className="btn btn-sm" type="button" onClick={() => loadSuggestions(groups, { force: true })}><Icon name="sparkle" />Ask</button></>
     );
@@ -201,7 +202,7 @@ function SortCard({ group, category, onPick, onGone, setDone, onOpen }) {
     try {
       const { mode: done, undo } = await api('/api/review', { method: 'POST', body: { ids: group.ids, category: pot, mode, match, orManual: true } });
       leave(() => { setDone(true); refresh(); });
-      toast(done === 'rule' ? `“${match}” goes in ${pot} from now on` : done === 'own' ? `${name} saved as your own account` : `${name} put in ${pot}`, {
+      toast(done === 'rule' ? `“${match}” goes in ${potName(pot)} from now on` : done === 'own' ? `${name} saved as your own account` : `${name} put in ${potName(pot)}`, {
         label: 'Undo',
         run: async () => {
           try {
@@ -248,7 +249,7 @@ function SortCard({ group, category, onPick, onGone, setDone, onOpen }) {
         <div>
           <button className="sort-who" type="button" aria-haspopup="dialog" onClick={() => onOpen(null)}>{name}</button>
           <div className="sort-meta">
-            {plural(group.count, 'transaction')}{' · '}
+            {t('{n} transaction|{n} transactions', { n: group.count })}{' · '}
             <span className={incoming ? 'is-in' : ''}>{incoming ? `${signed(group.totalCents)} came in` : `${fmtMoney(-group.totalCents)} out`}</span>
           </div>
           <ul className="sort-examples">
@@ -273,7 +274,7 @@ function SortCard({ group, category, onPick, onGone, setDone, onOpen }) {
             <button className="btn btn-ghost" type="button" onClick={skipIt}>Skip</button>
           </div>
           {suggestion ? (
-            <div className="sort-reason"><span className="ai-mark"><Icon name="sparkle" />Suggested</span>{' · '}{suggestion.reason || suggestion.category}</div>
+            <div className="sort-reason"><span className="ai-mark"><Icon name="sparkle" />Suggested</span>{' · '}{suggestion.reason || potName(suggestion.category)}</div>
           ) : looking ? (
             <div className="sort-reason is-waiting"><span className="visually-hidden">Looking for a pot…</span><Skel w="16em" /></div>
           ) : null}

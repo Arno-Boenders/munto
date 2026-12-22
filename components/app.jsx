@@ -7,6 +7,7 @@ import { useRouter } from 'next/navigation';
 import { errorText } from '@/lib/errors.js';
 import { setPotLooks } from '@/lib/look.js';
 import { setMoneyStyle } from '@/lib/format.js';
+import { setLanguage } from '@/lib/i18n.js';
 import { useNav } from './navigation.jsx';
 
 export async function api(path, { method = 'GET', body } = {}) {
@@ -35,6 +36,8 @@ export function AppProvider({ config, uncategorised, children }) {
   // The home currency and number style for every amount (lib/format.js), the same way: the server's render
   // and the browser's start from the same config, and a refresh after a change in Settings brings the new one.
   setMoneyStyle(config);
+  // The language of every text and date (lib/i18n.js), the same way.
+  setLanguage(config.language);
   // router.push and .replace go through the page change in components/navigation.jsx (dim, line, skeleton).
   const nextRouter = useRouter();
   const { go } = useNav();

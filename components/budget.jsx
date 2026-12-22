@@ -2,13 +2,14 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link } from './navigation.jsx';
 import { look } from '@/lib/look.js';
-import { amountText, currencySign, fmtMoney, fmtMonth, fmtWhole, parseAmount, plural, txLink } from '@/lib/format.js';
+import { amountText, currencySign, fmtMoney, fmtMonth, fmtWhole, parseAmount, txLink } from '@/lib/format.js';
 import { api, tipHandlers, useApp } from './app.jsx';
 import { Icon, Jar, Money, PotJar, SaveBar, Swatch, useWidth } from './ui.jsx';
 import { Skel } from './loading.jsx';
 import { fitToRule } from '@/lib/budget.js';
 import { Funds } from './funds.jsx';
 import { LookBack } from './lookback.jsx';
+import { potName, t } from '@/lib/i18n.js';
 
 const KIND = {
   fixed: ['Fixed', 'About the same every month'],
@@ -75,8 +76,8 @@ export function Budget({ data }) {
 
   const saveBar = changes ? (
     <SaveBar label={[
-      dirty.length ? `${plural(dirty.length, 'budget')} changed · ${whole(total)} a month in total` : null,
-      regrouped.length ? `${plural(regrouped.length, 'pot')} moved between needs and wants` : null,
+      dirty.length ? `${t('{n} budget|{n} budgets', { n: dirty.length })} changed · ${whole(total)} a month in total` : null,
+      regrouped.length ? `${t('{n} pot|{n} pots', { n: regrouped.length })} moved between needs and wants` : null,
       ruleChanged ? `rule ${rule.replace(/-/g, '/')}` : null,
     ].filter(Boolean).join(' · ')}
       onUndo={() => { setValues(saved); setGroups(savedGroups); setRule(data.rule); }} onSave={() => save()} busy={saving} blocked={invalid.length ? 'Fix the amounts first' : null} />
@@ -198,7 +199,7 @@ function ThisMonth({ data, onEdit, budgetOf, onBudget }) {
         <p className={`month-hero-num${left < 0 ? ' is-over' : ''}`}><Money cents={Math.abs(left)} /></p>
         <p className="month-hero-sub">
           {`${whole(spent)} of ${whole(total)} spent`}
-          {data.daysLeft != null ? ` · ${plural(data.daysLeft, 'day')} to go` : ''}
+          {data.daysLeft != null ? ` · ${t('{n} day|{n} days', { n: data.daysLeft })} to go` : ''}
           {perDay ? ` · about ${whole(perDay)} a day` : ''}
         </p>
         <Progress spent={spent} budget={total} pace={pace} big />
@@ -400,7 +401,7 @@ function Plan({ data, rule, setRule, groups, budgetOf, total, onTrimWants }) {
     const fits = hasBudget && wants.budget <= wants.target;
     tips.push({
       tone: fits ? 'in' : 'over',
-      text: <>Wants run <b>{whole(wants.spend - wants.target)}</b> a month over the {Math.round(wantShare * 100)}%, mostly {list(wants.top.map((e) => e.category))}.
+      text: <>Wants run <b>{whole(wants.spend - wants.target)}</b> a month over the {Math.round(wantShare * 100)}%, mostly {list(wants.top.map((e) => potName(e.category)))}.
         {fits ? <> Your budget brings them to <b>{whole(wants.budget)}</b> ✓</> : null}</>,
       action: fits ? null : { label: 'Trim wants to fit', run: onTrimWants },
     });
@@ -411,7 +412,7 @@ function Plan({ data, rule, setRule, groups, budgetOf, total, onTrimWants }) {
       .sort((a, b) => (b.months.at(-1) - budgetOf(b.category)) - (a.months.at(-1) - budgetOf(a.category)));
     const name = fmtMonth(last).split(' ')[0];
     tips.push(over.length
-      ? { tone: 'neutral', text: <>With this budget, {name} would have gone over in {list(over.slice(0, 3).map((e) => `${e.category} (+${whole(e.months.at(-1) - budgetOf(e.category))})`))}{over.length > 3 ? ` and ${over.length - 3} more` : ''}.</> }
+      ? { tone: 'neutral', text: <>With this budget, {name} would have gone over in {list(over.slice(0, 3).map((e) => `${potName(e.category)} (+${whole(e.months.at(-1) - budgetOf(e.category))})`))}{over.length > 3 ? ` and ${over.length - 3} more` : ''}.</> }
       : { tone: 'in', text: <>With this budget, {name} would have stayed within every pot ✓</> });
   }
   if (needs.spend > needs.target) {

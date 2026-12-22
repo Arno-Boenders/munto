@@ -1,8 +1,9 @@
 'use client';
 // Small building blocks shared by every page.
-import { ViewTransition, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
+import { Fragment, ViewTransition, createElement, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { ICONS, look } from '@/lib/look.js';
-import { fmtMoney, fmtMonth, moneyStyle, plural, signed } from '@/lib/format.js';
+import { fmtMoney, fmtMonth, moneyStyle, signed } from '@/lib/format.js';
+import { msg, potName, t } from '@/lib/i18n.js';
 import { api, useApp } from './app.jsx';
 
 export function Icon({ name }) {
@@ -25,6 +26,10 @@ export function BrandMark() {
   );
 }
 
+// A translated text with markup in its placeholders (t() gives a list of pieces then), for the page: rich()
+// around a t() whose {amount} is a <b>, say.
+export const rich = (text) => (typeof text === 'string' ? text : createElement(Fragment, null, ...text));
+
 // Something is working in the background. The words next to it say what.
 export const Spinner = () => <span className="spinner" aria-hidden="true" />;
 
@@ -35,11 +40,11 @@ export function Money({ cents, sign = false, currency, className = '' }) {
 
 // Under an amount in another currency (`t`: a transaction): what it counts as in yours ("≈ € 12,30"), or that it
 // doesn't count until Munto has the ECB's rate for it (or never, for a currency the ECB has no rate for).
-export function Converted({ t, className = '' }) {
-  if (!t.currency || t.currency === moneyStyle().currency) return null;
-  return t.home_cents == null
-    ? <span className={`converted ${className}`.trim()} title="Not in your totals: there’s no exchange rate for it yet">not counted</span>
-    : <span className={`converted ${className}`.trim()} title="Converted at the European Central Bank’s rate of that day">{`≈ ${fmtMoney(t.home_cents)}`}</span>;
+export function Converted({ t: tx, className = '' }) {
+  if (!tx.currency || tx.currency === moneyStyle().currency) return null;
+  return tx.home_cents == null
+    ? <span className={`converted ${className}`.trim()} title={t('Not in your totals: there’s no exchange rate for it yet')}>{t('not counted')}</span>
+    : <span className={`converted ${className}`.trim()} title={t('Converted at the European Central Bank’s rate of that day')}>{`≈ ${fmtMoney(tx.home_cents)}`}</span>;
 }
 
 export function Swatch({ category, size = '' }) {
@@ -135,9 +140,9 @@ export function CategoryChip({ value, onChange, label, includeNone = true, wide 
   if (adding) {
     return (
       <form className="chip-new" onSubmit={(e) => { e.preventDefault(); add(e.currentTarget.elements.name.value); }}>
-        <input name="name" type="text" autoFocus placeholder="Name of the new pot" aria-label={`New pot (${label})`}
+        <input name="name" type="text" autoFocus placeholder={t('Name of the new pot')} aria-label={t('New pot ({label})', { label })}
           onKeyDown={(e) => { if (e.key === 'Escape') { e.preventDefault(); setAdding(false); } }} onBlur={(e) => { if (!e.target.value.trim()) setAdding(false); }} />
-        <button className="btn btn-sm btn-ink" type="submit">Add</button>
+        <button className="btn btn-sm btn-ink" type="submit">{t('Add')}</button>
       </form>
     );
   }
@@ -147,9 +152,9 @@ export function CategoryChip({ value, onChange, label, includeNone = true, wide 
       <span className="dot" style={{ '--c': color }} />
       <select aria-label={label} value={value ?? ''} onChange={change}>
         {placeholder ? <option value="">{placeholder}</option> : null}
-        {includeNone ? <option value="">Unsorted</option> : null}
-        {categories.map((c) => <option key={c} value={c}>{c}</option>)}
-        <option value="__new">+ New pot…</option>
+        {includeNone ? <option value="">{t('Unsorted')}</option> : null}
+        {categories.map((c) => <option key={c} value={c}>{potName(c)}</option>)}
+        <option value="__new">{t('+ New pot…')}</option>
       </select>
     </span>
   );
@@ -165,17 +170,17 @@ export function MonthStepper({ months, month, onPick, allowAll = false }) {
   useKey('ArrowRight', () => (newer ? onPick(newer) : false));
   return (
     <div className="stepper">
-      <button className="btn btn-ghost btn-icon" type="button" aria-label="Previous month" title="Previous month (←)" aria-keyshortcuts="ArrowLeft" disabled={!older} onClick={() => onPick(older)}>
+      <button className="btn btn-ghost btn-icon" type="button" aria-label={t('Previous month')} title={t('Previous month (←)')} aria-keyshortcuts="ArrowLeft" disabled={!older} onClick={() => onPick(older)}>
         <Icon name="left" />
       </button>
       <span className="stepper-label">
-        {month ? fmtMonth(month) : 'All months'}
-        <select aria-label="Month" value={month ?? ''} onChange={(e) => onPick(e.target.value)}>
-          {allowAll ? <option value="">All months</option> : null}
+        {month ? fmtMonth(month) : t('All months')}
+        <select aria-label={t('Month')} value={month ?? ''} onChange={(e) => onPick(e.target.value)}>
+          {allowAll ? <option value="">{t('All months')}</option> : null}
           {months.map((m) => <option key={m} value={m}>{fmtMonth(m)}</option>)}
         </select>
       </span>
-      <button className="btn btn-ghost btn-icon" type="button" aria-label="Next month" title="Next month (→)" aria-keyshortcuts="ArrowRight" disabled={!newer} onClick={() => onPick(newer)}>
+      <button className="btn btn-ghost btn-icon" type="button" aria-label={t('Next month')} title={t('Next month (→)')} aria-keyshortcuts="ArrowRight" disabled={!newer} onClick={() => onPick(newer)}>
         <Icon name="right" />
       </button>
     </div>
@@ -194,11 +199,11 @@ export function SyncButton({ small = false, onOutput, onBusy }) {
     onBusy?.(true);
     try {
       const result = await api('/api/sync', { method: 'POST', body: {} });
-      onOutput?.(result.output || 'Done.');
+      onOutput?.(result.output || t('Done.'));
       const unsorted = Number(result.output?.match(/(\d+) transactions need a category/)?.[1] ?? 0);
-      if (!result.ok) toast('Sync had errors', onOutput ? undefined : { label: 'See log', run: () => router.push('/accounts') });
-      else if (unsorted) toast(`Synced · ${plural(unsorted, 'transaction')} to sort`, { label: 'Sort them', run: () => router.push('/review') });
-      else toast('Synced · everything is sorted');
+      if (!result.ok) toast(t('Sync had errors'), onOutput ? undefined : { label: t('See log'), run: () => router.push('/accounts') });
+      else if (unsorted) toast(t('Synced · {n} transaction to sort|Synced · {n} transactions to sort', { n: unsorted }), { label: t('Sort them'), run: () => router.push('/review') });
+      else toast(t('Synced · everything is sorted'));
       refresh();
     } catch (err) {
       toast(err.message);
@@ -209,8 +214,8 @@ export function SyncButton({ small = false, onOutput, onBusy }) {
   }
   return (
     <button className={`btn btn-ink sync-btn${small ? ' btn-sm' : ''}${busy ? ' is-busy' : ''}`} type="button" disabled={busy}
-      title="Fetch new transactions from your bank" onClick={run}>
-      <Icon name="sync" />{busy ? 'Syncing…' : 'Sync now'}
+      title={t('Fetch new transactions from your bank')} onClick={run}>
+      <Icon name="sync" />{busy ? t('Syncing…') : t('Sync now')}
     </button>
   );
 }
@@ -251,7 +256,7 @@ export function Dialog({ labelledBy, alert = false, className = '', bar = null, 
     <dialog ref={ref} className={`modal ${className}`.trim()} role={alert ? 'alertdialog' : undefined} aria-labelledby={labelledBy}
       onCancel={(e) => { e.preventDefault(); onClose(); }} {...outside}>
       {/* Stays in the corner while a long form scrolls. */}
-      <div className="modal-close">{bar}<button className="btn btn-sm btn-icon" type="button" aria-label="Close" title="Close" onClick={onClose}>×</button></div>
+      <div className="modal-close">{bar}<button className="btn btn-sm btn-icon" type="button" aria-label={t('Close')} title={t('Close')} onClick={onClose}>×</button></div>
       {children}
     </dialog>
   );
@@ -260,7 +265,7 @@ export function Dialog({ labelledBy, alert = false, className = '', bar = null, 
 // ---------- theme ----------
 
 export const THEMES = ['auto', 'light', 'dark'];
-export const THEME_NAMES = { auto: 'Match system', light: 'Light', dark: 'Dark' };
+export const THEME_NAMES = { auto: msg('Match system'), light: msg('Light'), dark: msg('Dark') };
 
 // The theme lives on <html data-theme> (set before first paint by the script in the layout).
 export function useTheme() {
@@ -283,7 +288,7 @@ export function useTheme() {
 
 export function ThemeSegmented() {
   const [theme, setTheme] = useTheme();
-  return <Segmented label="Theme" options={THEMES.map((t) => [t, THEME_NAMES[t]])} value={theme} onChange={setTheme} />;
+  return <Segmented label={t('Theme')} options={THEMES.map((name) => [name, t(THEME_NAMES[name])])} value={theme} onChange={setTheme} />;
 }
 
 // ---------- hooks ----------
@@ -366,11 +371,11 @@ export function usePref(key, fallback) {
 // The bar that appears at the bottom while a page has unsaved changes: one Save for everything.
 export function SaveBar({ label, onSave, onUndo, busy = false, blocked = null }) {
   return (
-    <div className="savebar" role="region" aria-label="Unsaved changes">
+    <div className="savebar" role="region" aria-label={t('Unsaved changes')}>
       <span>{label}</span>
-      <button className="btn btn-ghost" type="button" disabled={busy} onClick={onUndo}>Undo</button>
+      <button className="btn btn-ghost" type="button" disabled={busy} onClick={onUndo}>{t('Undo')}</button>
       <button className={`btn btn-ink${busy ? ' is-busy' : ''}`} type="button" disabled={busy || !!blocked} onClick={onSave}>
-        <Icon name="check" />{blocked ?? (busy ? 'Saving…' : 'Save all')}
+        <Icon name="check" />{blocked ?? (busy ? t('Saving…') : t('Save all'))}
       </button>
     </div>
   );

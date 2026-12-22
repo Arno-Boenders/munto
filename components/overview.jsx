@@ -2,11 +2,12 @@
 import { useState } from 'react';
 import { Link } from './navigation.jsx';
 import { look } from '@/lib/look.js';
-import { fmtDate, fmtMoney, fmtMonth, fmtNumber, fmtPeriod, fmtWhole, plural, signed, tidy, txLink } from '@/lib/format.js';
+import { fmtDate, fmtMoney, fmtMonth, fmtNumber, fmtPeriod, fmtWhole, signed, tidy, txLink } from '@/lib/format.js';
 import { api, useApp } from './app.jsx';
 import { Icon, Jar, Money, MonthStepper, PotJar, Swatch, SyncButton, useGrown } from './ui.jsx';
 import { LookBackPrompt } from './lookback.jsx';
 import { PotForm } from './pots.jsx';
+import { t } from '@/lib/i18n.js';
 
 // The month at a glance: what's left, what needs you, and the pots. Charts and lists live under Trends.
 export function Overview({ data, unsorted, lookback }) {
@@ -37,7 +38,7 @@ export function Overview({ data, unsorted, lookback }) {
           <Equation data={data} totals={totals} previousTotals={previousTotals} transferCategory={config.transferCategory} trends={config.features.trends} />
           {data.uncounted > 0 ? ( // in another currency, without an exchange rate yet: Accounts says which
             <p className="sub">
-              {`${plural(data.uncounted, 'transaction')} in another currency ${data.uncounted === 1 ? 'isn’t' : 'aren’t'} in these totals yet. `}
+              {`${t('{n} transaction|{n} transactions', { n: data.uncounted })} in another currency ${data.uncounted === 1 ? 'isn’t' : 'aren’t'} in these totals yet. `}
               <Link href="/accounts">See Accounts</Link>
             </p>
           ) : null}
@@ -53,7 +54,7 @@ export function Overview({ data, unsorted, lookback }) {
             ))}
             {unsorted > 0 ? (
               <Link className="todo-unsorted" href="/review">
-                <b>{`${plural(unsorted, 'transaction')} not in a pot yet`}</b>
+                <b>{`${t('{n} transaction|{n} transactions', { n: unsorted })} not in a pot yet`}</b>
                 <span className="btn btn-need btn-sm">Sort them</span>
               </Link>
             ) : null}
@@ -92,7 +93,7 @@ export function Overview({ data, unsorted, lookback }) {
         <PotForm pot={null} names={config.categories} onClose={() => setCreating(false)}
           onSaved={() => { clearSuggestions(); refresh(); }}
           onCreated={(name, moves) => toast(
-            moves ? `${name} is a pot now · ${plural(moves, 'payment')} sorted into it` : `${name} is a pot now · it shows here once it has payments`,
+            moves ? `${name} is a pot now · ${t('{n} payment|{n} payments', { n: moves })} sorted into it` : `${name} is a pot now · it shows here once it has payments`,
             { label: 'Open Pots', run: () => router.push('/pots') },
           )} />
       ) : null}

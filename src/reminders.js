@@ -4,11 +4,13 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { dbPath, privateFile } from './paths.js';
+import { dateLocale } from '../lib/i18n.js';
+import { serverLanguage, tr } from './i18n.js';
 
 export const WARN_DAYS = 7;
 export const localDay = (d = new Date()) => d.toLocaleDateString('sv-SE'); // YYYY-MM-DD, local time
 export const daysLeft = (iso, now = new Date()) => Math.ceil((Date.parse(iso) - now.getTime()) / 86_400_000);
-const fmtDay = (iso) => new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'long' });
+const fmtDay = (iso) => new Date(iso).toLocaleDateString(dateLocale(serverLanguage()), { day: 'numeric', month: 'long' });
 
 // access: [{ bank, until }] -> the banks whose access ends within a week or has ended, soonest first.
 export function endingSoon(access, now = new Date()) {
@@ -16,7 +18,7 @@ export function endingSoon(access, now = new Date()) {
     .map((a) => ({ bank: a.bank, until: a.until, days: daysLeft(a.until, now) }))
     .filter((a) => a.days <= WARN_DAYS)
     .sort((x, y) => x.days - y.days)
-    .map((a) => ({ ...a, title: a.days <= 0 ? `${a.bank} access has ended` : `${a.bank} access ends on ${fmtDay(a.until)}` }));
+    .map((a) => ({ ...a, title: a.days <= 0 ? tr('{bank} access has ended', { bank: a.bank }) : tr('{bank} access ends on {date}', { bank: a.bank, date: fmtDay(a.until) }) }));
 }
 
 // The notifications due now: ending soon, and not said today yet. Marks them as said in `state`.
@@ -25,7 +27,7 @@ export function accessNotifications(access, state, now = new Date()) {
   const today = localDay(now);
   const due = endingSoon(access, now).filter((a) => state.warned[a.bank] !== today);
   for (const a of due) state.warned[a.bank] = today;
-  return due.map((a) => ({ title: a.title, body: 'Renew it on the Accounts page to keep syncing.' }));
+  return due.map((a) => ({ title: a.title, body: tr('Renew it on the Accounts page to keep syncing.') }));
 }
 
 const statePath = () => join(dirname(dbPath()), 'app-state.json');

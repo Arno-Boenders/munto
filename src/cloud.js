@@ -19,6 +19,7 @@ import { BundleError, bundleName, checkPassphrase, makeBundle } from './bundle.j
 import { readSecret, saveSecret, where } from './keychain.js';
 import { dbPath } from './paths.js';
 import { loadSettings, saveSettings } from './settings.js';
+import { tr } from './i18n.js';
 
 export const KEEP = 14;
 const OURS = /^munto-\d{4}-\d{2}-\d{2}\.mbak$/;
@@ -40,13 +41,13 @@ export const canRemember = () => where() !== 'file';
 // open with the passphrase they were made with.
 export function savePassphrase(passphrase) {
   checkPassphrase(passphrase);
-  if (!canRemember()) throw new BundleError('This computer has no keychain to keep the passphrase in: Munto asks for it each time you export instead');
+  if (!canRemember()) throw new BundleError(tr('This computer has no keychain to keep the passphrase in: Munto asks for it each time you export instead'));
   const settings = loadSettings();
   const b = section(settings);
   if (!/^[0-9a-f]{16}$/.test(b.id ?? '')) b.id = randomBytes(8).toString('hex');
   const version = randomBytes(6).toString('hex');
   let stored;
-  try { stored = saveSecret(itemName(b), encode(passphrase), { version }); } catch { throw new BundleError('The keychain didn’t keep the passphrase. Unlock it and try again.'); }
+  try { stored = saveSecret(itemName(b), encode(passphrase), { version }); } catch { throw new BundleError(tr('The keychain didn’t keep the passphrase. Unlock it and try again.')); }
   b.passphrase = { store: stored.where, version, ...(stored.sealed ? { sealed: stored.sealed } : {}), setAt: new Date().toISOString() };
   saveSettings(settings);
 }
@@ -66,18 +67,18 @@ export function savedPassphrase(settings = loadSettings()) {
 // there is lost with it), and one Munto can write in. Returns its real path.
 export function checkFolder(raw) {
   const text = typeof raw === 'string' ? raw.trim() : '';
-  if (!text) throw new BundleError('Choose a folder');
-  if (text.length > 1024 || /[\0-\x1f]/.test(text)) throw new BundleError('That isn’t a folder path');
-  if (!isAbsolute(text)) throw new BundleError('Type the whole path of the folder, starting from the top (like /Users/you/Dropbox/Munto)');
+  if (!text) throw new BundleError(tr('Choose a folder'));
+  if (text.length > 1024 || /[\0-\x1f]/.test(text)) throw new BundleError(tr('That isn’t a folder path'));
+  if (!isAbsolute(text)) throw new BundleError(tr('Type the whole path of the folder, starting from the top (like /Users/you/Dropbox/Munto)'));
   let real;
-  try { real = realpathSync(text); } catch { throw new BundleError('That folder isn’t there. Create it first, or choose another.'); }
-  if (!statSync(real).isDirectory()) throw new BundleError('That’s a file, not a folder');
+  try { real = realpathSync(text); } catch { throw new BundleError(tr('That folder isn’t there. Create it first, or choose another.')); }
+  if (!statSync(real).isDirectory()) throw new BundleError(tr('That’s a file, not a folder'));
   let data = dirname(dbPath());
   try { data = realpathSync(data); } catch { /* not made yet */ }
   const inside = relative(data, real);
-  if (!inside || (!inside.startsWith('..') && !isAbsolute(inside))) throw new BundleError('Choose a folder outside Munto’s data folder: the copy is for when that folder is lost');
+  if (!inside || (!inside.startsWith('..') && !isAbsolute(inside))) throw new BundleError(tr('Choose a folder outside Munto’s data folder: the copy is for when that folder is lost'));
   const probe = join(real, `.munto-check-${process.pid}`);
-  try { writeFileSync(probe, ''); rmSync(probe, { force: true }); } catch { throw new BundleError('Munto can’t write in that folder. Choose one that’s yours.'); }
+  try { writeFileSync(probe, ''); rmSync(probe, { force: true }); } catch { throw new BundleError(tr('Munto can’t write in that folder. Choose one that’s yours.')); }
   return real;
 }
 
@@ -88,8 +89,8 @@ export function setCloudFolder(folder) {
   if (folder == null) {
     delete b.cloud;
   } else {
-    if (!canRemember()) throw new BundleError('Without a keychain Munto can’t copy by itself: use Export backup instead');
-    if (!savedPassphrase(settings)) throw new BundleError('Set a backup passphrase first');
+    if (!canRemember()) throw new BundleError(tr('Without a keychain Munto can’t copy by itself: use Export backup instead'));
+    if (!savedPassphrase(settings)) throw new BundleError(tr('Set a backup passphrase first'));
     const real = checkFolder(folder);
     b.cloud = real === b.cloud?.folder ? b.cloud : { folder: real, lastCopy: null, lastTry: null, error: null };
   }
@@ -99,10 +100,10 @@ export function setCloudFolder(folder) {
 // Why a copy didn't work, in a sentence (the folder's path is shown next to it on the Settings page).
 function reason(err) {
   if (err instanceof BundleError) return err.message;
-  if (err?.code === 'ENOENT' || err?.code === 'ENOTDIR') return 'The folder isn’t there. Is the drive connected, or the cloud app running?';
-  if (err?.code === 'EACCES' || err?.code === 'EPERM' || err?.code === 'EROFS') return 'Munto isn’t allowed to write in the folder';
-  if (err?.code === 'ENOSPC' || err?.code === 'EDQUOT') return 'The disk is full';
-  return `The copy didn’t work${err?.code ? ` (${err.code})` : ''}`;
+  if (err?.code === 'ENOENT' || err?.code === 'ENOTDIR') return tr('The folder isn’t there. Is the drive connected, or the cloud app running?');
+  if (err?.code === 'EACCES' || err?.code === 'EPERM' || err?.code === 'EROFS') return tr('Munto isn’t allowed to write in the folder');
+  if (err?.code === 'ENOSPC' || err?.code === 'EDQUOT') return tr('The disk is full');
+  return err?.code ? tr('The copy didn’t work ({code})', { code: err.code }) : tr('The copy didn’t work');
 }
 
 const localDay = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
@@ -118,7 +119,7 @@ export async function copyToCloud({ now = new Date(), due = false } = {}) {
   let error = null;
   try {
     const passphrase = savedPassphrase(settings);
-    if (!passphrase) throw new BundleError('The backup passphrase isn’t in the keychain any more: set it again under Settings → Backups');
+    if (!passphrase) throw new BundleError(tr('The backup passphrase isn’t in the keychain any more: set it again under Settings → Backups'));
     if (!statSync(cloud.folder).isDirectory()) throw Object.assign(new Error('not a folder'), { code: 'ENOTDIR' });
     const data = await makeBundle(passphrase);
     const name = bundleName(now);

@@ -4,23 +4,24 @@ import { Link } from './navigation.jsx';
 import { usePathname } from 'next/navigation';
 import { useApp } from './app.jsx';
 import { BrandMark, Icon, THEMES, THEME_NAMES, useTheme } from './ui.jsx';
+import { msg, t } from '@/lib/i18n.js';
 
 // [href, key, icon, label, onPhone]: on a phone, the last ones move under "More". Trends, Where to cut,
 // Savings and Rules only show when they're switched on under Settings; Pots always shows.
 const LINKS = [
-  ['/', 'overview', 'jar', 'Overview', true],
-  ['/transactions', 'transactions', 'list', 'Transactions', true],
-  ['/review', 'review', 'inbox', 'Unsorted', true],
-  ['/budget', 'budget', 'budget', 'Budget', true],
-  ['/pots', 'pots', 'pots', 'Pots', false],
-  ['/trends', 'trends', 'chart', 'Trends', false],
-  ['/cut', 'cut', 'scissors', 'Where to cut', false],
-  ['/subscriptions', 'subscriptions', 'subscriptions', 'Recurring costs', false],
-  ['/income', 'income', 'income', 'Income', false],
-  ['/savings', 'savings', 'growth', 'Savings', false],
-  ['/accounts', 'accounts', 'bank', 'Accounts', false],
-  ['/rules', 'rules', 'sliders', 'Rules', false],
-  ['/settings', 'settings', 'gear', 'Settings', false],
+  ['/', 'overview', 'jar', msg('Overview'), true],
+  ['/transactions', 'transactions', 'list', msg('Transactions'), true],
+  ['/review', 'review', 'inbox', msg('Unsorted'), true],
+  ['/budget', 'budget', 'budget', msg('Budget'), true],
+  ['/pots', 'pots', 'pots', msg('Pots'), false],
+  ['/trends', 'trends', 'chart', msg('Trends'), false],
+  ['/cut', 'cut', 'scissors', msg('Where to cut'), false],
+  ['/subscriptions', 'subscriptions', 'subscriptions', msg('Recurring costs'), false],
+  ['/income', 'income', 'income', msg('Income'), false],
+  ['/savings', 'savings', 'growth', msg('Savings'), false],
+  ['/accounts', 'accounts', 'bank', msg('Accounts'), false],
+  ['/rules', 'rules', 'sliders', msg('Rules'), false],
+  ['/settings', 'settings', 'gear', msg('Settings'), false],
 ];
 
 export function Nav() {
@@ -39,6 +40,7 @@ export function Nav() {
   }, [uncategorised]);
   const links = LINKS.filter(([, key]) => config.features[key] !== false);
   const [theme, setTheme] = useTheme();
+  const themeLabel = t('Theme: {theme}', { theme: t(THEME_NAMES[theme]).toLowerCase() });
   const [moreOpen, setMoreOpen] = useState(false);
   useEffect(() => { setMoreOpen(false); }, [pathname]);
   // Close "More" on a tap outside it, or Escape.
@@ -53,19 +55,20 @@ export function Nav() {
   const inMore = links.some(([href, , , , onPhone]) => !onPhone && href === pathname);
   if (pathname === '/welcome') return null; // the setup guide is a page of its own
 
+  // (The badge's title has always said "transactions", also for one: English keeps it; the others get it right.)
   const link = ([href, key, icon, label, onPhone]) => (
     <Link key={key} href={href} data-nav={key} data-more={onPhone ? undefined : ''} aria-current={pathname === href ? 'page' : undefined}>
       <Icon name={icon} />
-      <span>{label}</span>
+      <span>{t(label)}</span>
       {key === 'review' && uncategorised > 0 ? (
-        <> <b className={`badge${tick ? ' is-tick' : ''}`} title={`${uncategorised} unsorted transactions, all months`}>{uncategorised > 999 ? '999+' : uncategorised}</b></>
+        <> <b className={`badge${tick ? ' is-tick' : ''}`} title={t('{n} unsorted transactions, all months|{n} unsorted transactions, all months', { n: uncategorised })}>{uncategorised > 999 ? '999+' : uncategorised}</b></>
       ) : null}
     </Link>
   );
 
   return (
-    <nav className={`nav${moreOpen ? ' is-more-open' : ''}`} aria-label="Main">
-      <Link className="brand" href="/" aria-label="Munto, overview">
+    <nav className={`nav${moreOpen ? ' is-more-open' : ''}`} aria-label={t('Main')}>
+      <Link className="brand" href="/" aria-label={t('Munto, overview')}>
         <BrandMark />
         <span>Munto</span>
       </Link>
@@ -73,25 +76,25 @@ export function Nav() {
       <button className="nav-more" type="button" aria-expanded={moreOpen} aria-controls="nav-more-sheet"
         data-current={inMore ? '' : undefined} onClick={() => setMoreOpen((o) => !o)}>
         <Icon name="more" />
-        <span>More</span>
+        <span>{t('More')}</span>
       </button>
       {moreOpen ? (
         <>
           <div className="nav-sheet" id="nav-more-sheet" role="menu">
             {links.filter((l) => !l[4]).map(([href, key, icon, label]) => (
               <Link key={key} href={href} role="menuitem" aria-current={pathname === href ? 'page' : undefined}>
-                <Icon name={icon} /><span>{label}</span>
+                <Icon name={icon} /><span>{t(label)}</span>
               </Link>
             ))}
             <button type="button" role="menuitem" onClick={() => setTheme(THEMES[(THEMES.indexOf(theme) + 1) % THEMES.length])}>
-              <Icon name={theme === 'dark' ? 'moon' : theme === 'light' ? 'sun' : 'auto'} /><span>{`Theme: ${THEME_NAMES[theme].toLowerCase()}`}</span>
+              <Icon name={theme === 'dark' ? 'moon' : theme === 'light' ? 'sun' : 'auto'} /><span>{themeLabel}</span>
             </button>
           </div>
         </>
       ) : null}
       <button className="theme-toggle" type="button" onClick={() => setTheme(THEMES[(THEMES.indexOf(theme) + 1) % THEMES.length])}>
         <Icon name={theme === 'dark' ? 'moon' : theme === 'light' ? 'sun' : 'auto'} />
-        {`Theme: ${THEME_NAMES[theme].toLowerCase()}`}
+        {themeLabel}
       </button>
     </nav>
   );

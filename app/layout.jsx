@@ -1,6 +1,7 @@
 import localFont from 'next/font/local';
 import { connection } from 'next/server';
 import { appConfig, uncategorisedCount } from '@/src/api.js';
+import { translate } from '@/lib/i18n.js';
 import { AppProvider } from '@/components/app.jsx';
 import { Nav } from '@/components/nav.jsx';
 import { NavProvider } from '@/components/navigation.jsx';
@@ -52,14 +53,14 @@ export default async function RootLayout({ children }) {
   await connection(); // always render per request: this is live bank data
   const config = await appConfig();
   return (
-    <html lang="en" className={familjen.variable} suppressHydrationWarning>
+    <html lang={config.language} className={familjen.variable} suppressHydrationWarning>
       <head>
         <script dangerouslySetInnerHTML={{ __html: themeScript }} />
       </head>
       <body>
         <NavProvider>
           <AppProvider config={JSON.parse(JSON.stringify(config))} uncategorised={uncategorisedCount()}>
-            <a className="skip-link" href="#view">Skip to the page</a>
+            <a className="skip-link" href="#view">{translate(config.language, 'Skip to the page')}</a>
             <div className="shell">
               <Nav />
               <Main>{children}</Main>

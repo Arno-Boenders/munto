@@ -1,10 +1,11 @@
 'use client';
 import { useEffect, useMemo, useState } from 'react';
 import { Link } from './navigation.jsx';
-import { addDaysIso, amountText, currencySign, fmtDate, fmtMoney, fmtMonth, fmtNumber, fmtShort, fmtTight, fmtWhole, niceStep, parseAmount, plural, tidy, txLink } from '@/lib/format.js';
+import { addDaysIso, amountText, currencySign, fmtDate, fmtMoney, fmtMonth, fmtNumber, fmtShort, fmtTight, fmtWhole, niceStep, parseAmount, tidy, txLink } from '@/lib/format.js';
 import { balanceNow, DEFAULT_INFLATION, extraNeeded, monthlyDeposit, monthsToGoal, project, projectEach, returnOf } from '@/lib/savings.js';
 import { api, useApp } from './app.jsx';
 import { Icon, Jar, Money, SaveBar, Segmented, usePref, useWidth } from './ui.jsx';
+import { t } from '@/lib/i18n.js';
 
 const r2 = (v) => Math.round(v * 100) / 100;
 const nameOf = (p) => p.name ?? (p.iban ? `${tidy(p.who)} · …${p.iban.slice(-4)}` : tidy(p.who));
@@ -70,7 +71,7 @@ function Growth({ data, active }) {
           <h2 id="growth-h">{known ? 'In your savings today' : `Put aside since ${fmtMonth(data.months[0])}`}</h2>
           <div className="story-total"><Money cents={now} /></div>
           <p className="story-fun">
-            {known ? `across ${plural(active.length, 'account')}` : <>{'Add today’s balance per account below to start from what’s really there.'}</>}
+            {known ? `across ${t('{n} account|{n} accounts', { n: active.length })}` : <>{'Add today’s balance per account below to start from what’s really there.'}</>}
           </p>
         </div>
         <dl className="story-facts">
@@ -82,7 +83,7 @@ function Growth({ data, active }) {
               <span>{savedThisMonth >= plannedTotal ? `plan of ${fmtMoney(plannedTotal)} done ✓` : `of ${fmtMoney(plannedTotal)} planned`}</span>
             </div>
           ) : null}
-          <div><dt>{`In ${plural(years, 'year')}`}</dt><dd className="is-in">{round(end.mid)}</dd><span>{`${round(end.low)} – ${round(end.high)}`}</span></div>
+          <div><dt>{`In ${t('{n} year|{n} years', { n: years })}`}</dt><dd className="is-in">{round(end.mid)}</dd><span>{`${round(end.low)} – ${round(end.high)}`}</span></div>
         </dl>
       </div>
 
@@ -108,7 +109,7 @@ function Growth({ data, active }) {
           onChange={(e) => setExtra(Number(e.target.value))} />
         <p className="what-if-result" aria-live="polite">
           {extra === 0 ? 'Drag to see what saving more (or less) would do.'
-            : <>{`In ${plural(years, 'year')}: `}<b className={extra > 0 ? 'is-in' : 'is-over'}>{`${extra > 0 ? '+' : '−'}${round(Math.abs(end.mid - base.at(-1).mid))}`}</b>{` (${round(end.mid)} instead of ${round(base.at(-1).mid)})`}</>}
+            : <>{`In ${t('{n} year|{n} years', { n: years })}: `}<b className={extra > 0 ? 'is-in' : 'is-over'}>{`${extra > 0 ? '+' : '−'}${round(Math.abs(end.mid - base.at(-1).mid))}`}</b>{` (${round(end.mid)} instead of ${round(base.at(-1).mid)})`}</>}
           {extra !== 0 ? <button className="link-btn" type="button" onClick={() => setExtra(0)}>Reset</button> : null}
         </p>
       </div>
@@ -168,8 +169,8 @@ function GrowthChart({ past, future, base, months, today, goals = [] }) {
   function move(ev) {
     const r = ev.currentTarget.ownerSVGElement.getBoundingClientRect();
     const px = ((ev.clientX - r.left) / r.width) * width;
-    const t = Math.round(((px - m.left) / innerW) * total) - P;
-    const tt = Math.max(-P, Math.min(F, t));
+    const at = Math.round(((px - m.left) / innerW) * total) - P;
+    const tt = Math.max(-P, Math.min(F, at));
     setHover(tt);
     if (tt <= 0) {
       const p = past[tt + P];
@@ -177,7 +178,7 @@ function GrowthChart({ past, future, base, months, today, goals = [] }) {
     } else {
       const f = future[tt];
       const when = fmtMonth(addDaysIso(today, tt * 30.44).slice(0, 7));
-      tip.show(ev, `${when} · in ${tt < 12 ? plural(tt, 'month') : `${Math.round((tt / 12) * 10) / 10} years`}`, [
+      tip.show(ev, `${when} · in ${tt < 12 ? t('{n} month|{n} months', { n: tt }) : `${Math.round((tt / 12) * 10) / 10} years`}`, [
         { color: 'var(--in-fill)', value: fmtMoney(f.mid), label: 'Expected' },
         { value: `${round(f.low)} – ${round(f.high)}`, label: 'Likely range' },
         { value: fmtMoney(f.deposited), label: 'Put in' },
@@ -189,7 +190,7 @@ function GrowthChart({ past, future, base, months, today, goals = [] }) {
   return (
     <div className="chart growth-chart" ref={ref}>
       <svg viewBox={`0 0 ${width} ${height}`} height={height} role="img"
-        aria-label={`Savings: ${fmtMoney(future[0].mid)} today, expected ${fmtMoney(future.at(-1).mid)} in ${plural(Math.round(years), 'year')}`}>
+        aria-label={`Savings: ${fmtMoney(future[0].mid)} today, expected ${fmtMoney(future.at(-1).mid)} in ${t('{n} year|{n} years', { n: Math.round(years) })}`}>
         {ticks.map((v) => (
           <g key={v}>
             <line className={v === 0 ? 'base' : 'grid'} x1={m.left} x2={width - m.right} y1={y(v)} y2={y(v)} />
@@ -282,7 +283,7 @@ function Plan({ data }) {
     setSaving(true);
     try {
       await api('/api/savings/plans', { method: 'POST', body: { plans } });
-      toast(`Saved the plan for ${plural(changed.length, 'account')}`);
+      toast(`Saved the plan for ${t('{n} account|{n} accounts', { n: changed.length })}`);
       refresh();
     } catch (err) { toast(err.message); }
     setSaving(false);
@@ -302,20 +303,20 @@ function Plan({ data }) {
     <section className={`panel${changed.length ? ' has-savebar' : ''}`} aria-labelledby="plan-h" style={{ marginTop: 18 }}>
       <div className="panel-head">
         <h2 id="plan-h">Your plan</h2>
-        <span className="sub">{`${plural(data.pots.length - off.length, 'account')} in the plan`}</span>
+        <span className="sub">{`${t('{n} account|{n} accounts', { n: data.pots.length - off.length })} in the plan`}</span>
       </div>
       <p className="income-explain">Add each balance from your bank app, so the projection starts from what’s really there.</p>
       <ul className="plan-list">{main.map(row)}</ul>
       {small.length ? (
         <div className="plan-small">
           <button className="btn btn-sm pay-toggle" type="button" aria-expanded={showSmall} onClick={() => setShowSmall((v) => !v)}>
-            <Icon name="down" />{showSmall ? 'Hide small accounts' : `${plural(small.length, 'small or empty account')}`}
+            <Icon name="down" />{showSmall ? 'Hide small accounts' : `${t('{n} small or empty account|{n} small or empty accounts', { n: small.length })}`}
           </button>
           {showSmall ? <ul className="plan-list">{small.map(row)}</ul> : null}
         </div>
       ) : null}
       {changed.length ? (
-        <SaveBar label={problems[0] ?? `${plural(changed.length, 'account')} changed`}
+        <SaveBar label={problems[0] ?? `${t('{n} account|{n} accounts', { n: changed.length })} changed`}
           onUndo={() => setDrafts(initial)} onSave={saveAll} busy={saving} blocked={problems.length ? 'Fix the amounts first' : null} />
       ) : null}
     </section>
@@ -333,7 +334,7 @@ function PlanRow({ pot: p, draft, changed, inYears, projected, onChange }) {
         <Link className="who" href={txLink(p.iban ? { iban: p.iban } : { q: p.who.toLowerCase() })}>{name}</Link>
         <div className="what">{`${fmtMoney(Math.max(0, p.net))} put in since ${fmtDate(p.firstDate)} · ${avgText}`}</div>
         {!isOff && projected ? (
-          <div className="plan-future">{'In '}{plural(inYears, 'year')}{': about '}<b>{round(projected.cents)}</b>{` at ${pct(draft.ret)} a year`}</div>
+          <div className="plan-future">{'In '}{t('{n} year|{n} years', { n: inYears })}{': about '}<b>{round(projected.cents)}</b>{` at ${pct(draft.ret)} a year`}</div>
         ) : null}
       </div>
       <div className="plan-controls">
@@ -372,7 +373,7 @@ function PlanRow({ pot: p, draft, changed, inYears, projected, onChange }) {
 // ---------- goals ----------
 
 const monthName = (ym) => fmtMonth(ym);
-const inWords = (n) => (n < 12 ? plural(n, 'month') : n % 12 === 0 ? plural(n / 12, 'year') : `${plural(Math.floor(n / 12), 'year')} ${plural(n % 12, 'month')}`);
+const inWords = (n) => (n < 12 ? t('{n} month|{n} months', { n }) : n % 12 === 0 ? t('{n} year|{n} years', { n: n / 12 }) : `${t('{n} year|{n} years', { n: Math.floor(n / 12) })} ${t('{n} month|{n} months', { n: n % 12 })}`);
 const addMonths = (iso, n) => { const d = new Date(iso.slice(0, 7) + '-01T00:00:00Z'); d.setUTCMonth(d.getUTCMonth() + n); return d.toISOString().slice(0, 7); };
 const monthsUntil = (today, ym) => { const [y1, m1] = today.split('-').map(Number); const [y2, m2] = ym.split('-').map(Number); return (y2 - y1) * 12 + (m2 - m1); };
 

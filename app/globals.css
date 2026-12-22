@@ -679,7 +679,7 @@ button.sort-who { display: block; padding: 0; border: 0; background: none; text-
 .ai-choice > span > span { font-size: 12.5px; color: var(--muted); line-height: 1.4; }
 .setup-sent { margin: 0; font-size: 13px; font-weight: 600; color: var(--ink); }
 .setup-form input[type="password"] { height: 36px; padding: 0 10px; border: 1px solid var(--rule-strong); border-radius: var(--pill); background: var(--sheet); color: var(--ink); font: inherit; width: 100%; }
-.setup-updates, .setup-features, .setup-backups, .setup-money { margin-top: 16px; scroll-margin-top: 16px; }
+.setup-updates, .setup-features, .setup-backups, .setup-money, .setup-language { margin-top: 16px; scroll-margin-top: 16px; }
 /* Settings → Backups: three short parts, each a small heading over its text and buttons. */
 .backup-body { display: grid; gap: 10px; font-size: 14px; line-height: 1.55; color: var(--ink-2); }
 .backup-body p { margin: 0; }
@@ -1658,6 +1658,7 @@ html:has(dialog.modal[open]) { overflow: hidden; }
 .welcome-actions .btn svg.i, .welcome-foot .btn svg.i { width: 16px; height: 16px; }
 .welcome-body { display: grid; gap: 14px; max-width: 680px; font-size: 14.5px; line-height: 1.55; color: var(--ink-2); }
 .welcome-body p { margin: 0; }
+.welcome-body > .segmented { justify-self: start; }
 .welcome-body b { color: var(--ink); }
 .welcome-income .panel { margin-top: 0 !important; }
 .welcome-pots { max-width: 880px; }

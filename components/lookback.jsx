@@ -2,9 +2,10 @@
 import { useState } from 'react';
 import { Link } from './navigation.jsx';
 import { look } from '@/lib/look.js';
-import { fmtMoney, fmtMonth, fmtShort, fmtWhole, plural, txLink } from '@/lib/format.js';
+import { fmtMoney, fmtMonth, fmtShort, fmtWhole, txLink } from '@/lib/format.js';
 import { api, useApp } from './app.jsx';
 import { Icon, Money, Swatch } from './ui.jsx';
+import { potName, t } from '@/lib/i18n.js';
 
 const whole = (cents) => fmtWhole(Math.round(cents / 100) * 100);
 const monthName = (m) => fmtMonth(m, 'long').split(' ')[0];
@@ -41,7 +42,7 @@ export function LookBack({ lb }) {
       </div>
 
       <p className="lookback-sum">
-        <b>{`${ok} of ${plural(lb.pots.length, 'pot')}`}</b>{' stayed within budget. '}
+        <b>{`${ok} of ${t('{n} pot|{n} pots', { n: lb.pots.length })}`}</b>{' stayed within budget. '}
         {`Budgeted pots took ${whole(spent)} of ${whole(budgeted)}`}
         {lb.totals.saved > 0 ? `, ${whole(lb.totals.saved)} went to savings` : ''}
         {`, and the month ended ${lb.totals.left < 0 ? `${whole(-lb.totals.left)} short` : `with ${whole(lb.totals.left)} left`}.`}
@@ -57,8 +58,8 @@ export function LookBack({ lb }) {
         <p className="lookback-line">
           <span className="stamp">Funds</span>
           {list(funds.map((e) => (e.fund.kept >= 0
-            ? `${e.category} kept ${whole(e.fund.kept)}`
-            : `${e.category} paid ${whole(-e.fund.kept)} from the fund`)))}
+            ? `${potName(e.category)} kept ${whole(e.fund.kept)}`
+            : `${potName(e.category)} paid ${whole(-e.fund.kept)} from the fund`)))}
           {`. ${funds.length === 1 ? 'It holds' : 'Together they hold'} ${whole(funds.reduce((t, e) => t + e.fund.balance, 0))}.`}
         </p>
       ) : null}
@@ -90,7 +91,7 @@ function Item({ e, name, busy, send }) {
         <Link className="who" href={txLink({ month: e.months.at(-1).month, category: e.category })}>{l.label}</Link>
         <span className="lookback-what">
           <b className={isOver ? 'is-over' : ''}>{whole(e.spent)}</b>{` of ${whole(e.budget)}`}
-          {isOver ? ` · ${whole(e.spent - e.budget)} over` : ` · never more than ${whole(Math.max(...e.months.map((m) => m.spent)))} in ${plural(e.months.length, 'month')}`}
+          {isOver ? ` · ${whole(e.spent - e.budget)} over` : ` · never more than ${whole(Math.max(...e.months.map((m) => m.spent)))} in ${t('{n} month|{n} months', { n: e.months.length })}`}
           {isOver && e.months.length > 1 ? ` · over in ${e.overCount} of the last ${e.months.length}` : ''}
           {isOver && e.suggestion == null && !e.decision ? ' · usually within, so likely a one-off' : ''}
         </span>

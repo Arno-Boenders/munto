@@ -2,9 +2,10 @@
 // Import a bank's CSV export: choose the file, check the columns Munto guessed against a preview of the first
 // rows, name the account, import. The file is read here and sent only to Munto's own server on this computer.
 import { useState } from 'react';
-import { fmtDate, fmtIban, plural } from '@/lib/format.js';
+import { fmtDate, fmtIban } from '@/lib/format.js';
 import { api, useApp } from './app.jsx';
 import { Icon, Money } from './ui.jsx';
+import { t } from '@/lib/i18n.js';
 
 const MAX_BYTES = 5_000_000;
 // [field, label]: the date and an amount (or money out and in) are needed, the rest helps your rules.
@@ -51,7 +52,7 @@ export function ImportPanel({ preset = null, onClose }) {
     setBusy('save'); setError(null);
     try {
       const r = await api('/api/import', { method: 'POST', body: { text: file.text, mapping, name, bank } });
-      toast(`${plural(r.added, 'transaction')} imported${r.already ? ` · ${r.already} were already in` : ''}${r.covered ? ` · ${r.covered} come from your bank instead` : ''}`);
+      toast(`${t('{n} transaction|{n} transactions', { n: r.added })} imported${r.already ? ` · ${r.already} were already in` : ''}${r.covered ? ` · ${r.covered} come from your bank instead` : ''}`);
       refresh();
       onClose();
     } catch (err) { setError(err.message); setBusy(null); }
@@ -76,8 +77,8 @@ export function ImportPanel({ preset = null, onClose }) {
           <>
             <p className="sub">
               {preview.remembered ? 'The columns you chose for this kind of file last time. ' : 'Munto guessed the columns: check them against the preview. '}
-              {`${plural(preview.count, 'transaction')}${preview.from ? `, ${fmtDate(preview.from)} to ${fmtDate(preview.to)}` : ''}`}
-              {preview.problemCount ? ` · ${plural(preview.problemCount, 'row')} without a date or amount left out` : ''}
+              {`${t('{n} transaction|{n} transactions', { n: preview.count })}${preview.from ? `, ${fmtDate(preview.from)} to ${fmtDate(preview.to)}` : ''}`}
+              {preview.problemCount ? ` · ${t('{n} row|{n} rows', { n: preview.problemCount })} without a date or amount left out` : ''}
             </p>
             <div className="import-columns">
               {COLUMNS.map(([field, label]) => (
@@ -108,7 +109,7 @@ export function ImportPanel({ preset = null, onClose }) {
             {preview.iban ? <p className="sub">{`Account ${fmtIban(preview.iban)} (from the file). Importing it again later only adds what’s new.`}</p> : null}
             <div className="link-row">
               <button className="btn btn-ink" type="button" onClick={save} disabled={!ready || !!busy}>
-                <Icon name="check" />{busy === 'save' ? 'Importing…' : `Import ${plural(preview.count, 'transaction')}`}</button>
+                <Icon name="check" />{busy === 'save' ? 'Importing…' : `Import ${t('{n} transaction|{n} transactions', { n: preview.count })}`}</button>
               {!hasAmount || mapping?.date == null ? <span className="sub">Choose at least the date and the amount.</span>
                 : !name.trim() || !bank.trim() ? <span className="sub">Fill in the account name and the bank.</span> : null}
             </div>

@@ -12,10 +12,10 @@ import { notify } from './notify.js';
 import { safe } from './terminal.js';
 import { db } from './db.js';
 import { bankAccess, lastSynced, uncategorisedCount } from './api.js';
+import { tr } from './i18n.js';
 
 const RECENT_MS = 2 * 60 * 60_000;
 const KEEP_LINES = 500;
-const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
 const transactions = () => db.prepare('SELECT count(*) AS n FROM transactions').get().n;
 
 // sync.log in the data folder: what each run did, the last 500 lines. Each line is cleaned (src/terminal.js),
@@ -51,11 +51,11 @@ if (last && Date.now() - Date.parse(last) < RECENT_MS) {
   state.lastAutoSync = localDay(); // the desktop app, if it's running too, then skips its morning sync
   // Notifications can show on the lock screen: a fixed sentence, the details stay in the app.
   if (!result.ok) {
-    notify('The sync didn’t work', 'Open Munto to see why and try again.');
+    notify(tr('The sync didn’t work'), tr('Open Munto to see why and try again.'));
   } else {
     const added = transactions() - before;
     const unsorted = uncategorisedCount();
-    if (added > 0) notify(plural(added, 'new transaction'), unsorted ? `${unsorted} to sort` : 'All sorted by your rules');
+    if (added > 0) notify(tr('{n} new transaction|{n} new transactions', { n: added }), unsorted ? tr('{n} to sort', { n: unsorted }) : tr('All sorted by your rules'));
   }
 }
 for (const n of accessNotifications(bankAccess(), state)) {

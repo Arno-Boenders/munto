@@ -14,6 +14,9 @@ GitHub.
   shows its outline first; pages fade into each other, and a pot's jar flies from the Overview to its place
   on the Budget page or above its transactions. A sync, AI suggestions and Where to cut wait in place, with a
   line or grey rows where the answer lands, so nothing jumps when it comes. With reduced motion, nothing moves
+- Munto in Dutch or French: choose your language in the setup guide or under Settings. The menu, the setup
+  guide, Settings and messages follow it, and so do dates, the built-in pots' names and what the AI writes.
+  The other pages follow in the next version
 
 ## 0.6.0 (2026-12-14)
 

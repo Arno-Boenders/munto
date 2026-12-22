@@ -8,11 +8,12 @@ import { ViewTransition, useEffect } from 'react';
 import { usePathname } from 'next/navigation';
 import { useNavState } from './navigation.jsx';
 import { Jar, markHydrated } from './ui.jsx';
+import { msg, t } from '@/lib/i18n.js';
 
 const TITLES = {
-  '/': 'Overview', '/transactions': 'Transactions', '/review': 'Unsorted', '/budget': 'Budget', '/pots': 'Pots',
-  '/trends': 'Trends', '/cut': 'Where to cut', '/subscriptions': 'Recurring costs', '/income': 'Income',
-  '/savings': 'Savings', '/accounts': 'Accounts', '/rules': 'Rules', '/settings': 'Settings', '/welcome': 'Set up',
+  '/': msg('Overview'), '/transactions': msg('Transactions'), '/review': msg('Unsorted'), '/budget': msg('Budget'), '/pots': msg('Pots'),
+  '/trends': msg('Trends'), '/cut': msg('Where to cut'), '/subscriptions': msg('Recurring costs'), '/income': msg('Income'),
+  '/savings': msg('Savings'), '/accounts': msg('Accounts'), '/rules': msg('Rules'), '/settings': msg('Settings'), '/welcome': msg('Set up'),
 };
 
 export function Main({ children }) {
@@ -22,7 +23,7 @@ export function Main({ children }) {
   return (
     <main id="view" tabIndex={-1} className={pending ? 'loading' : undefined}>
       <span className="page-line" aria-hidden="true" />
-      <p className="visually-hidden" role="status">{waiting ? `Loading ${TITLES[to] ?? 'the page'}…` : ''}</p>
+      <p className="visually-hidden" role="status">{waiting ? (TITLES[to] ? t('Loading {page}…', { page: t(TITLES[to]) }) : t('Loading the page…')) : ''}</p>
       {waiting ? (
         <ViewTransition exit="page-out" default="none">
           <div className="view skeleton" aria-hidden="true"><PageSkeleton path={to} /></div>
@@ -308,7 +309,7 @@ function AccountsSkeleton() {
 function SettingsSkeleton() {
   return (
     <div className="setup">
-      <Head title="Settings" />
+      <Head title={t('Settings')} />
       <section className="panel setup-intro"><p><Skel w="100%" /></p><p><Skel w="60%" /></p></section>
       <ol className="setup-steps">
         {times(4, (i) => (
@@ -439,5 +440,5 @@ const SKELETONS = {
 
 function PageSkeleton({ path }) {
   const Page = SKELETONS[path];
-  return Page ? <Page /> : <PlainSkeleton title={TITLES[path] ?? ''} />;
+  return Page ? <Page /> : <PlainSkeleton title={TITLES[path] ? t(TITLES[path]) : ''} />;
 }
