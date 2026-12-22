@@ -277,8 +277,8 @@ kbd { display: inline-block; min-width: 18px; padding: 0 5px; border: 1px solid 
 .is-over { color: var(--over); }
 
 /* ---------- overview: the ledger line, what needs you, the pots ---------- */
-.overview { display: grid; gap: 0; }
-.ledger { background: var(--sheet); border: 1px solid var(--ink); border-radius: var(--radius); padding: 22px 24px 20px; container-type: inline-size; }
+.overview { display: grid; gap: 0; container-type: inline-size; }
+.ledger { background: var(--sheet); border: 1px solid var(--ink); border-radius: var(--radius); padding: 22px 24px 20px; }
 .todo { display: grid; gap: 12px; margin-top: 16px; }
 .todo-unsorted {
   display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;
@@ -293,7 +293,8 @@ kbd { display: inline-block; min-width: 18px; padding: 0 5px; border: 1px solid 
 .trends-main { display: grid; gap: 8px; min-width: 0; }
 .trends-pace { background: var(--sheet); border: 1px solid var(--rule); border-radius: var(--radius); }
 .trends-pace .pace { border-left: 0; }
-.equation { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr) auto minmax(0, 1fr); align-items: start; gap: 4px clamp(8px, 2cqi, 16px); }
+/* The figures sit close together, each sign midway between two; spare width is never put between them. */
+.equation { display: grid; grid-template-columns: repeat(5, auto); justify-content: center; align-items: start; gap: 4px clamp(12px, 3cqi, 32px); }
 .eq-term { display: grid; gap: 4px; }
 .eq-term .stamp { color: var(--muted); }
 .eq-value { font-size: clamp(18px, 4.2cqi, 30px); font-weight: 650; letter-spacing: -0.03em; line-height: 1; }
@@ -314,6 +315,21 @@ kbd { display: inline-block; min-width: 18px; padding: 0 5px; border: 1px solid 
 .eq-note a { color: var(--in); font-weight: 600; text-decoration: none; }
 .eq-note a:hover { text-decoration: underline; }
 .eq-note a.is-over { color: var(--over); }
+/* Beside the phone layout, the box is only as wide as its sum, centred, and so is everything in it. */
+@media (min-width: 761px) {
+  .ledger { width: fit-content; max-width: 100%; justify-self: center; text-align: center; }
+  .eq-term { justify-items: center; }
+  .eq-left { justify-self: center; justify-content: center; }
+}
+/* Room enough: the whole sum on one line, Left as the block at its end. */
+@container (min-width: 808px) {
+  .equation { grid-template-columns: repeat(7, auto); align-items: center; }
+  .eq-term { align-self: start; padding-top: 12px; }
+  .eq-op { align-self: start; padding-top: calc(12px + 1.05em); }
+  .eq-op-result { display: block; }
+  .eq-left { grid-column: auto; align-self: stretch; display: grid; align-content: center; margin: 0; padding: 12px 18px; }
+  .eq-left .eq-value { font-size: clamp(28px, 3.6cqi, 36px); }
+}
 
 .split-bar { display: flex; height: 18px; gap: 2px; overflow: hidden; }
 .split-bar button { border: 0; padding: 0; min-width: 3px; background: var(--c); cursor: pointer; transition: opacity var(--dur-fast) var(--ease-out); }
@@ -974,6 +990,7 @@ input[type="number"] { height: 36px; width: 64px; padding: 0 8px; border: 1px so
 .month-hero-num { font-size: clamp(34px, 5vw, 46px); font-weight: 680; letter-spacing: -0.03em; line-height: 1.1; margin-top: 2px !important; }
 .month-hero-num.is-over { color: var(--over); }
 .month-hero-sub { font-size: 14px; color: var(--muted); margin: 6px 0 18px !important; }
+.month-hero.is-empty { text-align: center; padding: 40px 22px; }
 .month-hero.is-empty h2 { margin: 0 0 6px; font-size: 20px; }
 .month-hero.is-empty p { color: var(--ink-2); margin-bottom: 16px; }
 
@@ -1578,16 +1595,22 @@ html:has(dialog.modal[open]) { overflow: hidden; }
   h1 { font-size: 24px; }
   .page-head { margin-bottom: 16px; }
   .page-head:has(.sync-btn)::after { bottom: -9px; }
+  /* With a Sync button: the title and month on one line, the period and the sync on the next. */
+  .page-head:has(.sync-btn) { justify-content: flex-start; gap: 8px 12px; }
+  .page-head:has(.sync-btn) .page-head-left { display: contents; }
+  .page-head:has(.sync-btn) .sub { font-size: 12.5px; }
+  .page-head:has(.sync-btn) .sync-row { gap: 8px; margin-left: auto; }
   .ledger { padding: 18px 16px 16px; overflow: hidden; }
-  .equation { grid-template-columns: minmax(0, 1fr) auto; gap: 10px 12px; }
+  .equation { grid-template-columns: minmax(0, 1fr) auto; gap: 8px 12px; }
   .eq-op { display: none; }
-  .eq-term { grid-column: 1 / -1; grid-template-columns: minmax(0, 1fr) auto; align-items: baseline; padding-bottom: 10px; border-bottom: 1px solid var(--rule); }
+  .eq-term { grid-column: 1 / -1; grid-template-columns: minmax(0, 1fr) auto; align-items: baseline; gap: 2px 12px; padding-bottom: 8px; border-bottom: 1px solid var(--rule); }
   .eq-term .eq-note { grid-column: 1 / -1; }
+  .eq-note:empty { display: none; }
   .eq-left { display: grid; border-top: 0; border-bottom: 0; }
-  .eq-value { font-size: 26px; text-align: right; }
-  .eq-left .eq-value { font-size: 30px; }
+  .eq-value { font-size: 21px; text-align: right; }
+  .eq-left .eq-value { font-size: 28px; }
   .eq-note { white-space: normal; }
-  .eq-left { margin: 6px -16px -16px; padding: 12px 16px 14px; border-radius: 0 0 var(--radius) var(--radius); }
+  .eq-left { gap: 2px 12px; margin: 4px -16px -16px; padding: 10px 16px 12px; border-radius: 0 0 var(--radius) var(--radius); }
   .pace { padding: 14px 16px 10px; }
   .pots { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
   .pot { padding: 11px 10px 10px; column-gap: 6px; grid-template-rows: auto auto auto auto; }

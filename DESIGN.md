@@ -118,7 +118,7 @@ components:
 
 **North Star: "Full jars, plain page"**
 
-The month on one white page beside the nav, on a lilac ground. The numbers do the talking: the balance box (Income − Spent − Saved, with *Left* reversed under it), then every category as a **pot**, a card holding a jar of coins that fills as you spend. The jar's shoulder is the budget (or the usual, without one), a dashed line across it marks the usual (its amount shows on hover). Over budget, the lid no longer closes, coins pile up in the neck, and the figure turns red with a small *Over* badge. What needs you is salmon.
+The month on one white page beside the nav, on a lilac ground. The numbers do the talking: the balance box (Income − Spent − Saved, with *Left* reversed as its result), then every category as a **pot**, a card holding a jar of coins that fills as you spend. The jar's shoulder is the budget; without one it holds 1.5× the usual, so a month above usual rises past the line instead of looking full. A dashed line across it marks the usual (its amount shows on hover). Over budget, the lid no longer closes, coins pile up in the neck, and the figure turns red with a small *Over* badge. What needs you is salmon.
 
 Everything else stays out of the way: one typeface, short labels in sentence case, no decoration that doesn't carry information.
 
@@ -177,9 +177,9 @@ Say it once, and short. A page title doesn't get a subtitle that restates it. A 
 
 ## Layout
 
-Desktop: the nav column (216px) on the ground, and the page beside it (margin 18px top and right, padding 28px 40px). Pages use the full width: no max-width on the overview or the Budget page. The balance box spreads Income, Spent and Saved across its width with *Left* under them full width. Pots sit in an auto-fill grid (min 232px, gap 12px). Budget rows sit in an auto-fill grid too (min 440px, two-up on a wide screen). Sections are 36px apart.
+Desktop: the nav column (216px) on the ground, and the page beside it (margin 18px top and right, padding 28px 40px). Pages use the full width: no max-width on the overview or the Budget page. The balance box is as wide as its sum and centred, and one line where the page has room (808px): Income − Spent − Saved = *Left*, the figures close together and *Left* as the block at its end, only as wide as what it says; narrower, *Left* goes under them. Pots sit in an auto-fill grid (min 232px, gap 12px). Budget rows sit in an auto-fill grid too (min 440px, two-up on a wide screen). Sections are 36px apart.
 
-At 760px the nav becomes a bottom tab bar, the page fills the screen, the balance box becomes right-aligned rows with *Left* reversed at the bottom, and pots go two-up.
+At 760px the nav becomes a bottom tab bar, the page fills the screen, the balance box becomes tight right-aligned rows with *Left* reversed at the bottom, the period and Sync share the line under the title, and pots go two-up.
 
 ## Elevation & Depth
 
@@ -195,7 +195,7 @@ Round, never boxy. Everything you press or type in is a pill (buttons, fields, s
 Card: category icon and name; the jar on the right; the big figure (what's left of the budget, or with no budget what was spent); one meta line (spent of budget, or how it compares with the usual); a green *+€ paid back* line when money came back. Over budget: the lid pops, coins spill into the neck, the figure turns red with an *Over* badge. Hovering one pot fades the others. Unsorted is a salmon pot without a jar. Savings pots fill toward their plan in green.
 
 ### Balance box (ledger)
-A 1px ink box: Income − Spent − Saved, a note under a figure only when it says something (who paid, what was paid back), then *Left* reversed in an ink block, then the split bar of category colours with its legend. The pace chart sits beside it on desktop.
+A 1px ink box: Income − Spent − Saved, a note under a figure only when it says something (who paid, what was paid back), then *Left* reversed in an ink block.
 
 ### Budget rows
 Each pot with a budget is a row: name, "spent of budget", a small jar, and a line. On the line the fill is what went out, a tinted stretch is the budget and a handle sits at the budget: a small upright pill with three grip dots, shown only while the row is hovered, focused or dragged (always on touch screens), so at rest an ink mark (white in dark mode) on the line shows where the budget is. Drag the handle (or use the arrow keys on it) to change the budget in €5 steps; the line runs past the budget so there is room to raise it, and the Save bar keeps the change.
