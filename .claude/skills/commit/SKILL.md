@@ -7,7 +7,7 @@ description: Review-then-commit workflow for Munto, with a branch and a pull req
 
 Work never lands straight on `main`. Every change goes on its own branch cut from `origin/main`
 and reaches `main` as a pull request that the user squash-merges on GitHub. You commit, push and
-open the PR; the merge is theirs. Batch related commands; aim for about six calls in total.
+open the PR; the merge is theirs. Batch related commands.
 
 ## Machine quirks (they break the obvious commands)
 
@@ -70,7 +70,7 @@ re-run; don't commit on red unless the user says to, and then say so in the body
 
 ## 5. Privacy check by a separate agent (every commit, no exceptions)
 
-Every commit is checked by a fresh agent before it's made, because the repo is or will be public
+Every commit is checked by a fresh agent before it's made, because the repo is public
 and anything pushed can't be fully taken back. The agent hasn't seen the conversation, so it judges
 only what will actually go out. You can't skip this step, even for a one-line change or a docs fix.
 
@@ -80,7 +80,7 @@ only what will actually go out. You can't skip this step, even for a one-line ch
    `<scratchpad>/outgoing-text.md`.
 2. Spawn an agent (`subagent_type: "general-purpose"`) with this brief, filling in both paths:
 
-   > You are a privacy gate for a public open-source repo (a personal budget app). Read
+   > You are a privacy gate for a public repo (a personal budget app). Read
    > `<outgoing.diff>` and `<outgoing-text.md>` completely. They hold a git diff plus the commit
    > message and PR text that are about to be pushed. Report anything that identifies a real person or
    > reveals their finances: **VAT/BTW/company numbers** (for example BE0123.456.789), national
@@ -124,16 +124,15 @@ Check `ls-remote` shows your HEAD. Never force-push: if the remote branch moved 
 push under a new branch name. Don't merge the PR yourself unless the user asks; if they do,
 `gh pr merge <n> --squash`, then `/usr/bin/git switch main && /usr/bin/git pull --ff-only`.
 
-**Branches:** while the repo is private, merged branches may be cleaned up when the user asks.
-Once it's public (`gh repo view --json visibility`), merged branches stay. Don't delete them, and
-don't pass `--delete-branch`.
+**Branches:** the repo is public, so merged branches stay. Don't delete them, and don't pass
+`--delete-branch`.
 Stacked PRs: when the base PR merges, retarget the child to `main` before merging it.
 
 The PR body: a short summary, what the user will notice, how it was verified (tests, build, what was
 looked at in the app), and anything they must do after merging (`npm run app:install`, a setting).
 End it with the PR attribution line from the system reminder.
 
-**Nothing from the user's own money goes in git or GitHub.** The repo may go public, and PR
+**Nothing from the user's own money goes in git or GitHub.** The repo is public, and PR
 descriptions, comments and commit messages can't be fully taken back (PRs can't be deleted, and
 edits keep their history). So no real amounts, balances, merchant or payee names, IBANs, account
 names, transaction counts, or which banks the user has, in commit messages, PR titles and bodies,
