@@ -2,6 +2,7 @@
 // backup, and Export / Restore through the API. The keychain is an in-memory fake under node --test.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { generateKeyPairSync } from 'node:crypto';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -17,6 +18,9 @@ const raw = () => (existsSync(join(dir, 'settings.json')) ? readFileSync(join(di
 const fresh = (chain = kc.fakeKeychain()) => { kc.useKeychain(chain); writeFileSync(join(dir, 'settings.json'), '{}'); return chain; };
 const newFolder = () => mkdtempSync(join(tmpdir(), 'munto-cloud-'));
 const day = (d) => new Date(2026, 9, d, 7, 0, 0);
+
+// As the desktop app runs: setting a cloud folder is only allowed with its secret (see api.js).
+process.env.MUNTO_TOKEN = 'a'.repeat(64);
 
 test('the passphrase goes into the keychain, never into settings.json or the status', async () => {
   const chain = fresh();
@@ -71,6 +75,71 @@ test('Restore through the API: the file and the passphrase in the body; a wrong 
   const result = await call('POST', '/api/backup/restore', { data, passphrase: PASS });
   assert.equal(result.ok, true);
   assert.ok(result.safetyBackup.endsWith('-restore'));
+});
+
+test('without the desktop app’s secret no new cloud folder can be set; turning the copy off still works', async () => {
+  fresh();
+  cloud.savePassphrase(PASS);
+  const token = process.env.MUNTO_TOKEN;
+  try {
+    delete process.env.MUNTO_TOKEN;
+    const folder = newFolder();
+    await assert.rejects(call('POST', '/api/backup/folder', { folder }), /desktop app/);
+    assert.equal((await call('GET', '/api/backup')).cloud, null);
+    assert.equal(readdirSync(folder).length, 0);
+    assert.equal((await call('POST', '/api/backup/folder', { folder: null })).cloud, null);
+  } finally {
+    if (token !== undefined) process.env.MUNTO_TOKEN = token;
+  }
+});
+
+test('Export leaves the bank key out without the desktop app’s secret; the copy to the cloud folder has it', async () => {
+  fresh();
+  const { checkEnableBanking, saveEnableBanking } = await import('../src/settings.js');
+  const keyPem = generateKeyPairSync('rsa', { modulusLength: 2048 }).privateKey.export({ type: 'pkcs8', format: 'pem' });
+  saveEnableBanking(checkEnableBanking({ appId: 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee', keyPem }));
+  cloud.savePassphrase(PASS);
+  const exported = async () => (await b.openBundle(Buffer.from((await call('POST', '/api/backup/export')).data, 'base64'), PASS)).files;
+  const setup = async () => (await call('GET', '/api/setup')).enableBanking;
+  const token = process.env.MUNTO_TOKEN;
+  try {
+    delete process.env.MUNTO_TOKEN;
+    const files = await exported();
+    assert.ok(files['budget.db'].length > 0);
+    assert.equal('enablebanking.pem' in files, false);
+    for (const [name, data] of Object.entries(files)) assert.ok(!data.includes('PRIVATE KEY'), name);
+    assert.equal((await setup()).exportsKey, false, 'and Settings says so');
+
+    const folder = newFolder();
+    cloud.setCloudFolder(folder);
+    assert.equal(await cloud.copyToCloud({ now: day(16) }), true);
+    assert.ok((await b.openBundle(readFileSync(join(folder, 'munto-2026-10-16.mbak')), PASS)).files['enablebanking.pem']);
+
+    process.env.MUNTO_TOKEN = 'a'.repeat(64);
+    assert.ok((await exported())['enablebanking.pem'], 'the desktop app’s export has it');
+    assert.equal((await setup()).exportsKey, true);
+  } finally {
+    if (token === undefined) delete process.env.MUNTO_TOKEN; else process.env.MUNTO_TOKEN = token;
+    fresh();
+  }
+});
+
+test('Restore through the API takes the backup’s bank setup only for bankSetup: true', async () => {
+  const keyPem = generateKeyPairSync('rsa', { modulusLength: 2048 }).privateKey.export({ type: 'pkcs8', format: 'pem' });
+  const enableBanking = { appId: 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee', country: 'BE', redirectUrl: 'https://localhost:3443/callback' };
+  const { files } = await b.openBundle(await b.makeBundle(PASS), PASS);
+  const data = (await b.seal({ ...files, 'settings.json': Buffer.from(JSON.stringify({ enableBanking })), 'enablebanking.pem': Buffer.from(keyPem) }, PASS)).toString('base64');
+  const setup = async () => (await call('GET', '/api/setup')).enableBanking;
+  for (const bankSetup of [undefined, false, 'true', 1]) {
+    fresh();
+    assert.equal((await setup()).ownSetup, false);
+    await call('POST', '/api/backup/restore', { data, passphrase: PASS, bankSetup });
+    assert.equal((await setup()).configured, false, String(bankSetup));
+  }
+  await call('POST', '/api/backup/restore', { data, passphrase: PASS, bankSetup: true });
+  const { configured, ownSetup } = await setup();
+  assert.deepEqual([configured, ownSetup], [true, true]);
+  fresh();
 });
 
 test('without a keychain: no saved passphrase and no automatic copy; Export asks each time', async () => {

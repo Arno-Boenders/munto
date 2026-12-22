@@ -32,8 +32,9 @@ app protects itself, including what it doesn't do.
 - **Backup files you take with you** (`.mbak`, Settings → Backups, `src/bundle.js` and `src/cloud.js`) are
   encrypted with your passphrase: AES-256-GCM, with the key made by scrypt (128 MB, a random salt per file),
   and the header (format and Munto's version) authenticated too. They hold your database, `categories.json`,
-  `settings.json` without anything tied to this computer, and the Enable Banking key (from the keychain or the
-  file); never an AI key. A restore puts that key in the keychain again.
+  `settings.json` without your AI settings or anything tied to this computer, and the Enable Banking key (from
+  the keychain or the file); never an AI key. **Export backup** in the browser (`npm run ui`, `npm start`) leaves
+  the Enable Banking key out, since Munto can't tell there who is asking (see *Known limits*).
   - **The passphrase** is only kept in your system's keychain (as above; on Windows its DPAPI-encrypted text is
     in `settings.json`), never in a file, never on a command line, in a log, an error message or an address.
     Without a keychain it isn't kept at all: Munto asks for it each time and doesn't copy by itself. Nobody can
@@ -43,9 +44,14 @@ app protects itself, including what it doesn't do.
     cloud provider; without the passphrase it's unreadable.
   - **Restoring** treats a backup file as untrusted: only the four known files, a database that passes SQLite's
     integrity check with Munto's tables and no triggers or views, settings cleaned the way the Settings page
-    would (a non-local Ollama address is dropped), and an RSA key. Only then is anything replaced, after a
-    backup of what was there; files are written under a temporary name and renamed (600), and the open
-    database is replaced through SQLite's own backup, in one transaction.
+    would, and an RSA key. Sorting rules that don't compile, are too long or have a shape that's often slow
+    (a repeated group with a repeat in it) are left out; that check doesn't catch every slow pattern. Only then
+    is anything replaced, after a backup of what was there; files are written under a temporary name and renamed
+    (600), and the open database is replaced through SQLite's own backup, in one transaction.
+    A restore never changes where your data goes: this computer's AI settings stay (off on a new computer), and
+    so does its Enable Banking setup. Only when it has none, and you tick the box for it, does the backup's
+    Enable Banking application come back, with its key, which then goes into the keychain. Tick it only for a
+    backup you made yourself: with someone else's, your next bank link would go through their application.
 - There is no Munto server, account or telemetry. Nothing is uploaded, except the encrypted backup files to a
   cloud folder, if you choose one.
 
@@ -92,9 +98,12 @@ app protects itself, including what it doesn't do.
 
 ## Known limits
 
-- **`npm run ui` has no per-run secret.** It's for working on the code. While it runs, another account on
-  the same computer could reach it on 127.0.0.1:4000. On a computer you share, use the desktop app.
-  (It runs Next.js behind the same checks as the app, with Next's dev tools that could open a debugger
+- **`npm run ui` and `npm start` have no per-run secret.** They're for working on the code. While one runs,
+  another account or program on the same computer could reach it on 127.0.0.1:4000, and read and change what
+  you can in Munto. An exported backup leaves the Enable Banking key out there, and no new cloud folder
+  can be set, since the copies to it have the key. The backup passphrase can still be changed there,
+  and later copies to a folder you already set are then locked with the new one. On a
+  computer you share, use the desktop app. (`npm run ui` runs Next.js behind the same checks as the app, with Next's dev tools that could open a debugger
   switched off: `scripts/dev-server.mjs`.)
 - **The database isn't encrypted** by Munto. It relies on your account's file permissions and on disk
   encryption (FileVault on macOS, BitLocker on Windows); turn that on.

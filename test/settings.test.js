@@ -8,7 +8,7 @@ import { join } from 'node:path';
 import { setup } from './fixture.js';
 
 const { dir } = await setup({ today: '2026-10-16' });
-const { checkEnableBanking, enableBanking, enableBankingKey, isConfigured, keyIdOf, saveEnableBanking, DEFAULT_REDIRECT } = await import('../src/settings.js');
+const { checkEnableBanking, enableBanking, enableBankingKey, hasOwnSetup, isConfigured, keyIdOf, saveEnableBanking, DEFAULT_REDIRECT } = await import('../src/settings.js');
 const kc = await import('../src/keychain.js');
 const newKey = (bits = 2048) => generateKeyPairSync('rsa', { modulusLength: bits }).privateKey.export({ type: 'pkcs8', format: 'pem' });
 const pem = newKey();
@@ -29,6 +29,22 @@ test('nothing set up yet', () => {
   const eb = enableBanking({});
   assert.deepEqual([eb.appId, eb.keyPath, eb.country, eb.redirectUrl, eb.source], [null, null, 'BE', DEFAULT_REDIRECT, null]);
   assert.equal(isConfigured(eb), false);
+});
+
+test('a setup of its own, which a restore keeps: a whole saved one, or an ID or key from .env', () => {
+  reset();
+  assert.equal(hasOwnSetup({}), false);
+  assert.equal(hasOwnSetup({ EB_COUNTRY: 'NL', EB_REDIRECT_URL: DEFAULT_REDIRECT }), false);
+  assert.equal(hasOwnSetup({ EB_APP_ID: ID }), true);
+  assert.equal(hasOwnSetup({ EB_PRIVATE_KEY_PATH: '/keys/eb.pem' }), true);
+  writeFileSync(settingsFile, JSON.stringify({ enableBanking: { appId: ID } }));
+  assert.equal(hasOwnSetup({}), false, 'an ID without a key');
+  oldSetup();
+  assert.equal(hasOwnSetup({}), true, 'a key in the file');
+  reset();
+  saveEnableBanking(checkEnableBanking({ appId: ID, keyPem: pem }));
+  assert.equal(hasOwnSetup({}), true, 'a key in the keychain');
+  reset();
 });
 
 test('what you paste is checked before anything is saved', () => {

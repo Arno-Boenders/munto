@@ -115,6 +115,15 @@ export function enableBanking(env = process.env) {
 
 export const isConfigured = (eb = enableBanking()) => !!(eb.appId && enableBankingKey(eb));
 
+// Does this computer have an Enable Banking setup of its own? Then a restore keeps it (bundle.js). A saved one
+// counts when it's whole: an application ID and a key that can be read. An ID or a key from .env always counts:
+// it wins over saved settings, so a backup's would do nothing, or mix its key or redirect URL with yours.
+export function hasOwnSetup(env = process.env) {
+  if (env.EB_APP_ID || env.EB_PRIVATE_KEY_PATH) return true;
+  const s = loadSettings().enableBanking;
+  return !!(s?.appId && storedKey(s));
+}
+
 // Checks what you pasted and chose before anything is saved. Returns the cleaned-up values.
 export function checkEnableBanking({ appId, keyPem, country, redirectUrl }) {
   const id = String(appId ?? '').trim().toLowerCase();

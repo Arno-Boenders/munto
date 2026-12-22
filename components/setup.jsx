@@ -86,7 +86,7 @@ export function Setup({ state: initial }) {
       <LanguagePanel />
       <MoneyPanel money={state.money} />
       <Features />
-      <Backups />
+      <Backups bank={state.enableBanking} />
       <Updates />
     </div>
   );

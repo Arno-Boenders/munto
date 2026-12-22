@@ -1070,15 +1070,21 @@ function runScript(script, args = []) {
   });
 }
 
+// Is it the desktop app's own window asking? Its secret per run (lib/gate.js) makes sure of that. In the
+// browser (npm run ui, npm start) there's none, so it could be anything on this computer: there an exported
+// backup leaves the Enable Banking key out, and no new cloud folder can be set, since the copies have the key.
+const fromApp = () => !!process.env.MUNTO_TOKEN;
+
 // What the Settings page shows: is Enable Banking set up, is a bank connected, sample data, AI, income.
 async function setupState() {
-  const { enableBanking, isConfigured } = await import('./settings.js');
+  const { enableBanking, hasOwnSetup, isConfigured } = await import('./settings.js');
   const { aiStatus } = await import('./ai.js');
   const eb = enableBanking();
   const ai = aiStatus();
   const config = loadConfig();
   return {
-    enableBanking: { configured: isConfigured(eb), source: eb.source, appIdEnd: eb.appId ? eb.appId.slice(-6) : null, country: eb.country, redirectUrl: eb.redirectUrl, keyStore: eb.keyStore, keychain: ai.keychain },
+    enableBanking: { configured: isConfigured(eb), source: eb.source, appIdEnd: eb.appId ? eb.appId.slice(-6) : null, country: eb.country, redirectUrl: eb.redirectUrl, keyStore: eb.keyStore, keychain: ai.keychain,
+      ownSetup: hasOwnSetup(), exportsKey: fromApp() },
     banks: db.prepare("SELECT DISTINCT bank FROM accounts WHERE uid NOT LIKE 'sample-%' ORDER BY bank").all().map((r) => r.bank),
     sample: db.prepare("SELECT count(*) AS n FROM accounts WHERE uid LIKE 'sample-%'").get().n > 0,
     transactions: db.prepare("SELECT count(*) AS n FROM transactions WHERE account_uid NOT LIKE 'sample-%'").get().n,
@@ -1173,7 +1179,7 @@ export async function api(method, path, query, body) {
       if (route === 'POST /api/backup/export') {
         const passphrase = typed(body?.passphrase) ?? cloud.savedPassphrase();
         if (!passphrase) throw new HttpError(400, tr('Type the backup passphrase'));
-        const file = await bundle.makeBundle(passphrase);
+        const file = await bundle.makeBundle(passphrase, { bankKey: fromApp() });
         return { name: bundle.bundleName(), data: file.toString('base64') };
       }
       if (route === 'POST /api/backup/restore') {
@@ -1181,19 +1187,20 @@ export async function api(method, path, query, body) {
         if (typeof data !== 'string' || !data || !/^[A-Za-z0-9+/]+={0,2}$/.test(data)) throw new HttpError(400, tr('Choose the backup file (.mbak) to restore'));
         const passphrase = typed(body?.passphrase) ?? cloud.savedPassphrase();
         if (!passphrase) throw new HttpError(400, tr('Type the passphrase this backup was made with'));
-        const result = await bundle.restoreBundle(Buffer.from(data, 'base64'), passphrase);
+        const result = await bundle.restoreBundle(Buffer.from(data, 'base64'), passphrase, { bankSetup: body.bankSetup === true });
         startRates(); // amounts in other currencies in an older backup count once converted
         suggestionCache.clear();
         insightAiCache.clear();
         return { ok: true, app: result.app, safetyBackup: result.safetyBackup };
       }
-      // The desktop app's folder picker; in the browser the path is typed.
+      // The desktop app's folder picker; the browser can't set a folder.
       if (route === 'POST /api/backup/folder/choose') {
-        if (typeof globalThis.__muntoApp?.chooseFolder !== 'function') throw new HttpError(400, tr('Type the folder’s path instead'));
+        if (typeof globalThis.__muntoApp?.chooseFolder !== 'function') throw new HttpError(400, tr('Choose the backup folder in the Munto desktop app.'));
         return { folder: (await globalThis.__muntoApp.chooseFolder()) ?? null };
       }
       if (route === 'POST /api/backup/folder') {
         const folder = body?.folder == null || body.folder === '' ? null : body.folder;
+        if (folder != null && !fromApp()) throw new HttpError(400, tr('Choose the backup folder in the Munto desktop app.'));
         cloud.setCloudFolder(folder);
         if (folder != null) await cloud.copyToCloud(); // the first copy right away, so you see it works
         return cloud.backupStatus();
