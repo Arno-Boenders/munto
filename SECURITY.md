@@ -101,8 +101,8 @@ app protects itself, including what it doesn't do.
 - **`npm run ui` and `npm start` have no per-run secret.** They're for working on the code. While one runs,
   another account or program on the same computer could reach it on 127.0.0.1:4000, and read and change what
   you can in Munto. An exported backup leaves the Enable Banking key out there, and no new cloud folder
-  can be set, since the copies to it have the key. While a folder is set, the backup passphrase can't
-  be changed there either.
+  can be set, since the copies to it have the key. A saved backup passphrase can't be replaced there either.
+  A first one can be saved there, so save yours before someone else can.
   On a computer you share, use the desktop app. (`npm run ui` runs Next.js behind the same checks as the app, with Next's dev tools that could open a debugger
   switched off: `scripts/dev-server.mjs`.)
 - **The database isn't encrypted** by Munto. It relies on your account's file permissions and on disk

@@ -252,11 +252,11 @@ export function Backups({ bank }) {
           ) : (
             <div className="link-row">
               <p className="setup-note"><Icon name="check" />{`${t(KEYCHAIN[status.keychain] ?? msg('Saved in the keychain'))}${status.passphrase.setAt ? ` ${t('on {date}', { date: fmtDay(status.passphrase.setAt) })}` : ''}`}</p>
-              {status.canChoose || !status.cloud ? <button className="btn btn-sm" type="button" onClick={() => setOpen('passphrase')}>{t('Change passphrase')}</button> : null}
+              {status.canChoose ? <button className="btn btn-sm" type="button" onClick={() => setOpen('passphrase')}>{t('Change passphrase')}</button> : null}
             </div>
           )}
-          {!status.canChoose && status.cloud && status.passphrase ? (
-            <p className="sub">{t('Change the passphrase in the Munto desktop app: the copies to your backup folder are locked with it.')}</p>
+          {!status.canChoose && status.passphrase ? (
+            <p className="sub">{t('Change the passphrase in the Munto desktop app.')}</p>
           ) : null}
 
           {status.canRemember ? (

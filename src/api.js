@@ -1173,8 +1173,9 @@ export async function api(method, path, query, body) {
     try {
       if (route === 'GET /api/backup') return cloud.backupStatus();
       if (route === 'POST /api/backup/passphrase') {
-        // The copies to a cloud folder have the bank key and are locked with this passphrase.
-        if (!fromApp() && cloud.backupStatus().cloud) throw new HttpError(400, tr('Change the passphrase in the Munto desktop app: the copies to your backup folder are locked with it.'));
+        // The copies to a cloud folder have the bank key and are locked with this passphrase: the browser may set
+        // a first one, never replace it.
+        if (!fromApp() && cloud.hasPassphrase()) throw new HttpError(400, tr('Change the passphrase in the Munto desktop app.'));
         cloud.savePassphrase(body?.passphrase);
         return cloud.backupStatus();
       }

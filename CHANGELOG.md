@@ -27,8 +27,8 @@ GitHub.
   out, so that no rule can freeze Munto
 - A backup exported in the browser (`npm run ui` or `npm start`) leaves out your Enable Banking key. The desktop
   app's export and the copies to your cloud folder still have it
-- The backup folder for daily copies is now chosen in the desktop app only, and while one is set, so is a new
-  passphrase. A folder you already set keeps working
+- The backup folder for daily copies is now chosen in the desktop app only, and so is a new passphrase
+  once you've saved one. A folder you already set keeps working
 
 ## 0.6.0 (2026-12-14)
 
