@@ -44,9 +44,9 @@ app protects itself, including what it doesn't do.
     cloud provider; without the passphrase it's unreadable.
   - **Restoring** treats a backup file as untrusted: only the four known files, a database that passes SQLite's
     integrity check with Munto's tables and no triggers or views, settings cleaned the way the Settings page
-    would, and an RSA key. Sorting rules that don't compile, are too long or have a shape that's often slow
-    (a repeated group with a repeat in it) are left out; that check doesn't catch every slow pattern. Only then
-    is anything replaced, after a backup of what was there; files are written under a temporary name and renamed
+    would, and an RSA key. Of the sorting rules, only ones that can't run slow come back: plain text,
+    a list of plain texts, and Munto's starter rules. Other regexes, also ones you wrote by hand, are left out.
+    Only then is anything replaced, after a backup of what was there; files are written under a temporary name and renamed
     (600), and the open database is replaced through SQLite's own backup, in one transaction.
     A restore never changes where your data goes: this computer's AI settings stay (off on a new computer), and
     so does its Enable Banking setup. Only when it has none, and you tick the box for it, does the backup's
@@ -101,9 +101,9 @@ app protects itself, including what it doesn't do.
 - **`npm run ui` and `npm start` have no per-run secret.** They're for working on the code. While one runs,
   another account or program on the same computer could reach it on 127.0.0.1:4000, and read and change what
   you can in Munto. An exported backup leaves the Enable Banking key out there, and no new cloud folder
-  can be set, since the copies to it have the key. The backup passphrase can still be changed there,
-  and later copies to a folder you already set are then locked with the new one. On a
-  computer you share, use the desktop app. (`npm run ui` runs Next.js behind the same checks as the app, with Next's dev tools that could open a debugger
+  can be set, since the copies to it have the key. While a folder is set, the backup passphrase can't
+  be changed there either.
+  On a computer you share, use the desktop app. (`npm run ui` runs Next.js behind the same checks as the app, with Next's dev tools that could open a debugger
   switched off: `scripts/dev-server.mjs`.)
 - **The database isn't encrypted** by Munto. It relies on your account's file permissions and on disk
   encryption (FileVault on macOS, BitLocker on Windows); turn that on.

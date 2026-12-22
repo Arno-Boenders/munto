@@ -99,6 +99,7 @@
   "Copy now": "Copier maintenant",
   "Stop copying": "Arrêter les copies",
   "Choose a folder your cloud app keeps in sync, like iCloud Drive, Dropbox or OneDrive. After each daily backup, an encrypted copy goes there, so a new computer can restore it.": "Choisissez un dossier que votre app cloud synchronise, comme iCloud Drive, Dropbox ou OneDrive. Après chaque sauvegarde quotidienne, une copie chiffrée y va, pour qu’un nouvel ordinateur puisse la restaurer.",
+  "Change the passphrase in the Munto desktop app: the copies to your backup folder are locked with it.": "Modifiez la phrase secrète dans l’app de bureau Munto : les copies dans votre dossier de sauvegarde sont verrouillées avec elle.",
   "Choose the backup folder in the Munto desktop app.": "Choisissez le dossier des sauvegardes dans l’app de bureau Munto.",
   "Backups": "Sauvegardes",
   "Loading…": "Chargement…",

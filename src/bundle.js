@@ -251,34 +251,15 @@ const soundChange = (c) => isRecord(c) && isCurrency(c.from) && isCurrency(c.to)
   && Object.values(c.amounts).every((v) => Array.isArray(v) && v.length === 2 && v.every(Number.isSafeInteger));
 
 // Every rule runs on every payment, inside the app: one that doesn't compile stops all sorting, and one that
-// backtracks without end freezes Munto. Rules the app made are kept (text with its special characters escaped,
-// at most TEXT_MAX long: the regex engine refuses to run one of around 10,000), and so are the starter rules.
-// Any other pattern has to be short, compile as categories.js does it, and have no quantifier on a group with
-// a quantifier in it, like (a+)+. That's the usual shape of a slow pattern, not the only one: overlapping
-// choices, (a|a)+, and several wide quantifiers in a row, .*.*.*x, get through. Such a rule can be deleted on
-// the Rules page, which doesn't run them.
-const RULE_MAX = 200;
+// backtracks without end freezes Munto. No check of a pattern's shape catches every slow one, so only ones that
+// can't be are kept: text with its special characters escaped, which is what the app makes, a list of such texts
+// (a|b|c, with \b), both at most TEXT_MAX long (the regex engine refuses to run one of around 10,000), and the
+// starter rules, by exact match. A regex you wrote by hand doesn't come back from a restore.
 const TEXT_MAX = 5000;
-const PLAIN_TEXT = /^(?:[^.*+?^${}()|[\]\\]|\\[.*+?^${}()|[\]\\])*$/; // what escapeRegex (categories.js) makes
-function nestedQuantifier(pattern) {
-  // Escapes and character classes count as one letter, and (?: (?= (?<name> as a plain bracket.
-  const shape = pattern.replace(/\\.|\[(?:\\.|[^\]\\])*\]/gs, 'a').replace(/\(\?(?:[a-z-]*:|<?[=!]|<[^>]*>)/g, '(');
-  const groups = [false]; // for each group we're in: is there a quantifier in it?
-  for (const [token] of shape.matchAll(/\(|\)(?:[*+?]|\{\d+(?:,\d*)?\})?|[*+?]|\{\d+(?:,\d*)?\}/g)) {
-    if (token === '(') { groups.push(false); continue; }
-    const inside = token[0] === ')' && groups.pop();
-    if (inside && token.length > 1) return true;
-    if (inside || token !== ')') groups[groups.length - 1] = true;
-  }
-  return false;
-}
+const PLAIN_TEXT = /^(?:[^.*+?^${}()|[\]\\]|\\[.*+?^${}()|[\]\\]|\\b|\|)*$/;
 function soundRule(rule, starters) {
   const match = isRecord(rule) ? rule.match : null;
-  if (typeof match !== 'string') return false;
-  if (starters.has(match) || (match.length <= TEXT_MAX && PLAIN_TEXT.test(match))) return true;
-  if (match.length > RULE_MAX) return false;
-  try { new RegExp(match, 'i'); } catch { return false; }
-  return !nestedQuantifier(match);
+  return typeof match === 'string' && (starters.has(match) || (match.length <= TEXT_MAX && PLAIN_TEXT.test(match)));
 }
 const starterPatterns = () => new Set(JSON.parse(readFileSync(join(PROJECT, 'config', 'categories.example.json'), 'utf8')).rules.map((r) => r.match));
 

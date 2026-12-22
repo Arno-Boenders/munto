@@ -23,11 +23,12 @@ GitHub.
 - Restoring a backup never changes where your data goes. Your AI settings stay as they are on this computer
   (off on a new one), and so does your Enable Banking setup. On a computer without one, tick a box to bring
   back the backup's, only for a backup you made yourself
-- Sorting rules in a backup that could stop sorting or freeze Munto are left out when you restore it
+- Restoring a backup brings back plain-text and starter sorting rules only; a regex you wrote by hand is left
+  out, so that no rule can freeze Munto
 - A backup exported in the browser (`npm run ui` or `npm start`) leaves out your Enable Banking key. The desktop
   app's export and the copies to your cloud folder still have it
-- The backup folder for daily copies is now chosen in the desktop app only. A folder you already set keeps
-  working
+- The backup folder for daily copies is now chosen in the desktop app only, and while one is set, so is a new
+  passphrase. A folder you already set keeps working
 
 ## 0.6.0 (2026-12-14)
 

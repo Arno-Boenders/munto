@@ -289,8 +289,8 @@ neither is what only works on this computer, like the cloud folder you chose.
   A backup from a newer Munto is refused: update Munto first. Your AI settings stay as they are on this
   computer, and so does your Enable Banking setup. If there's none here yet, tick *Also restore the Enable
   Banking setup and its key* to use the one in the backup, but only for a backup you made yourself. Sorting
-  rules that could stop or freeze Munto (not a valid pattern, a pattern of your own over 200 characters, or a
-  repeated group with a repeat in it, like `(a+)+`) are left out.
+  rules come back only when they're plain text, a list of plain texts, or Munto's starter rules; other regexes,
+  also ones you wrote by hand, are left out.
 
 Without a keychain (Linux without `secret-tool`), Munto has nowhere safe to keep the passphrase: there's no
 automatic copy, and Export backup asks for the passphrase each time. See `src/bundle.js` and `src/cloud.js`.

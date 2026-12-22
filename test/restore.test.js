@@ -203,18 +203,18 @@ test('on a computer without a bank setup, the backup’s only comes with the box
   } finally { useHome(); }
 });
 
-test('sorting rules that could stop or freeze Munto are left out; the app’s own and the starter rules stay', async () => {
+test('only sorting rules that can’t run slow come back: plain text, lists of it and the starter rules', async () => {
   const { escapeRegex } = await import('../src/categories.js');
   const example = JSON.parse(readFileSync(new URL('../config/categories.example.json', import.meta.url), 'utf8'));
   const rule = (match) => ({ match, category: 'Other' });
   const good = [
     ...example.rules,
     ...['bakery', 'a.b*c+d?e^f$g{2}h(i+)+j|k[l]\\m', 'café “de hoek” & co', 'x (y+) '.repeat(60)].map((text) => rule(escapeRegex(text))),
-    ...['(?:foo|bar) shop', '(super|hyper)?markt', '\\(a+\\)+', '[(a+)]+', '(?<n>ab)+', '(a)(b)+', 'x{2}y+'].map(rule),
+    ...['bakery|corner shop', '\\bgym\\b|fitness|wizz air\\.com', 'y|'.repeat(150) + 'y'].map(rule),
     { ...rule('app store'), amountCents: 199, direction: 'out' },
   ];
   const bad = [
-    ...['(', '[a', 'a**', 'y'.repeat(201).replace('y', 'y|'), 'y'.repeat(5001), '(a+)+$', '(a*)*b', '((a+))+', '(?:a|b+){2,}', '((ab)+c)*', '(a?){25}a', '(?<n>\\d+)*x', '([a-z]+)+$'].map(rule),
+    ...['(', '[a', 'a**', '(?:foo|bar) shop', '(super|hyper)?markt', 'x{2}y+', 'a.*b', '\\d\\d', 'y'.repeat(5001), '(a+)+$', '(a*)*b', '((a+))+', '(?:a|b+){2,}', '((ab)+c)*', '(a?){25}a', '(?<n>\\d+)*x', '([a-z]+)+$'].map(rule),
     rule(5), rule(null), { category: 'Other' }, null, 'bakery', ['bakery'],
   ];
   const mixed = good.flatMap((r, i) => (bad[i] !== undefined ? [bad[i], r] : [r]));

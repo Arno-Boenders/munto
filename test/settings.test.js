@@ -44,6 +44,12 @@ test('a setup of its own, which a restore keeps: a whole saved one, or an ID or 
   reset();
   saveEnableBanking(checkEnableBanking({ appId: ID, keyPem: pem }));
   assert.equal(hasOwnSetup({}), true, 'a key in the keychain');
+  const chain = reset();
+  saveEnableBanking(checkEnableBanking({ appId: ID, keyPem: pem }));
+  chain.items.clear();
+  kc.useKeychain(chain);
+  assert.equal(enableBankingKey(enableBanking({})), null, 'the key can’t be read');
+  assert.equal(hasOwnSetup({}), true, 'still this computer’s setup');
   reset();
 });
 

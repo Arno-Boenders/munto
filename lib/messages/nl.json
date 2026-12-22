@@ -99,6 +99,7 @@
   "Copy now": "Nu kopiëren",
   "Stop copying": "Stoppen met kopiëren",
   "Choose a folder your cloud app keeps in sync, like iCloud Drive, Dropbox or OneDrive. After each daily backup, an encrypted copy goes there, so a new computer can restore it.": "Kies een map die je cloudapp synchroniseert, zoals iCloud Drive, Dropbox of OneDrive. Na elke dagelijkse back-up gaat er een versleutelde kopie naartoe, zodat een nieuwe computer ze kan terugzetten.",
+  "Change the passphrase in the Munto desktop app: the copies to your backup folder are locked with it.": "Wijzig de wachtwoordzin in de desktop-app van Munto: de kopieën in je back-upmap zijn ermee vergrendeld.",
   "Choose the backup folder in the Munto desktop app.": "Kies de map voor je back-ups in de desktop-app van Munto.",
   "Backups": "Back-ups",
   "Loading…": "Laden…",
