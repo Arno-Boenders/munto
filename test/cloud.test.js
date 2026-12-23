@@ -88,9 +88,12 @@ test('without the desktop app’s secret no new cloud folder can be set; turning
     assert.equal((await call('GET', '/api/backup')).cloud, null);
     assert.equal(readdirSync(folder).length, 0);
     assert.equal((await call('POST', '/api/backup/folder', { folder: null })).cloud, null);
-    // A saved passphrase locks the copies to a folder: only the desktop app replaces it, folder set or not.
+    // The passphrase locks the copies to a folder: only the desktop app saves one, the first one included.
     await assert.rejects(call('POST', '/api/backup/passphrase', { passphrase: 'someone else’s words' }), /desktop app/);
     assert.equal(cloud.savedPassphrase(), PASS);
+    fresh();
+    await assert.rejects(call('POST', '/api/backup/passphrase', { passphrase: 'someone else’s words' }), /desktop app/);
+    assert.equal((await call('GET', '/api/backup')).passphrase, null);
     process.env.MUNTO_TOKEN = 'a'.repeat(64);
     await assert.doesNotReject(call('POST', '/api/backup/passphrase', { passphrase: PASS }));
   } finally {

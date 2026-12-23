@@ -1072,7 +1072,8 @@ function runScript(script, args = []) {
 
 // Is it the desktop app's own window asking? Its secret per run (lib/gate.js) makes sure of that. In the
 // browser (npm run ui, npm start) there's none, so it could be anything on this computer: there an exported
-// backup leaves the Enable Banking key out, and no new cloud folder can be set, since the copies have the key.
+// backup leaves the Enable Banking key out, and no passphrase or new cloud folder can be saved, since the copies
+// to the folder have the key.
 const fromApp = () => !!process.env.MUNTO_TOKEN;
 
 // What the Settings page shows: is Enable Banking set up, is a bank connected, sample data, AI, income.
@@ -1173,9 +1174,9 @@ export async function api(method, path, query, body) {
     try {
       if (route === 'GET /api/backup') return cloud.backupStatus();
       if (route === 'POST /api/backup/passphrase') {
-        // The copies to a cloud folder have the bank key and are locked with this passphrase: the browser may set
-        // a first one, never replace it.
-        if (!fromApp() && cloud.hasPassphrase()) throw new HttpError(400, tr('Change the passphrase in the Munto desktop app.'));
+        // The copies to a cloud folder have the bank key and are locked with this passphrase, so only the desktop
+        // app saves one. In the browser, Export backup asks for it each time.
+        if (!fromApp()) throw new HttpError(400, tr('Save the passphrase in the Munto desktop app.'));
         cloud.savePassphrase(body?.passphrase);
         return cloud.backupStatus();
       }
