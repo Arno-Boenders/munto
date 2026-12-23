@@ -4,19 +4,20 @@ Where Munto goes next, and the thinking behind what's already there. Most sectio
 has a **Status** line saying what exists and what's left. The **why**, **what it looks like**, **how it
 could work** and **open questions** are the original design notes, so they can differ from what was built.
 
-**Where it is today** (v0.6.0): a local-first app for one person, as a web app or a desktop app for
+**Where it is today** (v0.7.0): a local-first app for one person, as a web app or a desktop app for
 macOS, Windows and Linux. It syncs bank accounts through Enable Banking (or imports a CSV) into a database
 on your computer. Rules sort transactions into pots, which you can make and switch off yourself, and the
 AI you choose (or none) suggests pots for whatever the rules miss. Each month (payday to payday) shows as
-*Income − Spent − Saved = Left*, with budgets and funds, recurring costs, a savings plan with projections,
-tips on where to cut, and trends. Click a transaction to see all of it in a side panel. Amounts in other
-currencies count in yours at the ECB rate, AI and bank keys live in the system keychain, and an encrypted backup
-can move your data to a new computer.
+*Income − Spent − Saved = Left*, with what's free until the next payday, budgets and funds, recurring costs,
+a savings plan with projections, tips on where to cut, and trends. Click a transaction to see all of it in a
+side panel. Amounts in other currencies count in yours at the ECB rate, AI and bank keys live in the system
+keychain, and an encrypted backup can move your data to a new computer. The main pages are also in Dutch and
+French.
 
 **What's next**, in suggested order (details in the sections):
 
 1. Try it on a real Windows PC, and a Node-only certificate for browser mode (§5c)
-2. Other countries, then Dutch and French (§5c)
+2. Other countries, and Dutch and French on the remaining pages (§5c)
 3. One-command start (§5b)
 4. Signed downloads and auto-updates (§6, stage 3)
 
