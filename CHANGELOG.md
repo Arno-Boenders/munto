@@ -20,6 +20,15 @@ GitHub.
 - Munto in Dutch or French: choose your language in the setup guide or under Settings. The menu, the setup
   guide, Settings and messages follow it, and so do dates, the built-in pots' names and what the AI writes.
   The other pages follow in the next version
+- Restoring a backup never changes where your data goes. Your AI settings stay as they are on this computer
+  (off on a new one), and so does your Enable Banking setup. On a computer without one, tick a box to bring
+  back the backup's, only for a backup you made yourself
+- Restoring a backup brings back plain-text and starter sorting rules only; a regex you wrote by hand is left
+  out, so that no rule can freeze Munto
+- A backup exported in the browser (`npm run ui` or `npm start`) leaves out your Enable Banking key. The desktop
+  app's export and the copies to your cloud folder still have it
+- The backup folder for daily copies is now chosen in the desktop app only, and so is a new passphrase
+  once you've saved one. A folder you already set keeps working
 
 ## 0.6.0 (2026-12-14)
 

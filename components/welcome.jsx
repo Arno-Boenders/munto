@@ -194,7 +194,7 @@ export function Welcome({ state: initialState, income: initialIncome }) {
 
         {step === 'welcome' && restoring ? (
           <div className="welcome-body">
-            <RestoreForm onCancel={() => setRestoring(false)} />
+            <RestoreForm ownSetup={state.enableBanking.ownSetup} onCancel={() => setRestoring(false)} />
           </div>
         ) : step === 'welcome' ? (
           <>

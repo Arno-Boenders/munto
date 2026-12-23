@@ -267,24 +267,30 @@ Envelopes: an `…/Envelopes` folder is copied into the Munto folder once, the f
 
 The daily backups stay in the data folder, so they're gone with it when a computer is lost. **Settings →
 Backups** makes a backup that isn't: one encrypted file, `munto-YYYY-MM-DD.mbak`, with `budget.db`,
-`categories.json`, your settings and your Enable Banking key, so on a new computer bank sync works without
-setting Enable Banking up again. AI keys aren't in it (add yours again after a restore), and neither is what
-only works on this computer, like the cloud folder you chose.
+`categories.json`, your settings and your Enable Banking key, so on a new computer bank sync can work without
+setting Enable Banking up again. AI settings and keys aren't in it (choose them again on a new computer), and
+neither is what only works on this computer, like the cloud folder you chose.
 
 - **The passphrase** locks every backup file (AES-256-GCM, with the key made from the passphrase by scrypt).
   Use at least 10 characters; a few words work well. **If you forget it, the backups can't be opened**, by you
   or anyone else, so print the recovery note Settings offers and keep it somewhere safe. It's saved in your
   system's keychain, like the AI keys, so the daily copy needs no prompt. A new passphrase only applies to new
   backups: older files still open with the one they were made with.
-- **Copy to a cloud folder:** choose a folder your cloud app keeps in sync (iCloud Drive, Dropbox, OneDrive…).
-  After each daily backup, an encrypted copy goes there, and the last 14 are kept (only Munto's own
+- **Copy to a cloud folder:** in the desktop app, choose a folder your cloud app keeps in sync (iCloud Drive,
+  Dropbox, OneDrive…). After each daily backup, an encrypted copy goes there, and the last 14 are kept (only Munto's own
   `munto-….mbak` files are ever removed). When the folder can't be reached (a drive that isn't connected),
   the backup on this computer is still made, and Settings shows when the last copy was, as a warning.
-- **Export backup** saves a backup file wherever you like.
+- **Export backup** saves a backup file wherever you like. In the browser (`npm run ui`, `npm start`) it leaves
+  your Enable Banking key out, because any program on the computer could ask for it there. Export from the
+  desktop app to take the key along, or add it again on the new computer.
 - **Restore from backup**, on the first screen of a new install or under Settings: choose the file and type
   its passphrase. Munto checks all of it before anything changes, keeps a copy of what's there now in
   `backups/` (`…-restore`), puts the backup in place, and brings a database from an older Munto up to date.
-  A backup from a newer Munto is refused: update Munto first.
+  A backup from a newer Munto is refused: update Munto first. Your AI settings stay as they are on this
+  computer, and so does your Enable Banking setup. If there's none here yet, tick *Also restore the Enable
+  Banking setup and its key* to use the one in the backup, but only for a backup you made yourself. Sorting
+  rules come back only when they're plain text, a list of plain texts, or Munto's starter rules; other regexes,
+  also ones you wrote by hand, are left out.
 
 Without a keychain (Linux without `secret-tool`), Munto has nowhere safe to keep the passphrase: there's no
 automatic copy, and Export backup asks for the passphrase each time. See `src/bundle.js` and `src/cloud.js`.

@@ -703,8 +703,6 @@ button.sort-who { display: block; padding: 0; border: 0; background: none; text-
 .backup-body h3 { margin: 10px 0 0; font-size: 14px; font-weight: 650; color: var(--ink); }
 .backup-body code { overflow-wrap: anywhere; }
 .backup-warn { margin: 0; color: var(--need) !important; font-weight: 600; }
-.backup-path { display: flex; flex-wrap: wrap; gap: 8px; max-width: 620px; }
-.backup-path input { flex: 1 1 260px; min-width: 0; height: 32px; padding: 0 10px; border: 1px solid var(--rule-strong); border-radius: var(--pill); background: var(--sheet); color: var(--ink); font: inherit; font-size: 13.5px; }
 .welcome-restore { margin: 18px 0 0; font-size: 14px; color: var(--muted); }
 /* The recovery note: on paper only, and then nothing else of the page. */
 .recovery-note { display: none; }

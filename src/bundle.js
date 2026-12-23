@@ -5,7 +5,8 @@
 // In the file: budget.db (copied by SQLite itself, VACUUM INTO, as in backup.js), categories.json,
 // settings.json without what only works on this computer (see portableSettings), and enablebanking.pem (the
 // Enable Banking key, from the keychain or the data folder, wherever this computer keeps it), so the bank
-// setup comes along. AI keys never do: you type them again after a restore.
+// setup can come along. Export in the browser leaves the key out (see makeBundle). AI settings and keys are
+// never in it: you choose them on each computer.
 //
 // The format, so it can change later:
 //   "MUNTOBAK"        8 bytes
@@ -19,7 +20,10 @@
 //
 // Restoring treats the file as someone else's: every name is one of the four, the database has to be a sound
 // SQLite database with Munto's tables, and only when all of it checks out is anything of yours replaced, after
-// a backup of how it was (backup('restore')).
+// a backup of how it was (backup('restore')). Where your data goes stays this computer's choice: its AI
+// settings and its Enable Banking setup are kept, and the backup's Enable Banking setup is only used when this
+// computer has none and you said so (`bankSetup`), since someone else's would put their application on your
+// next bank link.
 import * as sqlite from 'node:sqlite';
 import { createCipheriv, createDecipheriv, createPrivateKey, randomBytes, scrypt } from 'node:crypto';
 import { existsSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
@@ -29,7 +33,7 @@ import { gunzip, gzip } from 'node:zlib';
 import { backup } from './backup.js';
 import { migrate, migrations } from './migrations.js';
 import { PROJECT, configPath, dbPath, privateDir, privateFile } from './paths.js';
-import { KEY_SETTINGS, storedKey } from './settings.js';
+import { KEY_SETTINGS, hasOwnSetup, storedKey } from './settings.js';
 import { compareVersions } from './updates.js';
 import { isCurrency } from '../lib/money.js';
 import { isLanguage } from '../lib/i18n.js';
@@ -56,14 +60,13 @@ const keyFrom = (passphrase, salt) => promisify(scrypt)(Buffer.from(passphrase.n
 
 // ---------- settings that travel ----------
 
-// AI key material only works on this computer (the keychain's, DPAPI's sealed text) or shouldn't travel at all
-// (a key kept in the file); the backup settings (where the passphrase is, the cloud folder) belong to this
-// computer too.
-const AI_KEY_FIELDS = ['keys', 'sealedKeys', 'keyStore', 'keyHints', 'keychainId'];
+// Used on the way out and on the way in (backups made by 0.6.0 have AI settings in them). The AI settings
+// decide where your transactions are sent, so each computer has its own choice (and its own keys); the backup
+// settings (where the passphrase is, the cloud folder) belong to this computer too.
 export function portableSettings(settings) {
   const s = structuredClone(settings ?? {});
   delete s.backup;
-  if (s.ai) for (const k of AI_KEY_FIELDS) delete s.ai[k];
+  delete s.ai;
   // Where this computer keeps the Enable Banking key: the key itself travels as enablebanking.pem.
   if (s.enableBanking && typeof s.enableBanking === 'object') for (const k of KEY_SETTINGS) delete s.enableBanking[k];
   return s;
@@ -175,8 +178,9 @@ export async function openBundle(buf, passphrase) {
 // ---------- making one from your data ----------
 
 // The bundle of what's in the data folder now. The database is copied by SQLite (consistent even while the
-// app uses it), into a private folder next to it that's removed afterwards.
-export async function makeBundle(passphrase, { db = dbPath(), config = configPath() } = {}) {
+// app uses it), into a private folder next to it that's removed afterwards. `bankKey: false` leaves the Enable
+// Banking key out, for a caller that may not be you (Export in the browser, see api.js).
+export async function makeBundle(passphrase, { db = dbPath(), config = configPath(), bankKey = true } = {}) {
   checkPassphrase(passphrase);
   const folder = dirname(db);
   const files = {};
@@ -198,7 +202,7 @@ export async function makeBundle(passphrase, { db = dbPath(), config = configPat
     try { settings = JSON.parse(readFileSync(settingsFile, 'utf8')); } catch { /* unreadable: left out */ }
     files['settings.json'] = Buffer.from(JSON.stringify(portableSettings(settings), null, 2) + '\n');
   }
-  const pem = storedKey(settings.enableBanking, join(folder, 'enablebanking.pem'));
+  const pem = bankKey ? storedKey(settings.enableBanking, join(folder, 'enablebanking.pem')) : null;
   if (pem) files['enablebanking.pem'] = Buffer.from(pem);
   return seal(files, passphrase);
 }
@@ -245,12 +249,29 @@ function parseJson(buf, damaged) {
 const isRecord = (x) => !!x && typeof x === 'object' && !Array.isArray(x);
 const soundChange = (c) => isRecord(c) && isCurrency(c.from) && isCurrency(c.to) && isRecord(c.amounts)
   && Object.values(c.amounts).every((v) => Array.isArray(v) && v.length === 2 && v.every(Number.isSafeInteger));
+
+// Every rule runs on every payment, inside the app: one that doesn't compile stops all sorting, and one that
+// backtracks without end freezes Munto. No check of a pattern's shape catches every slow one, so only ones that
+// can't be are kept: text with its special characters escaped, which is what the app makes, a list of such texts
+// (a|b|c, with \b), both at most TEXT_MAX long (the regex engine refuses to run one of around 10,000), and the
+// starter rules, by exact match. A regex you wrote by hand doesn't come back from a restore.
+const TEXT_MAX = 5000;
+const PLAIN_TEXT = /^(?:[^.*+?^${}()|[\]\\]|\\[.*+?^${}()|[\]\\]|\\b|\|)*$/;
+function soundRule(rule, starters) {
+  const match = isRecord(rule) ? rule.match : null;
+  return typeof match === 'string' && (starters.has(match) || (match.length <= TEXT_MAX && PLAIN_TEXT.test(match)));
+}
+const starterPatterns = () => new Set(JSON.parse(readFileSync(join(PROJECT, 'config', 'categories.example.json'), 'utf8')).rules.map((r) => r.match));
+
 function checkCategories(buf) {
   const config = parseJson(buf, tr('The pots and rules in this backup are damaged'));
   if (!Array.isArray(config.categories) || !config.categories.every((c) => typeof c === 'string')) throw new BundleError(tr('The pots and rules in this backup are damaged'));
   let cleaned = false;
-  for (const r of Array.isArray(config.rules) ? config.rules : []) {
-    if (isRecord(r) && 'currency' in r && !isCurrency(r.currency)) { delete r.currency; cleaned = true; }
+  const starters = starterPatterns();
+  const rules = Array.isArray(config.rules) ? config.rules.filter((r) => soundRule(r, starters)) : [];
+  if (!Array.isArray(config.rules) || rules.length !== config.rules.length) { config.rules = rules; cleaned = true; }
+  for (const r of rules) {
+    if ('currency' in r && !isCurrency(r.currency)) { delete r.currency; cleaned = true; }
   }
   for (const sub of Array.isArray(config.subscriptions) ? config.subscriptions : []) {
     if (isRecord(sub) && ('matchCents' in sub || 'matchCurrency' in sub) && !(isCurrency(sub.matchCurrency) && Number.isSafeInteger(sub.matchCents) && sub.matchCents > 0)) {
@@ -277,8 +298,8 @@ function takeJournal(file) {
 }
 
 // Settings from the backup, cleaned the way the Settings page would have saved them: only what checks out
-// is kept (an Ollama address that isn't local would send your transactions elsewhere).
-async function checkSettings(buf) {
+// is kept.
+function checkSettings(buf) {
   const s = portableSettings(parseJson(buf, tr('The settings in this backup are damaged')));
   const eb = s.enableBanking;
   if (eb != null) {
@@ -286,13 +307,6 @@ async function checkSettings(buf) {
       && (() => { try { return new URL(eb.redirectUrl).protocol === 'https:'; } catch { return false; } })();
     if (fine) s.enableBanking = { appId: eb.appId, country: eb.country, redirectUrl: eb.redirectUrl };
     else delete s.enableBanking;
-  }
-  if (s.ai != null) {
-    if (typeof s.ai !== 'object' || Array.isArray(s.ai)) delete s.ai;
-    else if (s.ai.ollamaUrl != null) {
-      const { checkOllamaUrl } = await import('./ai.js');
-      try { s.ai.ollamaUrl = checkOllamaUrl(String(s.ai.ollamaUrl)); } catch { delete s.ai.ollamaUrl; }
-    }
   }
   return s;
 }
@@ -317,8 +331,9 @@ function replaceFile(file, data) {
 
 // Puts the backup in place of your data. Everything in it is checked first; then a backup of your current
 // data (with its settings and key), then the database, the files, and the migrations a database from an older
-// Munto needs. The AI keys saved on this computer stay. Returns { app, safetyBackup }.
-export async function restoreBundle(buf, passphrase, { now = new Date() } = {}) {
+// Munto needs. This computer's AI settings and Enable Banking setup stay; `bankSetup: true` takes the backup's
+// Enable Banking setup and key when there's none here. Returns { app, safetyBackup }.
+export async function restoreBundle(buf, passphrase, { now = new Date(), bankSetup = false } = {}) {
   if (typeof sqlite.backup !== 'function') throw new BundleError(tr('Restoring needs a newer Node.js (22.16 or later)'));
   const { app, files } = await openBundle(buf, passphrase);
   const db = dbPath();
@@ -333,8 +348,10 @@ export async function restoreBundle(buf, passphrase, { now = new Date() } = {}) 
     checkDatabase(newDb);
     const config = takeJournal(newDb) ?? files['categories.json'];
     const categories = config ? checkCategories(config) : null;
-    const restored = files['settings.json'] ? await checkSettings(files['settings.json']) : {};
+    const restored = files['settings.json'] ? checkSettings(files['settings.json']) : {};
     const key = files['enablebanking.pem'] ? checkKey(files['enablebanking.pem']) : null;
+    // Only whole: an application without its key, or the other way round, wouldn't work.
+    const takeBank = bankSetup === true && !!restored.enableBanking && !!key && !hasOwnSetup();
 
     // All of it checks out: from here on your data changes, after a copy of how it is now.
     const safetyBackup = backup('restore', now, db);
@@ -356,18 +373,15 @@ export async function restoreBundle(buf, passphrase, { now = new Date() } = {}) 
 
     // The key is written as a file, as an older Munto would have; the next time the settings are read it moves
     // to the keychain (settings.js), under its own item, so the key you had stays in the keychain too.
-    if (key) replaceFile(join(folder, 'enablebanking.pem'), key);
-    // This computer's own: where its AI keys and backup passphrase are, its cloud folder.
+    if (takeBank) replaceFile(join(folder, 'enablebanking.pem'), key);
+    // This computer's own: its AI settings, its Enable Banking setup, where its backup passphrase is, its cloud
+    // folder.
     const settingsFile = join(folder, 'settings.json');
     let current = {};
     try { current = JSON.parse(readFileSync(settingsFile, 'utf8')); } catch { /* none yet */ }
     const merged = { ...restored, welcome: { done: true } };
-    if (current.backup) merged.backup = current.backup;
-    const ownKeys = Object.fromEntries(AI_KEY_FIELDS.filter((k) => current.ai?.[k] !== undefined).map((k) => [k, current.ai[k]]));
-    if (Object.keys(ownKeys).length) merged.ai = { ...(merged.ai ?? {}), ...ownKeys };
-    // A backup without a key keeps the one this computer has, wherever it is.
-    if (!key && merged.enableBanking && current.enableBanking?.keyStore) {
-      for (const k of KEY_SETTINGS) if (current.enableBanking[k] !== undefined) merged.enableBanking[k] = current.enableBanking[k];
+    for (const k of ['ai', 'backup', ...(takeBank ? [] : ['enableBanking'])]) {
+      if (current[k]) merged[k] = current[k]; else delete merged[k];
     }
     replaceFile(settingsFile, JSON.stringify(merged, null, 2) + '\n');
     return { app, safetyBackup };

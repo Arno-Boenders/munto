@@ -83,10 +83,12 @@ function PassphraseForm({ changing, onSaved, onCancel }) {
 }
 
 // Restoring a backup file: on the Settings page, and in the setup guide for a new computer. Munto reloads
-// afterwards, since everything on the page may have changed.
-export function RestoreForm({ saved = false, onCancel }) {
+// afterwards, since everything on the page may have changed. `ownSetup`: this computer has an Enable Banking
+// setup, which a restore keeps; without one, you can take the backup's.
+export function RestoreForm({ saved = false, ownSetup, onCancel }) {
   const [file, setFile] = useState(null);
   const [pass, setPass] = useState('');
+  const [bankSetup, setBankSetup] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
   async function restore(e) {
@@ -94,18 +96,29 @@ export function RestoreForm({ saved = false, onCancel }) {
     setBusy(true); setError(null);
     try {
       const data = await readBase64(file);
-      await api('/api/backup/restore', { method: 'POST', body: { data, passphrase: pass || undefined } });
+      await api('/api/backup/restore', { method: 'POST', body: { data, passphrase: pass || undefined, bankSetup: !ownSetup && bankSetup } });
       window.location.assign('/');
     } catch (err) { setError(err.message); setBusy(false); }
   }
   return (
     <form className="setup-form" onSubmit={restore}>
-      <p>{rich(t('Choose a backup file ({files}) and type the passphrase it was made with. It brings back your transactions, pots, rules and your Enable Banking setup. AI keys aren’t in it: add yours again under Settings.', { files: <b>munto-….mbak</b> }))}</p>
+      <p>{rich(ownSetup
+        ? t('Choose a backup file ({files}) and type the passphrase it was made with. It brings back your accounts, transactions, pots, rules and budgets. The AI settings and Enable Banking setup on this computer stay as they are.', { files: <b>munto-….mbak</b> })
+        : t('Choose a backup file ({files}) and type the passphrase it was made with. It brings back your accounts, transactions, pots, rules and budgets. The AI settings on this computer stay as they are (off on a new one).', { files: <b>munto-….mbak</b> }))}</p>
       <label className="field-col"><span>{t('Backup file')}</span>
         <input type="file" accept=".mbak,application/octet-stream" onChange={(e) => { setFile(e.target.files?.[0] ?? null); setError(null); }} /></label>
       <label className="field-col"><span>{t('Passphrase')}</span>
         <input type="password" value={pass} onChange={(e) => setPass(e.target.value)} autoComplete="current-password" spellCheck={false}
           placeholder={saved ? t('Leave empty to use the one saved on this computer') : ''} /></label>
+      {!ownSetup ? (
+        <div className="feature-list">
+          <label className="check">
+            <input type="checkbox" checked={bankSetup} onChange={(e) => setBankSetup(e.target.checked)} />
+            <span><b>{t('Also restore the Enable Banking setup and its key')}</b>
+              <span className="sub">{t('Tick this only for a backup you made yourself: your next bank link goes through the application in it. If you don’t, or the backup has no key (one exported in the browser), set up Enable Banking again under Settings.')}</span></span>
+          </label>
+        </div>
+      ) : null}
       <p className="sub">{t('This replaces what’s in Munto now. A copy of it is kept first, in the backups folder in your data folder.')}</p>
       <div className="link-row">
         <button className="btn btn-ink" type="submit" disabled={busy || !file || (!pass && !saved)}>{busy ? t('Restoring…') : t('Restore')}</button>
@@ -154,16 +167,15 @@ function ExportForm({ onCancel }) {
   );
 }
 
-// The cloud folder: chosen (desktop app) or typed (browser), then copied to after each daily backup.
+// The cloud folder: chosen in the desktop app, then copied to after each daily backup. The browser shows it, but
+// can't set one (see api.js).
 function CloudFolder({ status, onStatus }) {
-  const [typed, setTyped] = useState('');
-  const [editing, setEditing] = useState(false);
   const [busy, setBusy] = useState(null);
   const [error, setError] = useState(null);
   const cloud = status.cloud;
   async function use(folder) {
     setBusy('folder'); setError(null);
-    try { onStatus(await api('/api/backup/folder', { method: 'POST', body: { folder } })); setEditing(false); setTyped(''); } catch (err) { setError(err.message); }
+    try { onStatus(await api('/api/backup/folder', { method: 'POST', body: { folder } })); } catch (err) { setError(err.message); }
     setBusy(null);
   }
   async function choose() {
@@ -178,12 +190,7 @@ function CloudFolder({ status, onStatus }) {
   if (!status.passphrase) return <p className="sub">{t('Set a passphrase first: the copy is encrypted with it.')}</p>;
   const picker = status.canChoose ? (
     <button className="btn btn-sm" type="button" onClick={choose} disabled={!!busy}>{busy === 'folder' ? t('Copying…') : cloud ? t('Choose another folder') : t('Choose a folder')}</button>
-  ) : (
-    <form className="backup-path" onSubmit={(e) => { e.preventDefault(); use(typed); }}>
-      <input type="text" value={typed} onChange={(e) => setTyped(e.target.value)} placeholder={t('The folder’s whole path, like /Users/you/Dropbox/Munto')} spellCheck={false} aria-label={t('Cloud folder path')} />
-      <button className="btn btn-sm" type="submit" disabled={!!busy || !typed.trim()}>{busy === 'folder' ? t('Copying…') : t('Use this folder')}</button>
-    </form>
-  );
+  ) : null;
   return (
     <>
       {cloud ? (
@@ -198,15 +205,14 @@ function CloudFolder({ status, onStatus }) {
           )}
           <div className="link-row">
             <button className="btn btn-sm" type="button" onClick={copyNow} disabled={!!busy}>{busy === 'copy' ? t('Copying…') : t('Copy now')}</button>
-            {status.canChoose ? picker : <button className="btn btn-sm" type="button" onClick={() => setEditing(!editing)} disabled={!!busy}>{t('Change folder')}</button>}
+            {picker}
             <button className="btn btn-sm btn-ghost" type="button" onClick={() => use(null)} disabled={!!busy}>{t('Stop copying')}</button>
           </div>
-          {editing && !status.canChoose ? picker : null}
         </>
       ) : (
         <>
           <p>{t('Choose a folder your cloud app keeps in sync, like iCloud Drive, Dropbox or OneDrive. After each daily backup, an encrypted copy goes there, so a new computer can restore it.')}</p>
-          <div className="link-row">{picker}</div>
+          {picker ? <div className="link-row">{picker}</div> : <p className="sub">{t('Choose the backup folder in the Munto desktop app.')}</p>}
         </>
       )}
       {error ? <p className="link-error" role="alert">{error}</p> : null}
@@ -214,7 +220,8 @@ function CloudFolder({ status, onStatus }) {
   );
 }
 
-export function Backups() {
+// `bank`: the Enable Banking part of the setup state (setupState in src/api.js).
+export function Backups({ bank }) {
   const { toast } = useApp();
   const [status, setStatus] = useState(null);
   const [open, setOpen] = useState(null); // 'passphrase' | 'export' | 'restore'
@@ -233,7 +240,7 @@ export function Backups() {
       <div className="panel-head"><h2 id="backups-h">{t('Backups')}</h2></div>
       {!status ? <p className="sub">{error ?? t('Loading…')}</p> : (
         <div className="backup-body">
-          <p>{rich(t('Munto backs up your data every day, in its data folder on this computer. For when this computer is lost, or to move to a new one, make an {file}: your transactions, pots, rules and Enable Banking setup, locked with a passphrase. AI keys stay out of it.', { file: <b>{t('encrypted backup file')}</b> }))}</p>
+          <p>{rich(t('Munto backs up your data every day, in its data folder on this computer. For when this computer is lost, or to move to a new one, make an {file}: your transactions, pots, rules and Enable Banking setup, locked with a passphrase. AI settings and keys stay out of it.', { file: <b>{t('encrypted backup file')}</b> }))}</p>
 
           <h3>{t('Passphrase')}</h3>
           {!status.canRemember ? (
@@ -245,9 +252,12 @@ export function Backups() {
           ) : (
             <div className="link-row">
               <p className="setup-note"><Icon name="check" />{`${t(KEYCHAIN[status.keychain] ?? msg('Saved in the keychain'))}${status.passphrase.setAt ? ` ${t('on {date}', { date: fmtDay(status.passphrase.setAt) })}` : ''}`}</p>
-              <button className="btn btn-sm" type="button" onClick={() => setOpen('passphrase')}>{t('Change passphrase')}</button>
+              {status.canChoose ? <button className="btn btn-sm" type="button" onClick={() => setOpen('passphrase')}>{t('Change passphrase')}</button> : null}
             </div>
           )}
+          {!status.canChoose && status.passphrase ? (
+            <p className="sub">{t('Change the passphrase in the Munto desktop app.')}</p>
+          ) : null}
 
           {status.canRemember ? (
             <>
@@ -257,13 +267,16 @@ export function Backups() {
           ) : null}
 
           <h3>{t('Export and restore')}</h3>
+          {!bank.exportsKey && bank.configured && bank.keyStore !== '.env' ? (
+            <p className="sub">{t('Exported in the browser, a backup leaves out your Enable Banking key: you add it again on the new computer. Export from the desktop app to take it along.')}</p>
+          ) : null}
           <div className="link-row">
             <button className="btn btn-sm" type="button" onClick={exportClicked} disabled={busy || open === 'export'}>{busy ? t('Making the backup file…') : t('Export backup')}</button>
             <button className="btn btn-sm" type="button" onClick={() => setOpen(open === 'restore' ? null : 'restore')} disabled={busy}>{t('Restore from backup')}</button>
           </div>
           {error ? <p className="link-error" role="alert">{error}</p> : null}
           {open === 'export' ? <ExportForm onCancel={() => setOpen(null)} /> : null}
-          {open === 'restore' ? <RestoreForm saved={!!status.passphrase} onCancel={() => setOpen(null)} /> : null}
+          {open === 'restore' ? <RestoreForm saved={!!status.passphrase} ownSetup={bank.ownSetup} onCancel={() => setOpen(null)} /> : null}
         </div>
       )}
     </section>

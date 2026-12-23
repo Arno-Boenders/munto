@@ -33,11 +33,11 @@ const backupsOf = (folder, reason) => (existsSync(join(folder, 'backups')) ? rea
 const made = await b.makeBundle(PASS);
 const before = rows(home.DB_PATH);
 
-test('into an empty data folder: the same data, pots, bank setup and key, private', async () => {
+test('into an empty data folder, with the box ticked: the same data, pots, bank setup and key, private', async () => {
   const empty = mkdtempSync(join(tmpdir(), 'munto-restore-'));
   useFolder(empty);
   try {
-    const result = await b.restoreBundle(made, PASS);
+    const result = await b.restoreBundle(made, PASS, { bankSetup: true });
     assert.equal(result.app, b.appVersion());
     assert.equal(result.safetyBackup, null, 'nothing there to back up');
     assert.deepEqual(rows(join(empty, 'budget.db')), before);
@@ -61,7 +61,7 @@ test('into an empty data folder: the same data, pots, bank setup and key, privat
 test('over data that’s there: a backup of it first, then the open database shows the restored data', async () => {
   addTxs(db, [{ date: '2026-10-10', cents: -999, who: 'ADDED AFTER THE BACKUP' }]);
   const s = JSON.parse(readFileSync(join(dir, 'settings.json'), 'utf8'));
-  s.ai = { ...s.ai, keychainId: '0123456789abcdef', keyStore: { openai: 'keychain' }, keyHints: { openai: '…1234' } };
+  s.ai = { provider: 'gemini', models: { gemini: 'g-1' }, auto: false, sendAmounts: false, ollamaUrl: 'http://127.0.0.1:9999', keychainId: '0123456789abcdef', keyStore: { openai: 'keychain' }, keyHints: { openai: '…1234' } };
   s.backup = { id: 'fedcba9876543210', cloud: { folder: '/this/computer' } };
   writeFileSync(join(dir, 'settings.json'), JSON.stringify(s));
 
@@ -78,10 +78,9 @@ test('over data that’s there: a backup of it first, then the open database sho
   assert.equal(kept.prepare("SELECT count(*) AS n FROM transactions WHERE counterparty = 'ADDED AFTER THE BACKUP'").get().n, 1, 'what you had is in the safety backup');
   kept.close();
 
-  // This computer's own settings stay: its AI keys' place in the keychain and its backup settings.
+  // This computer's own settings stay: its AI settings and keys, and its backup settings.
   const after = JSON.parse(readFileSync(join(dir, 'settings.json'), 'utf8'));
-  assert.equal(after.ai.provider, 'ollama');
-  assert.equal(after.ai.keychainId, '0123456789abcdef');
+  assert.deepEqual(after.ai, s.ai);
   assert.deepEqual(after.backup, s.backup);
 });
 
@@ -122,16 +121,18 @@ test('what’s inside is checked before anything is replaced', async () => {
   assert.deepEqual(rows(home.DB_PATH), before);
 });
 
-test('settings from a backup are cleaned: an Ollama address on the internet or a broken bank setup is dropped', async () => {
+test('settings from a backup: AI stays off on a new computer, and a broken bank setup is dropped', async () => {
   const empty = mkdtempSync(join(tmpdir(), 'munto-restore-'));
-  const settings = { enableBanking: { appId: 'nope', country: 'BE', redirectUrl: 'http://evil.example' }, ai: { provider: 'ollama', ollamaUrl: 'http://evil.example:11434' } };
-  const files = { 'budget.db': readFileSync(home.DB_PATH), 'settings.json': Buffer.from(JSON.stringify(settings)) };
+  const settings = { enableBanking: { appId: 'nope', country: 'BE', redirectUrl: 'http://evil.example' }, ai: { provider: 'ollama', models: { ollama: 'm' }, ollamaUrl: 'http://192.168.50.50:11434' } };
+  const files = { 'budget.db': readFileSync(home.DB_PATH), 'settings.json': Buffer.from(JSON.stringify(settings)), 'enablebanking.pem': Buffer.from(pem) };
   useFolder(empty);
   try {
-    await b.restoreBundle(await b.seal(files, PASS), PASS);
-    const s = JSON.parse(readFileSync(join(empty, 'settings.json'), 'utf8'));
-    assert.equal(s.enableBanking, undefined);
-    assert.deepEqual(s.ai, { provider: 'ollama' });
+    await b.restoreBundle(await b.seal(files, PASS), PASS, { bankSetup: true });
+    assert.deepEqual(JSON.parse(readFileSync(join(empty, 'settings.json'), 'utf8')), { welcome: { done: true } });
+    assert.ok(!existsSync(join(empty, 'enablebanking.pem')), 'nor a key without its application');
+    const { aiConfigured, aiSettings } = await import('../src/ai.js');
+    assert.equal(aiSettings({}).provider, 'off');
+    assert.equal(aiConfigured(aiSettings({})), false);
   } finally { useHome(); }
 });
 
@@ -154,7 +155,86 @@ test('a backup from an older Munto is brought up to date', async () => {
   } finally { useHome(); }
 });
 
-test('a backup without the key keeps the one this computer has in its keychain', async () => {
+// A backup with somebody else's application and key in it.
+const theirPem = generateKeyPairSync('rsa', { modulusLength: 2048 }).privateKey.export({ type: 'pkcs8', format: 'pem' });
+const THEIRS = { appId: 'bbbbbbbb-bbbb-cccc-dddd-eeeeeeeeeeee', country: 'NL', redirectUrl: 'https://localhost:3443/other' };
+const theirs = (files = {}) => b.seal({ 'budget.db': readFileSync(home.DB_PATH), 'settings.json': Buffer.from(JSON.stringify({ enableBanking: THEIRS })), 'enablebanking.pem': Buffer.from(theirPem), ...files }, PASS);
+
+test('the bank setup on this computer stays, whatever the backup has or the box says', async () => {
+  const empty = mkdtempSync(join(tmpdir(), 'munto-restore-'));
+  useFolder(empty);
+  try {
+    const { checkEnableBanking, enableBanking, enableBankingKey, keyIdOf, saveEnableBanking } = await import('../src/settings.js');
+    saveEnableBanking(checkEnableBanking({ appId: EB.appId, keyPem: pem }));
+    const saved = JSON.parse(readFileSync(join(empty, 'settings.json'), 'utf8')).enableBanking;
+    for (const options of [{}, { bankSetup: false }, { bankSetup: true }]) {
+      await b.restoreBundle(await theirs(), PASS, options);
+      assert.deepEqual(JSON.parse(readFileSync(join(empty, 'settings.json'), 'utf8')).enableBanking, saved);
+      assert.equal(keyIdOf(enableBankingKey(enableBanking({}))), keyIdOf(pem));
+      assert.ok(!existsSync(join(empty, 'enablebanking.pem')));
+    }
+  } finally { useHome(); }
+});
+
+test('on a computer without a bank setup, the backup’s only comes with the box ticked, and only whole', async () => {
+  const empty = mkdtempSync(join(tmpdir(), 'munto-restore-'));
+  useFolder(empty);
+  try {
+    const { enableBanking, enableBankingKey, isConfigured, keyIdOf } = await import('../src/settings.js');
+    const none = () => {
+      assert.equal(JSON.parse(readFileSync(join(empty, 'settings.json'), 'utf8')).enableBanking, undefined);
+      assert.ok(!existsSync(join(empty, 'enablebanking.pem')));
+      const eb = enableBanking({});
+      assert.deepEqual([eb.appId, eb.keyStore, isConfigured(eb)], [null, null, false], 'plainly not set up');
+    };
+    await b.restoreBundle(await theirs(), PASS);
+    none();
+    // Exported in the browser: the application without its key.
+    await b.restoreBundle(await b.makeBundle(PASS, { db: home.DB_PATH, config: home.CONFIG_PATH, bankKey: false }), PASS, { bankSetup: true });
+    none();
+    // .env wins over saved settings, so the backup's would mix with it.
+    process.env.EB_APP_ID = EB.appId;
+    try { await b.restoreBundle(await theirs(), PASS, { bankSetup: true }); } finally { delete process.env.EB_APP_ID; }
+    none();
+    await b.restoreBundle(await theirs(), PASS, { bankSetup: true });
+    const eb = enableBanking({});
+    assert.deepEqual([eb.appId, eb.country, eb.redirectUrl], [THEIRS.appId, THEIRS.country, THEIRS.redirectUrl]);
+    assert.equal(keyIdOf(enableBankingKey(eb)), keyIdOf(theirPem));
+  } finally { useHome(); }
+});
+
+test('only sorting rules that can’t run slow come back: plain text, lists of it and the starter rules', async () => {
+  const { escapeRegex } = await import('../src/categories.js');
+  const example = JSON.parse(readFileSync(new URL('../config/categories.example.json', import.meta.url), 'utf8'));
+  const rule = (match) => ({ match, category: 'Other' });
+  const good = [
+    ...example.rules,
+    ...['bakery', 'a.b*c+d?e^f$g{2}h(i+)+j|k[l]\\m', 'café “de hoek” & co', 'x (y+) '.repeat(60)].map((text) => rule(escapeRegex(text))),
+    ...['bakery|corner shop', '\\bgym\\b|fitness|wizz air\\.com', 'y|'.repeat(150) + 'y'].map(rule),
+    { ...rule('app store'), amountCents: 199, direction: 'out' },
+  ];
+  const bad = [
+    ...['(', '[a', 'a**', '(?:foo|bar) shop', '(super|hyper)?markt', 'x{2}y+', 'a.*b', '\\d\\d', 'y'.repeat(5001), '(a+)+$', '(a*)*b', '((a+))+', '(?:a|b+){2,}', '((ab)+c)*', '(a?){25}a', '(?<n>\\d+)*x', '([a-z]+)+$'].map(rule),
+    rule(5), rule(null), { category: 'Other' }, null, 'bakery', ['bakery'],
+  ];
+  const mixed = good.flatMap((r, i) => (bad[i] !== undefined ? [bad[i], r] : [r]));
+  assert.equal(mixed.length, good.length + bad.length, 'every bad rule is in there');
+  const empty = mkdtempSync(join(tmpdir(), 'munto-restore-'));
+  const restore = async (rules) => {
+    await b.restoreBundle(await b.seal({ 'budget.db': readFileSync(home.DB_PATH), 'categories.json': Buffer.from(JSON.stringify({ ...example, rules })) }, PASS), PASS);
+    return JSON.parse(readFileSync(join(empty, 'categories.json'), 'utf8'));
+  };
+  const { compile } = await import('../src/categories.js');
+  useFolder(empty);
+  try {
+    const restored = await restore(mixed);
+    assert.deepEqual(restored.rules, good, 'the good ones, in their order');
+    assert.equal(compile(restored).rules.length, good.length);
+    assert.deepEqual((await restore('no list')).rules, []);
+  } finally { useHome(); }
+});
+
+test('a backup without the key keeps the setup this computer has in its keychain', async () => {
   const empty = mkdtempSync(join(tmpdir(), 'munto-restore-'));
   useFolder(empty);
   try {
@@ -164,7 +244,7 @@ test('a backup without the key keeps the one this computer has in its keychain',
     const settings = { enableBanking: { ...EB, country: 'NL' } };
     await b.restoreBundle(await b.seal({ 'budget.db': readFileSync(join(empty, 'budget.db')), 'settings.json': Buffer.from(JSON.stringify(settings)) }, PASS), PASS);
     const eb = enableBanking({});
-    assert.equal(eb.country, 'NL', 'the restored settings');
+    assert.equal(eb.country, 'BE', 'the settings from here');
     assert.ok(isConfigured(eb), 'and still the key');
     assert.equal(keyIdOf(enableBankingKey(eb)), keyIdOf(pem));
   } finally { useHome(); }

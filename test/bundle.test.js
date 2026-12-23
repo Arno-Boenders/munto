@@ -43,11 +43,11 @@ test('round trip: the database, pots, settings and bank key come back', async ()
   assert.ok(JSON.parse(files['categories.json']).categories.includes('Groceries'));
 });
 
-test('settings travel without what only works on this computer: no AI keys, no backup settings', async () => {
+test('settings travel without what stays on this computer: no AI settings or keys, no backup settings', async () => {
   const { files } = await b.openBundle(made, PASS);
   const s = JSON.parse(files['settings.json']);
   assert.equal(s.enableBanking.appId, 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee');
-  assert.deepEqual(s.ai, { provider: 'openai', models: { openai: 'gpt-x' } });
+  assert.equal(s.ai, undefined);
   assert.equal(s.backup, undefined);
   for (const gone of ['c2VhbGVk', 'fake-gemini-made-up', '0123456789abcdef', '/somewhere/only/here']) assert.ok(!files['settings.json'].includes(gone), gone);
 });
