@@ -6,32 +6,34 @@ import { useEffect, useId, useRef, useState } from 'react';
 import { cleanDesc, fmtDate, fmtIban, fmtShort, ruleWords, tidy } from '@/lib/format.js';
 import { api, useApp } from './app.jsx';
 import { CategoryChip, Converted, Dialog, Dot, Icon, Money, Spinner } from './ui.jsx';
-import { potName, t } from '@/lib/i18n.js';
+import { msg, potName, t } from '@/lib/i18n.js';
 
 // Puts one transaction in a pot by hand, or back in Unsorted (the rules apply to it again). It shows at once,
 // and goes back if saving fails. The toast offers a rule, so the merchant's next payments go there too.
-export function usePot(t) {
+export function usePot(tx) {
   const { toast, refresh } = useApp();
-  const [category, setCategory] = useState(t.category ?? '');
-  useEffect(() => setCategory(t.category ?? ''), [t.category]);
+  const [category, setCategory] = useState(tx.category ?? '');
+  useEffect(() => setCategory(tx.category ?? ''), [tx.category]);
 
   async function change(next) {
     const previous = category;
     setCategory(next);
+    const name = tidy(tx.merchant);
     try {
-      await api('/api/transactions/category', { method: 'POST', body: { ids: [t.id], category: next || null } });
+      await api('/api/transactions/category', { method: 'POST', body: { ids: [tx.id], category: next || null } });
       refresh();
-      if (!next) return toast('Back to unsorted; rules will apply again.');
-      toast(`Put in ${next}.`, {
-        label: `Always for ${tidy(t.merchant)}`,
+      if (!next) return toast(t('Back to Unsorted; your rules apply again'));
+      // No rule to offer when its name isn't in the payment as one piece of text: it would find nothing.
+      toast(t('Put in {pot}', { pot: potName(next) }), tx.ruleText ? {
+        label: t('Always for {name}', { name }),
         run: async () => {
           try {
-            await api('/api/rules', { method: 'POST', body: { match: t.merchant, category: next } });
-            toast(`Rule added: ${tidy(t.merchant)} → ${next}`);
+            await api('/api/rules', { method: 'POST', body: { match: tx.ruleText, category: next } });
+            toast(t('Rule added: {name} → {pot}', { name, pot: potName(next) }));
             refresh();
           } catch (err) { toast(err.message); }
         },
-      });
+      } : undefined);
     } catch (err) {
       setCategory(previous);
       toast(err.message);
@@ -62,7 +64,7 @@ export function TransactionPanel({ ids, group = null, name = '', start = null, s
   useEffect(() => {
     let alive = true;
     api('/api/transactions/details', { method: 'POST', body: { ids: wanted } })
-      .then(({ transactions }) => { if (alive) { setData(Object.fromEntries(transactions.map((t) => [t.id, t]))); setError(null); } })
+      .then(({ transactions }) => { if (alive) { setData(Object.fromEntries(transactions.map((x) => [x.id, x]))); setError(null); } })
       .catch((err) => { if (alive) setError(err.message); });
     return () => { alive = false; };
   }, [key, stamp]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -79,14 +81,14 @@ export function TransactionPanel({ ids, group = null, name = '', start = null, s
   const tx = view ? data?.[view] : null;
   const list = ids.map((x) => data?.[x]).filter(Boolean);
   const bar = view && listed && group
-    ? <button className="btn btn-ghost btn-sm detail-back" type="button" onClick={back}><Icon name="left" />Back</button>
+    ? <button className="btn btn-ghost btn-sm detail-back" type="button" onClick={back}><Icon name="left" />{t('Back')}</button>
     : null;
-  const waiting = error ? <p className="error-text" role="alert">{error}</p> : <p className="sub detail-wait"><Spinner />Loading…</p>;
+  const waiting = error ? <p className="error-text" role="alert">{error}</p> : <p className="sub detail-wait"><Spinner />{t('Loading…')}</p>;
 
   return (
     <Dialog labelledBy={`${id}h`} className="detail-panel" bar={bar} dismiss fallback={fallback} onClose={onClose}>
       <div className="detail-body" ref={body}>
-        {view ? (tx ? <Details t={tx} labelId={`${id}h`} /> : data ? <p className="sub" id={`${id}h`}>This transaction is gone.</p> : waiting) : (
+        {view ? (tx ? <Details tx={tx} labelId={`${id}h`} /> : data ? <p className="sub" id={`${id}h`}>{t('This transaction is gone.')}</p> : waiting) : (
           <>
             <header className="detail-head">
               <h2 id={`${id}h`}>{name}</h2>
@@ -95,7 +97,7 @@ export function TransactionPanel({ ids, group = null, name = '', start = null, s
                   <Money cents={group.totalCents} sign className={`detail-amt${group.totalCents > 0 ? ' is-in' : ''}`} />
                   <p className="sub">{t('{n} transaction|{n} transactions', { n: group.count })}</p>
                 </>
-              ) : <p className="sub">All sorted.</p>}
+              ) : <p className="sub">{t('All sorted.')}</p>}
             </header>
             {group ? (data ? (
               <ul className="detail-list">
@@ -118,60 +120,60 @@ export function TransactionPanel({ ids, group = null, name = '', start = null, s
 }
 
 const STATUS = {
-  BOOK: ['Booked', null],
-  PDNG: ['Pending', 'Your bank hasn’t booked it yet, so it can still change.'],
-  RJCT: ['Reversed', 'PayPal reversed it; the refund is its own line.'],
+  BOOK: [msg('Booked'), null],
+  PDNG: [msg('Pending'), msg('Your bank hasn’t booked it yet, so it can still change.')],
+  RJCT: [msg('Reversed'), msg('PayPal reversed it; the refund is its own line.')],
 };
-const SCHEDULED = ['Scheduled', 'A payment your bank will make later; it can still change.'];
+const SCHEDULED = [msg('Scheduled'), msg('A payment your bank will make later; it can still change.')];
 
 // What put it in its pot, in words.
-function sortedText(t) {
-  const by = t.sortedBy;
-  if (t.category_source === 'manual') return 'By you. Rules leave it where it is.';
-  if (t.category_source === 'mirror') return 'Counted in PayPal. This only moved the money to PayPal: it counts once, as the PayPal payment with the real merchant.';
-  if (t.category_source !== 'rule') return null; // unsorted: the pot says so
-  if (by?.transfer) return 'Your own account. Money between your own accounts isn’t spending.';
-  if (by?.recurring) return `By the recurring cost ${by.recurring}`;
-  if (by?.rule) return `By the rule “${ruleWords(by.rule).map((w) => w.text).join(' or ')}”`;
-  return 'By a rule';
+function sortedText(tx) {
+  const by = tx.sortedBy;
+  if (tx.category_source === 'manual') return t('By you. Rules leave it where it is.');
+  if (tx.category_source === 'mirror') return t('Counted in PayPal. This only moved the money to PayPal: it counts once, as the PayPal payment with the real merchant.');
+  if (tx.category_source !== 'rule') return null; // unsorted: the pot says so
+  if (by?.transfer) return t('Your own account. Money between your own accounts isn’t spending.');
+  if (by?.recurring) return t('By the recurring cost {name}', { name: by.recurring });
+  if (by?.rule) return t('By the rule “{rule}”', { rule: ruleWords(by.rule).map((w) => w.text).join(` ${t('or')} `) });
+  return t('By a rule');
 }
 
 const Field = ({ label, children }) => (children ? <div><dt>{label}</dt><dd>{children}</dd></div> : null);
 
-function Details({ t, labelId }) {
-  const who = tidy(t.counterparty) || tidy(t.merchant);
-  const [status, explain] = STATUS[t.status] ?? SCHEDULED; // as on the row: anything not booked, pending or reversed
+function Details({ tx, labelId }) {
+  const who = tidy(tx.counterparty) || tidy(tx.merchant);
+  const [status, explain] = STATUS[tx.status] ?? SCHEDULED; // as on the row: anything not booked, pending or reversed
   return (
     <>
       <header className="detail-head">
         <h2 id={labelId}>{who}</h2>
-        <Money cents={t.amount_cents} currency={t.currency} sign className={`detail-amt${t.amount_cents > 0 ? ' is-in' : ''}`} />
-        <Converted t={t} />
-        {t.one_off ? <p className="detail-note"><b>One-off.</b> Left out of averages and paydays.</p> : null}
+        <Money cents={tx.amount_cents} currency={tx.currency} sign className={`detail-amt${tx.amount_cents > 0 ? ' is-in' : ''}`} />
+        <Converted t={tx} />
+        {tx.one_off ? <p className="detail-note"><b>{t('One-off.')}</b>{` ${t('Left out of averages and paydays.')}`}</p> : null}
       </header>
       <dl className="detail-fields">
-        <Field label="Description">{t.description}</Field>
-        <Field label="Their IBAN">{t.counterparty_iban ? fmtIban(t.counterparty_iban) : null}</Field>
-        <Field label="Your account">
-          {t.account_name || t.account_iban ? <>{t.account_name}{t.account_iban ? <span className="sub">{fmtIban(t.account_iban)}</span> : null}</> : null}
+        <Field label={t('Description')}>{tx.description}</Field>
+        <Field label={t('Their IBAN')}>{tx.counterparty_iban ? fmtIban(tx.counterparty_iban) : null}</Field>
+        <Field label={t('Your account')}>
+          {tx.account_name || tx.account_iban ? <>{tx.account_name}{tx.account_iban ? <span className="sub">{fmtIban(tx.account_iban)}</span> : null}</> : null}
         </Field>
-        <Field label="Booking date">{fmtDate(day(t.booking_date))}</Field>
-        <Field label="Value date">{t.value_date && day(t.value_date) !== day(t.booking_date) ? fmtDate(day(t.value_date)) : null}</Field>
-        <Field label="Status"><>{status}{explain ? <span className="sub">{explain}</span> : null}</></Field>
-        <Field label="Pot">
-          {t.category_source === 'mirror'
-            ? <span className="detail-pot"><Dot category={t.category} />{potName(t.category)}</span>
-            : <DetailPot key={t.id} t={t} name={who} />}
+        <Field label={t('Booking date')}>{fmtDate(day(tx.booking_date))}</Field>
+        <Field label={t('Value date')}>{tx.value_date && day(tx.value_date) !== day(tx.booking_date) ? fmtDate(day(tx.value_date)) : null}</Field>
+        <Field label={t('Status')}><>{t(status)}{explain ? <span className="sub">{t(explain)}</span> : null}</></Field>
+        <Field label={t('Pot')}>
+          {tx.category_source === 'mirror'
+            ? <span className="detail-pot"><Dot category={tx.category} />{potName(tx.category)}</span>
+            : <DetailPot key={tx.id} tx={tx} name={who} />}
         </Field>
-        <Field label="Sorted">{sortedText(t)}</Field>
+        <Field label={t('Sorted')}>{sortedText(tx)}</Field>
       </dl>
     </>
   );
 }
 
-function DetailPot({ t, name }) {
-  const [category, change] = usePot(t);
-  return <PotPick className="detail-pick" label={`Pot for ${name}`} value={category} onChange={change} wide />;
+function DetailPot({ tx, name }) {
+  const [category, change] = usePot(tx);
+  return <PotPick className="detail-pick" label={t('Pot for {name}', { name })} value={category} onChange={change} wide />;
 }
 
 // A pot picker that saves (`onChange`) for one transaction: in its panel, and on its row on Transactions. A
@@ -195,7 +197,7 @@ export function PotPick({ className, label, value, onChange, wide = false }) {
         if (e.key !== 'Tab') keyed.current = true;
       }}>
       <CategoryChip label={label} value={draft ?? value} onChange={pick} wide={wide} />
-      {draft != null ? <button className={`btn btn-ink${wide ? '' : ' btn-sm'}`} type="button" onClick={save}><Icon name="check" />Save</button> : null}
+      {draft != null ? <button className={`btn btn-ink${wide ? '' : ' btn-sm'}`} type="button" onClick={save}><Icon name="check" />{t('Save')}</button> : null}
     </div>
   );
 }

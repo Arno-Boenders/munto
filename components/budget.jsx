@@ -2,11 +2,12 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link } from './navigation.jsx';
 import { look } from '@/lib/look.js';
-import { amountText, currencySign, fmtMoney, fmtMonth, fmtWhole, parseAmount, txLink } from '@/lib/format.js';
+import { amountText, currencySign, fmtMoney, fmtMonth, fmtPerDay, fmtShort, fmtWhole, parseAmount, txLink } from '@/lib/format.js';
 import { api, tipHandlers, useApp } from './app.jsx';
 import { Icon, Jar, Money, PotJar, SaveBar, Swatch, useWidth } from './ui.jsx';
 import { Skel } from './loading.jsx';
 import { fitToRule } from '@/lib/budget.js';
+import { daySpend } from '@/lib/spendable.js';
 import { Funds } from './funds.jsx';
 import { LookBack } from './lookback.jsx';
 import { potName, t } from '@/lib/i18n.js';
@@ -169,7 +170,8 @@ function monthPace(current, daysLeft) {
 }
 
 function ThisMonth({ data, onEdit, budgetOf, onBudget }) {
-  const pace = monthPace(data.current, data.daysLeft);
+  const { room } = data; // null when no month is running
+  const pace = monthPace(data.current, room?.days);
   // A €0 budget only shows once something was spent in it.
   const budgeted = data.pots.filter((e) => e.budget > 0 || (e.budget != null && e.spentNow > 0));
   const bills = budgeted.filter((e) => e.kind === 'fixed');
@@ -191,19 +193,31 @@ function ThisMonth({ data, onEdit, budgetOf, onBudget }) {
   const total = spending.reduce((t, e) => t + budgetOf(e), 0);
   const spent = spending.reduce((t, e) => t + e.spentNow, 0);
   const left = total - spent;
-  const perDay = left > 0 && data.daysLeft > 0 ? left / data.daysLeft : null;
+  // The same as on the Overview, with the budgets as you're changing them.
+  const { perDay, limit, budget } = room ? daySpend(room, data.pots.map((e) => (e.budget == null ? e : { ...e, budget: budgetOf(e) }))) : {};
+  const { payday } = room?.next ?? {};
+  const aside = budget && left > 0 ? Math.min(left, budget.bills + budget.funds) : 0;
+  // Why the amount per day isn't simply what's left over the days: one line, the one that matters most.
+  const note = room?.known && room.free < 0
+    ? <Link href="/">{payday ? t('{amount} short until payday', { amount: fmtMoney(-room.free) }) : t('{amount} short this month', { amount: fmtMoney(-room.free) })}</Link>
+    : room?.known && (limit === 'free' || room.free === 0)
+      ? <Link href="/">{payday ? t('Only {amount} is free until payday', { amount: fmtMoney(room.free) }) : t('Only {amount} is free this month', { amount: fmtMoney(room.free) })}</Link>
+      : aside > 0 ? !budget.funds ? t('{amount} of it is for bills still due', { amount: fmtMoney(aside) })
+        : !budget.bills ? t('{amount} of it stays in your funds', { amount: fmtMoney(aside) })
+        : t('{amount} of it is for bills still due and your funds', { amount: fmtMoney(aside) }) : null;
   return (
     <>
-      <section className="month-hero" aria-labelledby="left-h">
-        <p className="month-hero-label" id="left-h">{left >= 0 ? 'Left to spend' : 'Over budget'}</p>
+      {spending.length ? <section className="month-hero" aria-labelledby="left-h">
+        <p className="month-hero-label" id="left-h">{left >= 0 ? t('Left to spend') : t('Over budget')}</p>
         <p className={`month-hero-num${left < 0 ? ' is-over' : ''}`}><Money cents={Math.abs(left)} /></p>
         <p className="month-hero-sub">
-          {`${whole(spent)} of ${whole(total)} spent`}
-          {data.daysLeft != null ? ` · ${t('{n} day|{n} days', { n: data.daysLeft })} to go` : ''}
-          {perDay ? ` · about ${whole(perDay)} a day` : ''}
+          {t('{spent} of {total} spent', { spent: whole(spent), total: whole(total) })}
+          {room ? ` · ${payday && room.overdue ? t('Payday was expected around {date}', { date: fmtShort(room.next.date) }) : t('{n} day to go|{n} days to go', { n: room.days })}` : ''}
+          {perDay ? ` · ${t('about {amount} a day', { amount: fmtPerDay(perDay) })}` : ''}
         </p>
+        {note ? <p className="month-hero-note">{note}</p> : null}
         <Progress spent={spent} budget={total} pace={pace} big />
-      </section>
+      </section> : null}
 
       {spending.length ? (
         <section className="track" aria-labelledby="track-spend-h">
@@ -235,7 +249,7 @@ function Progress({ spent, budget, pace, big = false }) {
   return (
     <div className={`progress${big ? ' is-big' : ''}${share > 1 ? ' is-over' : ''}`} aria-hidden="true">
       <span className="progress-fill" style={{ width: `${Math.min(100, share * 100)}%` }} />
-      {pace != null ? <i className="progress-today" style={{ left: `${pace * 100}%` }}>{big ? <span>today</span> : null}</i> : null}
+      {pace != null ? <i className="progress-today" style={{ left: `${pace * 100}%` }}>{big ? <span>{t('today')}</span> : null}</i> : null}
     </div>
   );
 }
@@ -282,15 +296,15 @@ function TrackRow({ e, budget, fund, onBudget }) {
   );
 }
 
-// A fixed cost is either paid this month or still to come.
+// A fixed cost is paid this month, partly paid, or still to come.
 function BillRow({ e }) {
   const l = look(e.category);
   const paid = e.spentNow >= e.budget * 0.9;
   return (
     <li className="bill-row">
       <Link className="track-name" href={txLink({ category: e.category })}><Swatch category={e.category} size="sm" /><span>{l.label}</span></Link>
-      <span className="track-amounts"><Money cents={paid ? e.spentNow : e.budget} /></span>
-      <span className={`bill-state${paid ? ' is-paid' : ''}`}>{paid ? <><Icon name="check" />Paid</> : 'Still to come'}</span>
+      <span className="track-amounts">{!paid && e.spentNow > 0 ? <>{whole(e.spentNow)}<span>{` of ${whole(e.budget)}`}</span></> : <Money cents={paid ? e.spentNow : e.budget} />}</span>
+      <span className={`bill-state${paid ? ' is-paid' : ''}`}>{paid ? <><Icon name="check" />Paid</> : e.spentNow > 0 ? `${whole(e.budget - e.spentNow)} to come` : 'Still to come'}</span>
     </li>
   );
 }

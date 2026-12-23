@@ -10,7 +10,8 @@
 //   want          your biggest wants, when wants are over their share of income
 // Each finding has a yearly figure: what it costs, or what a realistic change would save.
 import { db } from './db.js';
-import { merchantKey } from './categories.js';
+import { merchantKey, storedKey } from './categories.js';
+import { nextCharge } from '../lib/dates.js';
 
 const DAY = 86_400_000;
 const dayNum = (iso) => Date.parse(iso + 'T00:00:00Z') / DAY;
@@ -64,17 +65,22 @@ export function findInsights({ today, periods, transferCategory, isIncome, group
     const steady = amounts.slice(0, -1).filter((a) => Math.abs(a - before) <= Math.max(50, before * 0.03)).length / (amounts.length - 1);
     if (steady < 0.75) return false; // fuel, groceries and the like vary too much to be a subscription
     if (last > before * 1.5 || last < before / 1.5) return false; // something else to the same payer, not a new price
-    if (amounts.at(-1) < (extra.byAmount ? 200 : 300) || /eating|groceries|transport|food|restaurant/i.test(list.at(-1).category)) return true; // a regular coffee isn't a subscription
+    if (amounts.at(-1) < (extra.byAmount ? 200 : 300) || /eating|groceries|transport|food|restaurant|cash/i.test(list.at(-1).category)) return true; // a regular coffee or cash withdrawal isn't a subscription
     const lastDate = list.at(-1).booking_date;
     if (now - dayNum(lastDate) > gap * 1.6) return true; // stopped already
     const perYear = monthly ? 12 : 1;
-    const id = extra.byAmount ? `${key}:${amounts.at(0)}` : key;
+    const idFor = (name) => (extra.byAmount ? `${name}:${amounts.at(0)}` : name);
+    const id = idFor(key);
+    // The id under the name it had before names kept their digits: what you decided then still counts.
+    const oldId = idFor(storedKey(list.at(-1)));
+    const old = (kind, rest = '') => (oldId === id ? {} : { oldId: `${kind}:${oldId}${rest}` });
     const base = { key, category: list.at(-1).category, interval: monthly ? 'month' : 'year', amountCents: last, count: list.length, firstDate: list[0].booking_date, lastDate, ...extra };
+    base.nextDate = nextCharge(list.map((t) => t.booking_date).reverse(), base.interval, extra.day ?? null);
     if (extra.byAmount && monthly) base.day = extra.day;
-    add({ id: `subscription:${id}`, kind: 'subscription', ...base, yearlyCents: last * perYear });
+    add({ id: `subscription:${id}`, ...old('subscription'), kind: 'subscription', ...base, yearlyCents: last * perYear });
     if (last > before * 1.05 && last - before >= 50) {
       const from = list.findLast((t) => -t.amount_cents <= before * 1.02);
-      add({ id: `price:${id}:${last}`, kind: 'price', ...base, fromCents: Math.round(before), since: list.find((t, i) => i > list.indexOf(from) && -t.amount_cents === last)?.booking_date ?? lastDate, yearlyCents: Math.round((last - before) * perYear) });
+      add({ id: `price:${id}:${last}`, ...old('price', `:${last}`), kind: 'price', ...base, fromCents: Math.round(before), since: list.find((t, i) => i > list.indexOf(from) && -t.amount_cents === last)?.booking_date ?? lastDate, yearlyCents: Math.round((last - before) * perYear) });
     }
     return true;
   };
@@ -136,7 +142,8 @@ export function findInsights({ today, periods, transferCategory, isIncome, group
     const avg = total / recent.length;
     if (avg >= 2000) continue;
     const perMonth = Math.round(total / 3);
-    add({ id: `frequent:${key}`, kind: 'frequent', key, category: recent.at(-1).category, count: recent.length, averageCents: Math.round(avg), monthlyCents: perMonth, yearlyCents: Math.round(perMonth * 12 / 2) });
+    const oldKey = storedKey(recent.at(-1));
+    add({ id: `frequent:${key}`, ...(oldKey === key ? {} : { oldId: `frequent:${oldKey}` }), kind: 'frequent', key, category: recent.at(-1).category, count: recent.length, averageCents: Math.round(avg), monthlyCents: perMonth, yearlyCents: Math.round(perMonth * 12 / 2) });
   }
 
   // Possible double charges in the last 60 days.

@@ -5,7 +5,7 @@ import { cleanDesc, fmtIban, fmtMoney, signed, tidy } from '@/lib/format.js';
 import { currencyUnit } from '@/lib/money.js';
 import { api, useApp } from './app.jsx';
 import { TransactionPanel, shortDate } from './details.jsx';
-import { CategoryChip, Icon, Jar, Money, useKey } from './ui.jsx';
+import { CategoryChip, Icon, Jar, Money, rich, useKey } from './ui.jsx';
 import { Skel, SkelBlock } from './loading.jsx';
 import { potName, t } from '@/lib/i18n.js';
 
@@ -63,11 +63,13 @@ export function Review({ groups }) {
   const head = (
     <div className="page-head">
       <div>
-        <h1>Unsorted</h1>
+        <h1>{t('Unsorted')}</h1>
         <p className="sub" style={{ marginTop: 4 }}>
-          {groups.length ? `${t('{n} transaction|{n} transactions', { n: remaining })} from ${t('{n} merchant|{n} merchants', { n: groups.length })}` : 'Nothing left to sort'}
+          {groups.length ? t('{transactions} from {merchants}', {
+            transactions: t('{n} transaction|{n} transactions', { n: remaining }), merchants: t('{n} merchant|{n} merchants', { n: groups.length }),
+          }) : t('Nothing left to sort')}
         </p>
-        {groups.length ? <p className="sub keys-hint"><kbd>j</kbd> <kbd>k</kbd> move between merchants, <kbd>Enter</kbd> saves the pot you picked</p> : null}
+        {groups.length ? <p className="sub keys-hint">{rich(t('{j} {k} move between merchants, {enter} saves the pot you picked', { j: <kbd>j</kbd>, k: <kbd>k</kbd>, enter: <kbd>Enter</kbd> }))}</p> : null}
       </div>
     </div>
   );
@@ -76,7 +78,7 @@ export function Review({ groups }) {
     return (
       <div>
         {head}
-        <div className="empty"><Jar fill={1} className="jar-empty" /><strong>{`Every ${currencyUnit(config.currency)} is in a pot`}</strong>New transactions are sorted by your rules when you sync. Anything new ends up here.</div>
+        <div className="empty"><Jar fill={1} className="jar-empty" /><strong>{t('Every {unit} is in a pot', { unit: currencyUnit(config.currency) })}</strong>{t('New transactions are sorted by your rules when you sync. Anything new ends up here.')}</div>
         {panel}
       </div>
     );
@@ -89,45 +91,51 @@ export function Review({ groups }) {
     const items = suggested.map((g) => ({ group: g, category: categoryOf(g) })).filter((i) => i.category && i.category !== '__new');
     try {
       const { rules } = await acceptGroups(items);
-      toast(`Sorted ${t('{n} merchant|{n} merchants', { n: items.length })} · ${t('{n} rule|{n} rules', { n: rules })} saved for next time`);
+      toast(`${t('Sorted {n} merchant|Sorted {n} merchants', { n: items.length })} · ${t('{n} rule saved for next time|{n} rules saved for next time', { n: rules })}`);
       refresh();
     } catch (err) { toast(err.message); }
     setBusy(false);
   }
 
+  const ai = config.aiName ?? t('AI');
+  const sentTo = config.aiSentTo ?? t('the AI you chose');
   let aiBar;
   if (!config.aiConfigured) {
-    aiBar = <><span className="ai-mark is-quiet"><Icon name="sparkle" /></span><div className="ai-text"><strong>Let an AI pre-sort these</strong><MissingAiHelp /></div></>;
+    aiBar = <><span className="ai-mark is-quiet"><Icon name="sparkle" /></span><div className="ai-text"><strong>{t('Let an AI pre-sort these')}</strong><MissingAiHelp /></div></>;
   } else if (aiLoading && waiting) {
     // Accept all waits, busy, where it will be once the suggestions are in.
     aiBar = (
       <><span className="ai-mark"><Icon name="sparkle" /></span>
-        <div className="ai-text"><strong>{`${config.aiName ?? 'AI'} is suggesting pots for ${t('{n} merchant|{n} merchants', { n: waiting })}…`}</strong>
-          <p>{`You can already sort them yourself. Only the names, ${config.aiSendsAmounts ? 'amounts ' : 'in or out '}and descriptions of these unsorted transactions are sent, to ${config.aiSentTo ?? 'the AI you chose'}.`}</p></div>
-        <button className="btn btn-need is-busy" type="button" disabled><Icon name="sparkle" />Suggesting…</button></>
+        <div className="ai-text"><strong>{t('{ai} is suggesting pots for {n} merchant…|{ai} is suggesting pots for {n} merchants…', { ai, n: waiting })}</strong>
+          <p>{config.aiSendsAmounts
+            ? t('You can already sort them yourself. Only the names, amounts and descriptions of these unsorted transactions are sent, to {to}.', { to: sentTo })
+            : t('You can already sort them yourself. Only the names, in or out and descriptions of these unsorted transactions are sent, to {to}.', { to: sentTo })}</p></div>
+        <button className="btn btn-need is-busy" type="button" disabled><Icon name="sparkle" />{t('Suggesting…')}</button></>
     );
   } else if (!config.aiAuto && !suggested.length) {
     aiBar = (
       <><span className="ai-mark"><Icon name="sparkle" /></span>
-        <div className="ai-text"><strong>{`Ask ${config.aiName ?? 'the AI'} to pre-sort ${t('{n} merchant|{n} merchants', { n: groups.length })}?`}</strong>
-          <p>{`It sees their names, ${config.aiSendsAmounts ? 'amounts ' : 'whether money went in or out '}and descriptions. Sent to ${config.aiSentTo ?? 'the AI you chose'}.`}</p></div>
-        <button className="btn btn-sm" type="button" onClick={() => loadSuggestions(groups, { force: true })}><Icon name="sparkle" />Ask</button></>
+        <div className="ai-text"><strong>{t('Ask {ai} to pre-sort {n} merchant?|Ask {ai} to pre-sort {n} merchants?', { ai, n: groups.length })}</strong>
+          <p>{config.aiSendsAmounts
+            ? t('It sees their names, amounts and descriptions. Sent to {to}.', { to: sentTo })
+            : t('It sees their names, whether money went in or out and descriptions. Sent to {to}.', { to: sentTo })}</p></div>
+        <button className="btn btn-sm" type="button" onClick={() => loadSuggestions(groups, { force: true })}><Icon name="sparkle" />{t('Ask')}</button></>
     );
   } else if (aiError) {
     aiBar = (
       <><span className="ai-mark"><Icon name="sparkle" /></span>
-        <div className="ai-text"><strong>AI suggestions aren’t available right now</strong><p>{aiError}</p></div>
-        <button className="btn btn-sm" type="button" onClick={() => loadSuggestions(groups, { force: true })}>Try again</button></>
+        <div className="ai-text"><strong>{t('AI suggestions aren’t available right now')}</strong><p>{aiError}</p></div>
+        <button className="btn btn-sm" type="button" onClick={() => loadSuggestions(groups, { force: true })}>{t('Try again')}</button></>
     );
   } else {
     aiBar = (
       <><span className="ai-mark"><Icon name="sparkle" /></span>
         <div className="ai-text">
-          <strong>{`${config.aiName ?? 'AI'} suggested a pot for ${suggested.length} of ${visible.length} merchants`}</strong>
-          <p>Check the ones that look off, then accept. Each one becomes a rule, so next month sorts itself.</p>
+          <strong>{t('{ai} suggested a pot for {count} of {n} merchant|{ai} suggested a pot for {count} of {n} merchants', { ai, count: suggested.length, n: visible.length })}</strong>
+          <p>{t('Check the ones that look off, then accept. Each one becomes a rule, so next month sorts itself.')}</p>
         </div>
         <button className={`btn btn-need${busy ? ' is-busy' : ''}`} type="button" disabled={!suggested.length || busy} onClick={acceptAll}>
-          <Icon name="check" />{suggested.length ? `Accept all ${suggested.length}` : 'No suggestions'}
+          <Icon name="check" />{suggested.length ? t('Accept all {n}', { n: suggested.length }) : t('No suggestions')}
         </button></>
     );
   }
@@ -135,7 +143,7 @@ export function Review({ groups }) {
   return (
     <div>
       {head}
-      <div className="ai-bar" role="region" aria-label="AI suggestions" aria-busy={(aiLoading && waiting > 0) || undefined}>{aiBar}</div>
+      <div className="ai-bar" role="region" aria-label={t('AI suggestions')} aria-busy={(aiLoading && waiting > 0) || undefined}>{aiBar}</div>
       <div className="sort-list" ref={list}>
         {visible.slice(0, limit).map((g, i) => (
           <SortCard key={g.key} group={g} category={categoryOf(g)}
@@ -148,10 +156,10 @@ export function Review({ groups }) {
         <p className="sub sort-more">
           {visible.length > limit ? (
             <button className="btn btn-sm" type="button" onClick={() => setLimit((n) => n + PAGE)}>
-              {`Show ${Math.min(PAGE, visible.length - limit)} more`}
+              {t('Show {n} more', { n: Math.min(PAGE, visible.length - limit) })}
             </button>
           ) : null}
-          {skipped.size ? `${skipped.size} skipped for now` : null}
+          {skipped.size ? t('{n} skipped for now', { n: skipped.size }) : null}
         </p>
       ) : null}
       {panel}
@@ -161,8 +169,7 @@ export function Review({ groups }) {
 
 const MissingAiHelp = () => (
   <p>
-    An AI can suggest a pot for every merchant; you approve. Choose one under <Link href="/settings">Settings</Link>:
-    Claude Code on your Claude subscription, the Claude API, OpenAI, Gemini, or a model on this computer through Ollama.
+    {rich(t('An AI can suggest a pot for every merchant; you approve. Choose one under {settings}, or keep sorting them yourself.', { settings: <Link href="/settings">{t('Settings')}</Link> }))}
   </p>
 );
 
@@ -174,8 +181,9 @@ function SortCard({ group, category, onPick, onGone, setDone, onOpen }) {
   const { transferCategory } = config;
   const suggestion = suggestions[group.key];
   const incoming = group.totalCents > 0;
-  const [always, setAlways] = useState(true);
-  const [match, setMatch] = useState(group.key.toLowerCase());
+  // No text that's in all of them: then there's no rule to make, unless you type one.
+  const [always, setAlways] = useState(group.match != null);
+  const [match, setMatch] = useState(group.match ?? '');
   const [editing, setEditing] = useState(false);
   const [own, setOwn] = useState(true);
   const [error, setError] = useState(null);
@@ -196,14 +204,15 @@ function SortCard({ group, category, onPick, onGone, setDone, onOpen }) {
   }
 
   async function save(pot = category) {
-    if (!pot) { setError('Choose a pot first.'); return; }
+    if (!pot) { setError(t('Choose a pot first')); return; }
     const mode = asksFirst(pot) && own ? 'own' : always ? 'rule' : 'manual';
     setSaving(true);
     try {
       const { mode: done, undo } = await api('/api/review', { method: 'POST', body: { ids: group.ids, category: pot, mode, match, orManual: true } });
       leave(() => { setDone(true); refresh(); });
-      toast(done === 'rule' ? `“${match}” goes in ${potName(pot)} from now on` : done === 'own' ? `${name} saved as your own account` : `${name} put in ${potName(pot)}`, {
-        label: 'Undo',
+      toast(done === 'rule' ? t('“{text}” goes in {pot} from now on', { text: match, pot: potName(pot) })
+        : done === 'own' ? t('{name} saved as your own account', { name }) : t('{name} put in {pot}', { name, pot: potName(pot) }), {
+        label: t('Undo'),
         run: async () => {
           try {
             await api('/api/review/undo', { method: 'POST', body: undo });
@@ -237,7 +246,7 @@ function SortCard({ group, category, onPick, onGone, setDone, onOpen }) {
 
   function skipIt() {
     leave(() => skip(group.key));
-    toast(`Skipped ${name}`, { label: 'Undo', run: () => unskip(group.key) });
+    toast(t('Skipped {name}', { name }), { label: t('Undo'), run: () => unskip(group.key) });
   }
 
   const showSave = isTransfer || (category && (suggestion || keyed.current));
@@ -250,7 +259,7 @@ function SortCard({ group, category, onPick, onGone, setDone, onOpen }) {
           <button className="sort-who" type="button" aria-haspopup="dialog" onClick={() => onOpen(null)}>{name}</button>
           <div className="sort-meta">
             {t('{n} transaction|{n} transactions', { n: group.count })}{' · '}
-            <span className={incoming ? 'is-in' : ''}>{incoming ? `${signed(group.totalCents)} came in` : `${fmtMoney(-group.totalCents)} out`}</span>
+            <span className={incoming ? 'is-in' : ''}>{incoming ? t('{amount} came in', { amount: signed(group.totalCents) }) : t('{amount} out', { amount: fmtMoney(-group.totalCents) })}</span>
           </div>
           <ul className="sort-examples">
             {group.examples.map((e) => (
@@ -265,35 +274,35 @@ function SortCard({ group, category, onPick, onGone, setDone, onOpen }) {
         </div>
         <div className="sort-side">
           <div className="sort-pick" {...fromPicker}>
-            <CategoryChip label={`Pot for ${name}`} includeNone={false} wide placeholder="Choose pot…" value={category} onChange={pick} />
+            <CategoryChip label={t('Pot for {name}', { name })} includeNone={false} wide placeholder={t('Choose pot…')} value={category} onChange={pick} />
             {showSave ? (
               <button className={`btn btn-ink${saving ? ' is-busy' : ''}`} type="button" disabled={saving} onClick={() => save()}>
-                <Icon name="check" />{isTransfer || !suggestion || category !== suggestion.category ? 'Save' : 'Accept'}
+                <Icon name="check" />{isTransfer || !suggestion || category !== suggestion.category ? t('Save') : t('Accept')}
               </button>
             ) : looking ? <SkelBlock w="100px" h="36px" round /> : null}
-            <button className="btn btn-ghost" type="button" onClick={skipIt}>Skip</button>
+            <button className="btn btn-ghost" type="button" onClick={skipIt}>{t('Skip')}</button>
           </div>
           {suggestion ? (
-            <div className="sort-reason"><span className="ai-mark"><Icon name="sparkle" />Suggested</span>{' · '}{suggestion.reason || potName(suggestion.category)}</div>
+            <div className="sort-reason"><span className="ai-mark"><Icon name="sparkle" />{t('Suggested')}</span>{' · '}{suggestion.reason || potName(suggestion.category)}</div>
           ) : looking ? (
-            <div className="sort-reason is-waiting"><span className="visually-hidden">Looking for a pot…</span><Skel w="16em" /></div>
+            <div className="sort-reason is-waiting"><span className="visually-hidden">{t('Looking for a pot…')}</span><Skel w="16em" /></div>
           ) : null}
-          {incoming ? <div className="hint">Paid back? Pick the pot it was for.</div> : null}
+          {incoming ? <div className="hint">{t('Paid back? Pick the pot it was for.')}</div> : null}
           {isTransfer ? (
             <label className="check sort-own">
               <input type="checkbox" checked={own} onChange={(e) => setOwn(e.target.checked)} />
-              {group.ibans.length === 1 ? `${fmtIban(group.ibans[0])} is my own account` : `These ${group.ibans.length} IBANs are my own accounts`}
+              {t('{iban} is my own account|These {n} IBANs are my own accounts', { n: group.ibans.length, iban: fmtIban(group.ibans[0]) })}
             </label>
           ) : null}
           {isOwn ? null : editing ? (
             <div className="sort-options">
-              <label className="check"><input type="checkbox" checked={always} onChange={(e) => setAlways(e.target.checked)} />Always sort</label>
-              <input type="text" className="match" value={match} disabled={!always} aria-label="Text the rule matches" onChange={(e) => setMatch(e.target.value)} />
+              <label className="check"><input type="checkbox" checked={always} onChange={(e) => setAlways(e.target.checked)} />{t('Always sort')}</label>
+              <input type="text" className="match" value={match} disabled={!always} aria-label={t('Text the rule matches')} onChange={(e) => setMatch(e.target.value)} />
             </div>
           ) : (
             <div className="sort-rule">
-              {always ? <>Next time, <q>{match}</q> sorts itself</> : 'Only these ones'}
-              <span className="nowrap">{' · '}<button className="link-btn" type="button" onClick={() => setEditing(true)}>Change</button></span>
+              {always ? rich(t('Next time, {text} sorts itself', { text: <q>{match}</q> })) : t('Only these ones')}
+              <span className="nowrap">{' · '}<button className="link-btn" type="button" onClick={() => setEditing(true)}>{t('Change')}</button></span>
             </div>
           )}
           {error ? <div className="error-text" role="alert">{error}</div> : null}

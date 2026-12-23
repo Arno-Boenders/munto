@@ -46,6 +46,7 @@ export function Accounts({ accounts, connect = false, importing: startImport = f
                   <p className="sub account-converted">{a.balance_home_cents == null ? 'No exchange rate for it yet' : <>{'≈ '}<Money cents={a.balance_home_cents} />{' at the latest ECB rate'}</>}</p>
                 ) : null}
                 {a.uncounted.length ? <Uncounted list={a.uncounted} /> : null}
+                {a.saves ? <p className="sub account-saves">{t('Money you move here counts as Saved')}</p> : null}
                 {isCsv(a) ? (
                   <CsvAccount a={a} onImport={() => { setLinking(null); setImporting({ preset: { name: tidy(a.name) || a.bank, bank: a.bank } }); }} />
                 ) : (

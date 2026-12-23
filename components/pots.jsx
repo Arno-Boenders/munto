@@ -4,7 +4,7 @@
 // Overview's "+ New pot" use the row, the form and the summary of several switches from here.
 import { useEffect, useId, useState } from 'react';
 import { POT_COLORS, POT_ICONS, defaultLook, look } from '@/lib/look.js';
-import { fmtMoney, fmtShort, ruleWords, tidy } from '@/lib/format.js';
+import { fmtMoney, fmtShort, isRuleText, ruleWords, tidy } from '@/lib/format.js';
 import { msg, potName, t } from '@/lib/i18n.js';
 import { api, useApp } from './app.jsx';
 import { Dialog, Icon, Money, Segmented, Spinner, rich } from './ui.jsx';
@@ -137,7 +137,7 @@ export function PotForm({ pot, names, note, onClose, onSaved, onDelete, onCreate
   const [saving, setSaving] = useState(false);
 
   const draftText = draft.trim();
-  const rules = [...added, ...(draftText.length >= 3 && !added.some((r) => r.toLowerCase() === draftText.toLowerCase()) ? [draftText] : [])];
+  const rules = [...added, ...(isRuleText(draftText) && !added.some((r) => r.toLowerCase() === draftText.toLowerCase()) ? [draftText] : [])];
   // The preview: after a short pause in typing; Save waits for it, so its numbers are what you save.
   const key = JSON.stringify([rules, removed]);
   const wanted = editing || rules.length > 0;
@@ -161,7 +161,7 @@ export function PotForm({ pot, names, note, onClose, onSaved, onDelete, onCreate
   const moves = seen ? (editing ? seen.moves : seen.entering) : 0;
 
   function addRule() {
-    if (draftText.length < 3) { setError(t('A rule needs at least {n} characters', { n: 3 })); return; }
+    if (!isRuleText(draftText)) { setError(t('A rule needs at least {n} characters', { n: 3 })); return; }
     if (!added.some((r) => r.toLowerCase() === draftText.toLowerCase())) setAdded((a) => [draftText, ...a]);
     setDraft('');
     setError(null);
@@ -223,7 +223,7 @@ export function PotForm({ pot, names, note, onClose, onSaved, onDelete, onCreate
               onChange={(e) => setDraft(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); addRule(); } }} />
             <button className="btn" type="button" onClick={addRule} disabled={!draftText}>{t('Add')}</button>
           </div>
-          {draftText.length >= 3 && !added.some((r) => r.toLowerCase() === draftText.toLowerCase()) ? (
+          {isRuleText(draftText) && !added.some((r) => r.toLowerCase() === draftText.toLowerCase()) ? (
             <p className="pot-note pot-draft" aria-live="polite">
               {seen ? <><b>{draftText}</b>{` ${matchesText(seen.rules.at(-1))}. ${t('Press Add or Enter to keep it.')}`}</> : <><Spinner />{` ${t('Looking…')}`}</>}
             </p>

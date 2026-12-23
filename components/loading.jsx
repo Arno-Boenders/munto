@@ -97,20 +97,30 @@ function OverviewSkeleton() {
   return (
     <div>
       <div className="page-head">
-        <div className="page-head-left"><h1>Overview</h1><Stepper /><span className="sub"><Skel w="9em" /></span></div>
+        <div className="page-head-left"><h1>{t('Overview')}</h1><Stepper /><span className="sub"><Skel w="9em" /></span></div>
         <div className="sync-row"><span className="sub"><Skel w="7em" /></span><Button w="104px" small /></div>
       </div>
       <div className="overview">
-        <section className="ledger">
-          <div className="equation">
-            {term('Income')}<span className="eq-op">−</span>{term('Spent')}<span className="eq-op">−</span>{term('Saved')}
-            <span className="eq-op eq-op-result">=</span>
-            <div className="eq-term eq-left"><span className="stamp">Left</span><span className="eq-value"><Skel w="4em" /></span><span className="eq-note" /></div>
-          </div>
-        </section>
+        <div className="balance">
+          <section className="ledger">
+            <div className="equation">
+              {term(t('Income'))}<span className="eq-op">−</span>{term(t('Spent'))}<span className="eq-op">−</span>{term(t('Saved'))}
+              <span className="eq-op eq-op-result">=</span>
+              <div className="eq-term eq-left"><span className="stamp">{t('Left')}</span><span className="eq-value"><Skel w="4em" /></span><span className="eq-note" /></div>
+            </div>
+          </section>
+          <section className="room">
+            <div className="room-main">
+              <h2 className="stamp">{t('Free until payday')}</h2>
+              <p className="room-figure"><span className="money"><Skel w="4em" /></span></p>
+              <p className="room-when"><Skel w="14em" /></p>
+            </div>
+            <div className="room-rest"><p className="room-none"><Skel w="12em" /></p></div>
+          </section>
+        </div>
         <section className="section">
           <div className="section-head">
-            <div className="section-head-left"><h2>Pots</h2></div>
+            <div className="section-head-left"><h2>{t('Pots')}</h2></div>
             <p className="sub"><Skel w="12em" /></p>
           </div>
           <div className="pots">
@@ -132,7 +142,7 @@ function OverviewSkeleton() {
 function TransactionsSkeleton() {
   return (
     <div>
-      <div className="page-head"><div className="page-head-left"><h1>Transactions</h1><Stepper /></div></div>
+      <div className="page-head"><div className="page-head-left"><h1>{t('Transactions')}</h1><Stepper /></div></div>
       <div className="toolbar">
         <span className="search"><SkelBlock w="280px" h="36px" round className="skel-search" /></span>
         <SkelBlock w="160px" h="36px" round /><SkelBlock w="150px" h="36px" round className="skel-segmented" />
@@ -224,10 +234,10 @@ function SubscriptionsSkeleton() {
   );
   return (
     <div>
-      <Head title="Recurring costs" action={<Button w="128px" />} />
-      <div className="subs-top">{tile('A month')}{tile('A year')}{tile('Before payday', 3)}</div>
+      <Head title={t('Recurring costs')} action={<Button w="128px" />} />
+      <div className="subs-top">{tile(t('A month'))}{tile(t('A year'))}{tile(t('Still due before payday'), 3)}</div>
       <section className="panel">
-        <div className="panel-head"><h2>Your recurring costs</h2></div>
+        <div className="panel-head"><h2>{t('Your recurring costs')}</h2></div>
         <ul className="subs-list">
           {times(5, (i) => (
             <li key={i} className="subs-row">
@@ -351,7 +361,7 @@ function ReviewSkeleton() {
     <div>
       <div className="page-head">
         <div>
-          <h1>Unsorted</h1>
+          <h1>{t('Unsorted')}</h1>
           <p className="sub" style={{ marginTop: 4 }}><Skel w="16em" /></p>
           <p className="sub keys-hint"><Skel w="22em" /></p>
         </div>

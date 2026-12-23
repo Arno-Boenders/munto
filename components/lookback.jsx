@@ -9,7 +9,7 @@ import { potName, t } from '@/lib/i18n.js';
 
 const whole = (cents) => fmtWhole(Math.round(cents / 100) * 100);
 const monthName = (m) => fmtMonth(m, 'long').split(' ')[0];
-const list = (items) => (items.length <= 1 ? items.join('') : `${items.slice(0, -1).join(', ')} and ${items.at(-1)}`);
+const list = (items) => (items.length <= 1 ? items.join('') : t('{list} and {last}', { list: items.slice(0, -1).join(', '), last: items.at(-1) }));
 
 // The look back at last month on the Budget page: per pot that went over, raise the budget or keep it
 // as a target; per pot that stayed well under, lower it. A gentle monthly review, then put it away.
@@ -130,18 +130,19 @@ export function LookBackPrompt({ lb }) {
   const name = monthName(lb.month);
   const over = lb.pots.filter((e) => e.status === 'over');
   const lower = lb.pots.filter((e) => e.status === 'slack' && e.suggestion != null && !e.decision);
+  const names = over.slice(0, 2).map((e) => look(e.category).label);
   const text = over.length
-    ? `${list([...over.slice(0, 2).map((e) => look(e.category).label), ...(over.length > 2 ? [`${over.length - 2} more`] : [])])} went over.`
-    : 'Every pot stayed within its budget.';
+    ? t('{pots} went over.', { pots: list(over.length > 2 ? [...names, t('{n} more', { n: over.length - 2 })] : names) })
+    : t('Every pot stayed within its budget.');
   return (
     <section className="panel lookback-prompt" aria-labelledby="lbp-h">
-      <div className="panel-head"><h2 id="lbp-h">{`${name} is over`}</h2>
+      <div className="panel-head"><h2 id="lbp-h">{t('{month} is over', { month: name })}</h2>
         <span className={`panel-total ${lb.totals.left < 0 ? 'is-over' : 'is-in'}`}><Money cents={lb.totals.left} sign /></span></div>
       <p className="lookback-prompt-text">
         {text}
-        {lower.length ? ` ${list(lower.map((e) => look(e.category).label))} could have a lower budget.` : ''}
+        {lower.length ? ` ${t('{pots} could have a lower budget.', { pots: list(lower.map((e) => look(e.category).label)) })}` : ''}
       </p>
-      <div className="panel-foot"><Link className="btn btn-sm btn-ink" href="/budget#lookback">{`Look back at ${name}`}</Link></div>
+      <div className="panel-foot"><Link className="btn btn-sm btn-ink" href="/budget#lookback">{t('Look back at {month}', { month: name })}</Link></div>
     </section>
   );
 }

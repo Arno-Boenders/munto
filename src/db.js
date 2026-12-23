@@ -20,6 +20,8 @@ export const db = (globalThis.__budgetDb ??= open());
 // Several processes can open it at once (the build's workers, a sync while the app runs): wait for a lock
 // instead of failing with "database is locked".
 db.exec('PRAGMA busy_timeout = 5000');
+// Lower case for searching: SQLite's own lower() only knows A to Z, so "CAFÉ" wouldn't be found as "café".
+db.function('munto_lower', { deterministic: true }, (text) => (text == null ? null : String(text).toLowerCase()));
 
 // The tables, brought up to date (see migrations.js).
 migrate(db);
