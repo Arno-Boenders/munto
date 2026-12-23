@@ -5,6 +5,8 @@ GitHub.
 
 ## Unreleased
 
+## 0.7.0 (2026-12-23)
+
 - What you can still spend. Under the month's totals, *Free until payday* takes off the recurring costs still
   due, what's left to save under your plan and what your funds keep, and says about how much that is a day.
   When unsure it keeps money aside: a late bill, a price that went up, and payments that look recurring but
