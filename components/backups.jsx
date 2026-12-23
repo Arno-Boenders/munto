@@ -187,7 +187,7 @@ function CloudFolder({ status, onStatus }) {
     try { onStatus(await api('/api/backup/copy', { method: 'POST', body: {} })); } catch (err) { setError(err.message); }
     setBusy(null);
   }
-  if (!status.passphrase) return <p className="sub">{t('Set a passphrase first: the copy is encrypted with it.')}</p>;
+  if (!status.passphrase && status.canChoose) return <p className="sub">{t('Set a passphrase first: the copy is encrypted with it.')}</p>;
   const picker = status.canChoose ? (
     <button className="btn btn-sm" type="button" onClick={choose} disabled={!!busy}>{busy === 'folder' ? t('Copying…') : cloud ? t('Choose another folder') : t('Choose a folder')}</button>
   ) : null;
@@ -247,13 +247,15 @@ export function Backups({ bank }) {
             <p className="sub">{status.keychain === 'file'
               ? t('This computer has no keychain to keep a passphrase in (on Linux: install secret-tool), so Munto asks for it each time you export a backup, and can’t copy to a cloud folder by itself.')
               : t('This computer has no keychain to keep a passphrase in, so Munto asks for it each time you export a backup, and can’t copy to a cloud folder by itself.')}</p>
-          ) : open === 'passphrase' || !status.passphrase ? (
+          ) : status.canChoose && (open === 'passphrase' || !status.passphrase) ? (
             <PassphraseForm changing={!!status.passphrase} onSaved={(st) => { setStatus(st); setOpen(null); }} onCancel={status.passphrase ? () => setOpen(null) : null} />
-          ) : (
+          ) : status.passphrase ? (
             <div className="link-row">
               <p className="setup-note"><Icon name="check" />{`${t(KEYCHAIN[status.keychain] ?? msg('Saved in the keychain'))}${status.passphrase.setAt ? ` ${t('on {date}', { date: fmtDay(status.passphrase.setAt) })}` : ''}`}</p>
               {status.canChoose ? <button className="btn btn-sm" type="button" onClick={() => setOpen('passphrase')}>{t('Change passphrase')}</button> : null}
             </div>
+          ) : (
+            <p className="sub">{t('Save the passphrase in the Munto desktop app. In the browser, Export backup asks for it each time.')}</p>
           )}
           {!status.canChoose && status.passphrase ? (
             <p className="sub">{t('Change the passphrase in the Munto desktop app.')}</p>

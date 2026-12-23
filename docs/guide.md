@@ -273,8 +273,9 @@ neither is what only works on this computer, like the cloud folder you chose.
 
 - **The passphrase** locks every backup file (AES-256-GCM, with the key made from the passphrase by scrypt).
   Use at least 10 characters; a few words work well. **If you forget it, the backups can't be opened**, by you
-  or anyone else, so print the recovery note Settings offers and keep it somewhere safe. It's saved in your
-  system's keychain, like the AI keys, so the daily copy needs no prompt. A new passphrase only applies to new
+  or anyone else, so print the recovery note Settings offers and keep it somewhere safe. The desktop app
+  saves it in your system's keychain, like the AI keys, so the daily copy needs no prompt; in the browser,
+  Export backup asks for it each time. A new passphrase only applies to new
   backups: older files still open with the one they were made with.
 - **Copy to a cloud folder:** in the desktop app, choose a folder your cloud app keeps in sync (iCloud Drive,
   Dropbox, OneDrive…). After each daily backup, an encrypted copy goes there, and the last 14 are kept (only Munto's own

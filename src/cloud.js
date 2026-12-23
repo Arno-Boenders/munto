@@ -52,9 +52,6 @@ export function savePassphrase(passphrase) {
   saveSettings(settings);
 }
 
-// Is one recorded, readable right now or not (a locked keychain mustn't make it look like there's none)?
-export const hasPassphrase = () => !!loadSettings().backup?.passphrase;
-
 // The saved passphrase, or null (none set, set on another kind of system, or the keychain won't give it).
 export function savedPassphrase(settings = loadSettings()) {
   const b = settings.backup;
