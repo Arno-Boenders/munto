@@ -100,7 +100,7 @@ test('names: unique ignoring capitals, also among switched-off pots, and not res
   await assert.rejects(post('/api/pots', { name: 'Pets', color: 'red' }), /colours/);
   await assert.rejects(post('/api/pots', { name: 'Pets', icon: 'constructor' }), /icons/);
   await assert.rejects(post('/api/pots', { name: 'Pets', description: 'x'.repeat(201) }), /200 characters/);
-  await assert.rejects(post('/api/pots', { name: 'Pets', rules: ['to'] }), /at least 3/);
+  await assert.rejects(post('/api/pots', { name: 'Pets', rules: ['t'] }), /at least 3/);
   await post('/api/pots/switch', { name: 'Leisure', on: false });
   await assert.rejects(post('/api/pots', { name: 'leisure' }), /Leisure is switched off\. Switch it on under Pots first/);
   await assert.rejects(post('/api/categories', { name: 'LEISURE' }), /switched off/, 'nor from "+ New pot…"');
@@ -160,13 +160,13 @@ test('a switched-off pot can’t be saved to through any other route', async () 
   await assert.rejects(post('/api/transactions/category', { ids: [escape], category: 'Leisure' }), off);
   await assert.rejects(post('/api/review', { ids: [escape], category: 'Leisure', mode: 'manual' }), off);
   await assert.rejects(post('/api/review', { ids: [escape], category: 'Leisure', mode: 'rule', match: 'escape' }), off);
-  await assert.rejects(post('/api/review/bulk', { items: [{ key: 'ESCAPE ROOM', ids: [escape], category: 'Leisure' }] }), /Unknown category/);
+  await assert.rejects(post('/api/review/bulk', { items: [{ key: 'ESCAPE ROOM', ids: [escape], category: 'Leisure' }] }), /no pot called/);
   await assert.rejects(post('/api/income/source', { key: 'FRIEND JAN', kind: 'none', category: 'Leisure' }), off);
   await assert.rejects(post('/api/subscriptions', { name: 'Cinema club', amountCents: 1500, every: 'month', match: 'cinema', category: 'Leisure' }), off);
   await post('/api/subscriptions', { id: 'streamly', name: 'Streamly', amountCents: 1099, every: 'month', match: 'streamly', category: 'Leisure' }); // one already in it may keep it
-  await assert.rejects(post('/api/budget', { budgets: { Leisure: 6000 } }), /Unknown pot/);
+  await assert.rejects(post('/api/budget', { budgets: { Leisure: 6000 } }), /no pot called/);
   await assert.rejects(post('/api/budget', { groups: { Leisure: 'needs' } }), /Can’t make Leisure/);
-  await assert.rejects(post('/api/funds', { category: 'Leisure', budgetCents: 5000 }), /Unknown pot/);
+  await assert.rejects(post('/api/funds', { category: 'Leisure', budgetCents: 5000 }), /no pot called/);
   await assert.rejects(post('/api/pots/update', { name: 'Leisure', color: '#a84a2e' }), /switched off/);
   assert.ok(!config().categories.includes('Leisure'), 'still off');
   assert.deepEqual(potOf('ESCAPE ROOM'), [null]);

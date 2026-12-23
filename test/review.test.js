@@ -32,7 +32,7 @@ test('a rule from Unsorted sorts the merchant, and Undo removes the rule again',
 
 test('a rule text that isn’t in every transaction sorts them by hand instead, and Undo clears them', async () => {
   const ids = idsOf('%CAFE%');
-  await assert.rejects(post('/api/review', { ids, category: 'Eating out', mode: 'rule', match: 'cafe one' }), /doesn't appear/);
+  await assert.rejects(post('/api/review', { ids, category: 'Eating out', mode: 'rule', match: 'cafe one' }), /isn’t in all of these/);
 
   const res = await post('/api/review', { ids, category: 'Eating out', mode: 'rule', match: 'cafe one', orManual: true });
   assert.equal(res.mode, 'manual');

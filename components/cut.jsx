@@ -22,7 +22,7 @@ export function describe(i) {
   const name = i.kind === 'creep' || i.kind === 'want' ? look(i.category).label : i.byAmount ? tidy(i.key).split(' ')[0] : tidy(i.key);
   switch (i.kind) {
     case 'subscription':
-      return { name, title: `${name}: ${exact(i.amountCents)} a ${i.interval}`, text: `Charged every ${i.interval}${i.day ? ` around the ${i.day}${['th', 'st', 'nd', 'rd'][i.day % 10 > 3 || [11, 12, 13].includes(i.day) ? 0 : i.day % 10]}` : ''} since ${fmtDate(i.firstDate)} (${t('{n} time|{n} times', { n: i.count })}). ${i.byAmount ? 'Add it on Subscriptions to name it. ' : ''}Still worth it?`, yearly: 'a year' };
+      return { name, title: `${name}: ${exact(i.amountCents)} a ${i.interval}`, text: !i.count ? 'Not linked to payments yet. Still worth it?' : `Charged every ${i.interval}${i.day ? ` around the ${i.day}${['th', 'st', 'nd', 'rd'][i.day % 10 > 3 || [11, 12, 13].includes(i.day) ? 0 : i.day % 10]}` : ''} since ${fmtDate(i.firstDate)} (${t('{n} time|{n} times', { n: i.count })}). ${i.byAmount ? 'Add it under Recurring costs to name it. ' : ''}Still worth it?`, yearly: 'a year' };
     case 'price':
       return { name, title: `${name} got more expensive`, text: `From ${exact(i.fromCents)} to ${exact(i.amountCents)} a ${i.interval}, since ${fmtDate(i.since)}. Worth checking for a cheaper plan.`, yearly: 'extra a year' };
     case 'creep':
@@ -191,7 +191,7 @@ function Tip({ i, ai, aiName, waiting, setStatus }) {
           {cancelling && i.chargedSince ? <button className="btn btn-sm" type="button" onClick={() => setStatus(i, 'cancelling', 'Following it again from today')}>Still cancelling</button> : null}
           <button className="btn btn-sm" type="button" onClick={() => setStatus(i, 'kept', `Kept ${d.name}: it won’t come up again`)}>{cancelling ? 'Keep it after all' : need ? 'It’s fine' : 'It’s worth it'}</button>
           {!cancelling ? <button className="btn btn-sm btn-ghost" type="button" onClick={() => setStatus(i, 'hidden', 'Hidden')}>Hide</button> : null}
-          <Link className="link-btn" href={hrefOf(i)}>See transactions</Link>
+          {i.kind === 'subscription' && !i.count ? null : <Link className="link-btn" href={hrefOf(i)}>See transactions</Link>}
         </div>
       </div>
       <div className="cut-amount">

@@ -4,7 +4,7 @@ import { fmtIban, fmtMoney, parseAmount, ruleWords } from '@/lib/format.js';
 import { currencyUnit } from '@/lib/money.js';
 import { api, useApp } from './app.jsx';
 import { Dot, Icon, Swatch } from './ui.jsx';
-import { potName } from '@/lib/i18n.js';
+import { potName, t } from '@/lib/i18n.js';
 
 export function Rules() {
   const { config, toast, refresh } = useApp();
@@ -34,13 +34,13 @@ export function Rules() {
 
       <section className="panel">
         <div className="panel-head"><h2>Pots</h2></div>
-        <div className="cat-chips">{config.categories.map((c) => <span className="cat-chip" key={c}><Swatch category={c} size="sm" />{c}</span>)}</div>
+        <div className="cat-chips">{config.categories.map((c) => <span className="cat-chip" key={c}><Swatch category={c} size="sm" />{potName(c)}</span>)}</div>
         <form className="inline-form" onSubmit={submit(async () => {
           await api('/api/categories', { method: 'POST', body: { name: newCategory } });
           toast(`Added ${newCategory}`);
           setNewCategory('');
         })}>
-          <input type="text" placeholder="New category" aria-label="New category name" value={newCategory} onChange={(e) => setNewCategory(e.target.value)} />
+          <input type="text" placeholder={t('New pot')} aria-label={t('New pot')} value={newCategory} onChange={(e) => setNewCategory(e.target.value)} />
           <button className="btn" type="submit">Add pot</button>
         </form>
       </section>
@@ -81,11 +81,11 @@ export function Rules() {
           setRuleText('');
           setRuleAmount('');
         })}>
-          <input type="text" placeholder="Contains… (e.g. delhaize)" aria-label="Text the transaction contains" value={ruleText} onChange={(e) => setRuleText(e.target.value)} />
+          <input type="text" placeholder="delhaize" aria-label="Text the transaction contains" value={ruleText} onChange={(e) => setRuleText(e.target.value)} />
           <input type="text" inputMode="decimal" className="rule-amount" placeholder="Amount (optional)" aria-label="Only payments of this amount (optional)" value={ruleAmount} onChange={(e) => setRuleAmount(e.target.value)} />
-          <select aria-label="Category for the new rule" value={ruleCategory} onChange={(e) => setRuleCategory(e.target.value)}>
-            <option value="">Category…</option>
-            {config.categories.map((c) => <option key={c} value={c}>{c}</option>)}
+          <select aria-label={t('Pot')} value={ruleCategory} onChange={(e) => setRuleCategory(e.target.value)}>
+            <option value="">{t('Choose pot…')}</option>
+            {config.categories.map((c) => <option key={c} value={c}>{potName(c)}</option>)}
           </select>
           <button className="btn btn-ink" type="submit">Add rule</button>
         </form>

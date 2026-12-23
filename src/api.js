@@ -7,19 +7,20 @@ import * as savingsMaths from '../lib/savings.js';
 import { findInsights, PLATFORM } from './insights.js';
 import { budgetIn, readiness, runFund } from './funds.js';
 import {
-  addCategory, addOwnIbans, addRule, applyRules, compile, deleteRule, escapeRegex, groupUncategorised, incomeSettings, loadConfig,
-  featureSettings, fitsSub, matchFor, matchesAll, merchantKey, normIban, removeOwnIbans, saveConfig, saveFeatures, saveIncomeSettings, setIncomingCategory, setManualCategory,
-  moneySettings, saveLanguage,
+  addCategory, addOwnIbans, addRule, applyRules, compile, deleteRule, groupUncategorised, incomeSettings, loadConfig,
+  featureSettings, fitsSub, matchFor, matchesAll, merchantKey, normIban, removeOwnIbans, restoreRule, rulePattern, ruleText, saveConfig, saveFeatures, saveIncomeSettings, setIncomingCategory, setManualCategory,
+  storedKey, hasText, moneySettings, saveLanguage,
 } from './categories.js';
 import { changeSummary, saveMoney } from './currency.js';
-import { currencySign, fmtNumber, fmtTight, fmtWhole } from '../lib/format.js';
+import { currencySign, fmtNumber, fmtTight, fmtWhole, isRuleText } from '../lib/format.js';
 import { countryName, currencyUnit } from '../lib/money.js';
-import { restoreRule } from './categories.js';
+import { addDays, addMonths, daysBetween, medianDay, nextCharge, nextPayday, shiftMonth } from '../lib/dates.js';
+import { spendable } from '../lib/spendable.js';
 import { endingSoon } from './reminders.js';
 import { SAMPLE_SESSION } from './sample.js';
 import { startRates, uncounted } from './rates.js';
 import { isLanguage, languageOf } from '../lib/i18n.js';
-import { tr } from './i18n.js';
+import { tr, trPot } from './i18n.js';
 
 // Survives Next.js dev reloads, so asking Claude again isn't needed after every code change.
 const suggestionCache = (globalThis.__budgetSuggestions ??= new Map()); // merchant key -> { category, reason }
@@ -40,20 +41,11 @@ export class HttpError extends Error {
 // Munto has no rate for yet (see rates.js); those rows are left out of every total. Queries that only add
 // up money read it as `home_cents AS amount_cents`.
 
-const shiftMonth = (ym, delta) => {
-  const [y, m] = ym.split('-').map(Number);
-  const d = new Date(Date.UTC(y, m - 1 + delta, 1));
-  return d.toISOString().slice(0, 7);
-};
-
 // Budget months run from payday to payday. "October" starts on the day the salary for October lands
 // (the biggest payment from a salary payer booked on or after day `paydayFromDay` of September, e.g. on
 // the ~25th; with no salary payer chosen, the biggest income payment) and ends the day before the next
 // payday. One-off income never starts a month. A month without a payday found starts on its 1st.
 // The latest period stays open until the next salary arrives.
-const addDays = (iso, n) => new Date(Date.parse(iso + 'T00:00:00Z') + n * 86_400_000).toISOString().slice(0, 10);
-const daysBetween = (a, b) => Math.round((Date.parse(b + 'T00:00:00Z') - Date.parse(a + 'T00:00:00Z')) / 86_400_000);
-
 export function budgetPeriods() {
   const config = loadConfig();
   const { incomeCategories = ['Income'] } = config;
@@ -72,7 +64,7 @@ export function budgetPeriods() {
       `)
       .all(today(), ...incomeCategories, paydayFromDay);
     for (const r of rows) {
-      if (salaryFrom.size && !salaryFrom.has(merchantKey(r))) continue;
+      if (salaryFrom.size && !salaryFrom.has(storedKey(r))) continue;
       const m = shiftMonth(r.booking_date.slice(0, 7), 1);
       if (!paydays.has(m)) paydays.set(m, r.booking_date);
     }
@@ -87,6 +79,82 @@ export function budgetPeriods() {
 }
 
 const periodOf = (periods, date) => periods.find((p) => p.start <= date && (p.end == null || date <= p.end))?.month ?? null;
+
+// The accounts you linked, and which of them count as savings: the ones with a savings plan, or named like one,
+// unless you said "Not savings".
+const SAVES = /spaar|sparen|sparkonto|saving|epargn|épargn|livret|invest|beleg|pension|pensioen/i;
+function linkedAccounts({ ownAccountNames = {}, savingsPlan = {} }) {
+  return db.prepare('SELECT uid, iban, name FROM accounts').all().map((a) => {
+    const iban = a.iban ? normIban(a.iban) : null;
+    const plan = savingsPlan[iban]?.mode;
+    return { ...a, iban, saves: plan ? plan !== 'off' : SAVES.test(`${ownAccountNames[iban] ?? ''} ${a.name ?? ''}`) };
+  });
+}
+
+// Money moved between your own accounts, oldest first: [{ month, date, key, iban, who, cents }], where `key` is
+// the account it went to (cents above 0) or came from. A payment to an account that's linked too is in the
+// database twice, once on each side. Between your everyday accounts those cancel out, as they should: nothing
+// was saved. To a linked savings account they mustn't, so its two sides are found and counted as one transfer.
+// They can be booked days apart, and one of them may not say which account the other is.
+const SIDES_APART = 10; // days
+function ownTransfers(config, periods) {
+  const { transferCategory, savingsPlan = {} } = config;
+  if (!transferCategory) return [];
+  const accounts = linkedAccounts(config);
+  const byUid = new Map(accounts.map((a) => [a.uid, a]));
+  const byIban = new Map(accounts.filter((a) => a.iban).map((a) => [a.iban, a]));
+  const rows = db
+    .prepare(`SELECT account_uid, booking_date, home_cents AS cents, counterparty, counterparty_iban, description FROM transactions
+              WHERE booking_date <= ? AND category = ? AND category_source IS NOT 'mirror' AND home_cents IS NOT NULL ORDER BY booking_date, id`)
+    .all(today(), transferCategory)
+    .map((t) => ({ ...t, on: byUid.get(t.account_uid), iban: t.counterparty_iban ? normIban(t.counterparty_iban) : null }));
+
+  // Does this side name that account? 1: yes, 0: it doesn't say, -1: it's another one.
+  const names = (t, account) => (!t.iban ? 0 : account.iban ? (t.iban === account.iban ? 1 : -1) : byIban.has(t.iban) ? -1 : 0);
+  const incoming = new Map(); // cents -> the rows that came in
+  for (const t of rows) if (t.cents > 0) incoming.set(t.cents, [...(incoming.get(t.cents) ?? []), t]);
+  const pairs = [];
+  for (const out of rows) {
+    if (out.cents >= 0) continue;
+    for (const into of incoming.get(-out.cents) ?? []) {
+      if (!out.on || !into.on || out.on === into.on || !(out.on.saves || into.on.saves)) continue;
+      const apart = Math.abs(daysBetween(out.booking_date, into.booking_date));
+      const said = [names(out, into.on), names(into, out.on)];
+      // At least one side has to name the other: the same amount alone could be two different transfers.
+      if (apart <= SIDES_APART && Math.min(...said) >= 0 && Math.max(...said) === 1) pairs.push({ out, into, apart, said: said[0] + said[1] });
+    }
+  }
+  const paired = new Set();
+  const moves = [];
+  const move = (t, account, cents) => moves.push({ date: t.booking_date, cents, ...account });
+  const whose = (account, other) => ({ key: account.iban ?? other.iban ?? account.name?.toUpperCase() ?? account.uid, iban: account.iban ?? other.iban, who: account.name || account.iban || account.uid });
+  // The surest first, then the closest: the same amount every week is each time its own transfer.
+  for (const { out, into } of pairs.sort((a, b) => b.said - a.said || a.apart - b.apart)) {
+    if (paired.has(out) || paired.has(into)) continue;
+    paired.add(out).add(into);
+    if (out.on.saves && into.on.saves) {
+      move(out, whose(out.on, into), out.cents);
+      move(into, whose(into.on, out), into.cents);
+      continue;
+    }
+    const [everyday, saving] = out.on.saves ? [into, out] : [out, into];
+    // A plan made when only the everyday side was known is kept under the name on it.
+    const name = everyday.iban ? null : storedKey(everyday);
+    const byName = name && savingsPlan[name] && !savingsPlan[saving.on.iban];
+    move(everyday, byName ? { key: name, iban: null, who: merchantKey(everyday) } : whose(saving.on, everyday), saving.cents);
+  }
+  for (const t of rows) {
+    if (paired.has(t)) continue;
+    const other = { key: t.iban ?? storedKey(t), iban: t.iban, who: byIban.get(t.iban)?.name || merchantKey(t) };
+    if (!t.on?.saves) { move(t, other, -t.cents); continue; }
+    // Only the savings side is there. From an everyday account it's saved; from another account of yours it
+    // moved between the two; and when it doesn't say from where, it isn't counted at all.
+    if (!t.iban) continue;
+    move(t, whose(t.on, { iban: null }), t.cents);
+    if (!byIban.has(t.iban) || byIban.get(t.iban).saves) move(t, other, -t.cents);
+  }
+  return moves.map((m) => ({ ...m, month: periodOf(periods, m.date) })).filter((m) => m.month).sort((a, b) => a.date.localeCompare(b.date));
+}
 
 // The month at a glance. Every non-income category is a "pot": its net is what went out minus
 // what came back (people paying you back, refunds), so paid-back money lowers the category it belongs to.
@@ -136,22 +204,13 @@ export function overview(requestedMonth) {
   // Each destination account is a savings pot, named in `ownAccountNames` (by IBAN or merchant).
   const savedByMonth = new Map();
   const savingsPots = new Map(); // `${month}\0${key}` -> { month, key, name, iban, put, took, count }
-  if (transferCategory) {
-    const transfers = db
-      .prepare("SELECT booking_date, home_cents AS amount_cents, counterparty, counterparty_iban, description FROM transactions WHERE booking_date <= ? AND category = ? AND category_source IS NOT 'mirror' AND home_cents IS NOT NULL")
-      .all(today(), transferCategory);
-    for (const t of transfers) {
-      const m = periodOf(periods, t.booking_date);
-      if (!m) continue;
-      savedByMonth.set(m, (savedByMonth.get(m) ?? 0) - t.amount_cents);
-      const iban = t.counterparty_iban ? normIban(t.counterparty_iban) : null;
-      const key = iban ?? merchantKey(t);
-      const id = `${m}\u0000${key}`;
-      const pot = savingsPots.get(id) ?? { month: m, key, iban, name: ownAccountNames[key] ?? null, who: merchantKey(t), put: 0, took: 0, count: 0 };
-      if (t.amount_cents < 0) pot.put -= t.amount_cents; else pot.took += t.amount_cents;
-      pot.count += 1;
-      savingsPots.set(id, pot);
-    }
+  for (const { month: m, key, iban, who, cents } of ownTransfers(config, periods)) {
+    savedByMonth.set(m, (savedByMonth.get(m) ?? 0) + cents);
+    const id = `${m}\u0000${key}`;
+    const pot = savingsPots.get(id) ?? { month: m, key, iban, name: ownAccountNames[key] ?? null, who, put: 0, took: 0, count: 0 };
+    if (cents > 0) pot.put += cents; else pot.took -= cents;
+    pot.count += 1;
+    savingsPots.set(id, pot);
   }
 
   const monthTotals = (m) => {
@@ -256,9 +315,10 @@ export function overview(requestedMonth) {
   const incomeTxs = incoming.filter((t) => isIncome(t.category));
   const incomeFrom = [...groupBy(incomeTxs, merchantKey)]
     .map(([who, g]) => {
-      const dates = incomeTxs.filter((t) => merchantKey(t) === who).map((t) => t.booking_date).sort();
-      const oneOff = incomeTxs.filter((t) => t.one_off && merchantKey(t) === who).reduce((s, t) => s + t.amount_cents, 0);
-      return { who, ...g, oneOff, firstDate: dates[0], lastDate: dates.at(-1) };
+      const own = incomeTxs.filter((t) => merchantKey(t) === who);
+      const dates = own.map((t) => t.booking_date).sort();
+      const oneOff = own.filter((t) => t.one_off).reduce((s, t) => s + t.amount_cents, 0);
+      return { who, key: storedKey(own[0]), ...g, oneOff, firstDate: dates[0], lastDate: dates.at(-1) };
     })
     .sort((a, b) => b.cents - a.cents);
   const paidBackFrom = [...groupBy(incoming.filter((t) => t.category && !isIncome(t.category)), (t) => `${merchantKey(t)}\u0000${t.category}`)]
@@ -276,8 +336,7 @@ export function overview(requestedMonth) {
   // An open period is drawn as long as a month from its start.
   const cumulative = (p) => {
     if (!p) return { start: null, days: 0, values: [] };
-    const [y, mo, d] = p.start.split('-').map(Number);
-    const last = p.end ?? addDays(new Date(Date.UTC(y, mo, d)).toISOString().slice(0, 10), -1);
+    const last = p.end ?? addDays(addMonths(p.start, 1), -1);
     const days = daysBetween(p.start, last) + 1;
     const perDay = new Array(days).fill(0);
     for (const t of txs) {
@@ -334,8 +393,12 @@ export function transactions({ month, day, category, q, account, direction, iban
   if (account) { where.push('t.account_uid = ?'); params.push(account); }
   if (iban) { where.push("upper(replace(t.counterparty_iban, ' ', '')) = ?"); params.push(normIban(iban)); }
   if (q) {
-    where.push("(lower(coalesce(t.counterparty, '') || ' ' || coalesce(t.description, '')) LIKE ?)");
-    params.push(`%${q.toLowerCase()}%`);
+    // Every word, wherever it is: a merchant's name leaves out the numbers between them. And as you type it:
+    // SQLite only knows the capitals of A to Z, and reads % and _ as wildcards.
+    for (const word of q.toLowerCase().split(/\s+/).filter(Boolean)) {
+      where.push("instr(munto_lower(coalesce(t.counterparty, '') || ' ' || coalesce(t.description, '')), ?) > 0");
+      params.push(word);
+    }
   }
   return db
     .prepare(`
@@ -347,7 +410,7 @@ export function transactions({ month, day, category, q, account, direction, iban
       LIMIT 1000
     `)
     .all(...params)
-    .map((t) => ({ ...t, merchant: merchantKey(t) }));
+    .map((t) => ({ ...t, merchant: merchantKey(t), ruleText: ruleText(merchantKey(t), [t]) }));
 }
 
 // Transactions in full, for the side panel on Transactions and Unsorted: every field a person can read, but
@@ -369,7 +432,7 @@ export function transactionDetails(ids) {
       const match = t.category_source === 'rule' ? matchFor(t, compiled) : null;
       const by = match?.category === t.category ? match.by : null;
       const sortedBy = by === 'transfer' ? { transfer: true } : by?.re ? { rule: by.match } : by?.name ? { recurring: by.name } : null;
-      return { ...t, merchant: merchantKey(t), sortedBy };
+      return { ...t, merchant: merchantKey(t), ruleText: ruleText(merchantKey(t), [t]), sortedBy };
     });
 }
 
@@ -382,7 +445,7 @@ const median = (xs) => {
 const incomingFrom = (key, transferCategory) => db
   .prepare('SELECT * FROM transactions WHERE amount_cents > 0 AND category IS NOT ?')
   .all(transferCategory ?? null)
-  .filter((t) => merchantKey(t) === key);
+  .filter((t) => storedKey(t) === key);
 
 export function income() {
   const config = loadConfig();
@@ -402,7 +465,7 @@ export function income() {
 
   const groups = new Map();
   for (const t of txs) {
-    const key = merchantKey(t);
+    const key = storedKey(t);
     if (!groups.has(key)) groups.set(key, []);
     groups.get(key).push(t);
   }
@@ -413,6 +476,7 @@ export function income() {
     for (const t of list) counts.set(t.category, (counts.get(t.category) ?? 0) + 1);
     return {
       key,
+      name: merchantKey(list[0]),
       kind: settings.salary.includes(key) ? 'salary' : inIncome.length * 2 >= list.length ? 'other' : 'none',
       category: [...counts].sort((a, b) => b[1] - a[1])[0][0],
       count: list.length,
@@ -448,7 +512,7 @@ export function income() {
     const m = months.get(periodOf(periods, t.booking_date));
     if (!m) continue;
     if (t.one_off && t.amount_cents > 0) m.oneOff += t.amount_cents;
-    else if (salaryFrom.has(merchantKey(t))) m.salary += t.amount_cents;
+    else if (salaryFrom.has(storedKey(t))) m.salary += t.amount_cents;
     else m.other += t.amount_cents;
   }
   return {
@@ -468,26 +532,17 @@ export function income() {
 const INVESTING = /saxo|bux|invest|beleg|degiro|bolero|etf|keytrade|trade republic|pension|pensioen/i;
 export function savings() {
   const config = loadConfig();
-  const { transferCategory, ownAccountNames = {}, savingsPlan = {} } = config;
+  const { ownAccountNames = {}, savingsPlan = {} } = config;
   const periods = budgetPeriods();
   const months = [...periods].reverse().map((p) => p.month);
   const finished = periods.filter((p) => p.end).slice(0, 6).map((p) => p.month);
   const pots = new Map();
-  if (transferCategory) {
-    const transfers = db
-      .prepare("SELECT booking_date, home_cents AS amount_cents, counterparty, counterparty_iban, description FROM transactions WHERE booking_date <= ? AND category = ? AND category_source IS NOT 'mirror' AND home_cents IS NOT NULL ORDER BY booking_date")
-      .all(today(), transferCategory);
-    for (const t of transfers) {
-      const m = periodOf(periods, t.booking_date);
-      if (!m) continue;
-      const iban = t.counterparty_iban ? normIban(t.counterparty_iban) : null;
-      const key = iban ?? merchantKey(t);
-      const pot = pots.get(key) ?? { key, iban, name: ownAccountNames[key] ?? null, who: merchantKey(t), byMonth: {}, count: 0, firstDate: t.booking_date, lastDate: null };
-      pot.byMonth[m] = (pot.byMonth[m] ?? 0) - t.amount_cents; // money out of the main account = into savings
-      pot.count += 1;
-      pot.lastDate = t.booking_date;
-      pots.set(key, pot);
-    }
+  for (const { month: m, date, key, iban, who, cents } of ownTransfers(config, periods)) {
+    const pot = pots.get(key) ?? { key, iban, name: ownAccountNames[key] ?? null, who, byMonth: {}, count: 0, firstDate: date, lastDate: null };
+    pot.byMonth[m] = (pot.byMonth[m] ?? 0) + cents;
+    pot.count += 1;
+    pot.lastDate = date;
+    pots.set(key, pot);
   }
   const list = [...pots.values()].map((p) => {
     const net = Object.values(p.byMonth).reduce((a, b) => a + b, 0);
@@ -515,29 +570,55 @@ export const BUDGET_RULES = { '50-30-20': [0.5, 0.3, 0.2], '60-20-20': [0.6, 0.2
 // Taxes are a need, a taxi isn't.
 const NEEDS = /housing|rent|huur|utilit|energy|groceries|transport|health|insurance|\btax(?!i)|belasting|pets|child|kids|school|loan|mortgage/i;
 export const groupOf = (category, groups = {}) => groups[category] ?? (NEEDS.test(category) ? 'needs' : 'wants');
-export function budget() {
-  const config = loadConfig();
+// How much of a pot goes to bills: payees that come back month after month, as often (once or twice) and for
+// about as much. Groceries can cost the same every month too, but in many visits, and five cafés once each are
+// nobody's bill. `payees`: per payee, per month { times, cents }.
+function billedShare(payees) {
+  const months = payees[0]?.length ?? 0;
+  const total = (list) => list.reduce((s, m) => s + m.cents, 0);
+  const isBill = (list) => {
+    const from = list.findIndex((m) => m.times);
+    const paid = list.filter((m) => m.times);
+    // With one month to go by, coming back can't be seen yet: a single payee then.
+    if (paid.length < Math.min(3, months) || (months === 1 && payees.length > 1)) return false;
+    if (list.findLastIndex((m) => m.times) - from + 1 - paid.length > 1) return false; // skipped more than one
+    const times = [...paid.map((m) => m.times)].sort((a, b) => a - b)[Math.floor(paid.length / 2)];
+    const mean = total(paid) / paid.length;
+    const sd = Math.sqrt(paid.reduce((s, m) => s + (m.cents - mean) ** 2, 0) / paid.length);
+    return times <= 2 && paid.filter((m) => m.times !== times).length <= 1 && sd / mean < 0.25;
+  };
+  return total(payees.filter(isBill).flat()) / Math.max(1, total(payees.flat()));
+}
+
+// Every pot with its last `finished` months, what kind of spending it is, its budget and what went out in the
+// month of `ov`. For the Budget page, and for the amount per day.
+function budgetPots(config, finished, ov) {
   const { incomeCategories = ['Income'], transferCategory, budgets = {}, budgetGroups = {} } = config;
-  const rule = BUDGET_RULES[config.budgetRule] ? config.budgetRule : '50-30-20';
   const isIncome = (c) => incomeCategories.includes(c);
-  const periods = budgetPeriods();
-  const finished = periods.filter((p) => p.end).slice(0, 6).reverse(); // oldest first
-  const current = periods.find((p) => p.end == null) ?? null;
-  const ov = periods.length ? overview(periods[0].month) : null;
   const rows = finished.length ? db
-    .prepare(`SELECT booking_date, category, home_cents AS amount_cents FROM transactions
+    .prepare(`SELECT booking_date, category, home_cents AS amount_cents, counterparty, description FROM transactions
               WHERE booking_date BETWEEN ? AND ? AND category IS NOT NULL AND category IS NOT ? AND home_cents IS NOT NULL`)
     .all(finished[0].start, finished.at(-1).end, transferCategory ?? null) : [];
   const net = new Map(); // category -> [cents per finished month]
+  const payees = new Map(); // category -> payee -> per finished month { times, cents }
   for (const r of rows) {
     if (isIncome(r.category)) continue;
     const i = finished.findIndex((p) => r.booking_date >= p.start && r.booking_date <= p.end);
     if (i < 0) continue;
     if (!net.has(r.category)) net.set(r.category, new Array(finished.length).fill(0));
     net.get(r.category)[i] -= r.amount_cents;
+    if (r.amount_cents < 0) {
+      if (!payees.has(r.category)) payees.set(r.category, new Map());
+      const of = payees.get(r.category);
+      const who = merchantKey(r);
+      if (!of.has(who)) of.set(who, finished.map(() => ({ times: 0, cents: 0 })));
+      of.get(who)[i].times += 1;
+      of.get(who)[i].cents -= r.amount_cents;
+    }
   }
+  const isBilled = (category) => billedShare([...(payees.get(category)?.values() ?? [])]) >= 0.8;
   const categories = config.categories.filter((c) => !isIncome(c) && c !== transferCategory);
-  const pots = categories.map((category) => {
+  return categories.map((category) => {
     const months = (net.get(category) ?? new Array(finished.length).fill(0)).map((c) => Math.max(0, c));
     const sorted = [...months].sort((a, b) => a - b);
     const med = sorted.length ? (sorted.length % 2 ? sorted[(sorted.length - 1) / 2] : (sorted[sorted.length / 2 - 1] + sorted[sorted.length / 2]) / 2) : 0;
@@ -545,7 +626,7 @@ export function budget() {
     const active = months.filter((c) => c > 0).length;
     const sd = months.length ? Math.sqrt(months.reduce((s, c) => s + (c - mean) ** 2, 0) / months.length) : 0;
     const kind = mean < 1000 ? 'flexible'
-      : active >= months.length - 1 && sd / mean < 0.2 ? 'fixed'
+      : active >= months.length - 1 && sd / mean < 0.2 && isBilled(category) ? 'fixed'
       : active <= Math.ceil(months.length / 2) || Math.max(...months) > 2.5 * Math.max(med, 1) ? 'irregular'
       : 'flexible';
     // Without AI: fixed = the latest typical amount, flexible = the median, irregular = the average.
@@ -559,6 +640,18 @@ export function budget() {
       low: sorted[0] ?? 0, high: sorted.at(-1) ?? 0, plain, budget: budgets[category] ?? null, spentNow,
     };
   }).sort((a, b) => b.average - a.average);
+}
+// The last 6 finished budget months, oldest first.
+const finishedMonths = (periods) => periods.filter((p) => p.end).slice(0, 6).reverse();
+
+export function budget() {
+  const config = loadConfig();
+  const rule = BUDGET_RULES[config.budgetRule] ? config.budgetRule : '50-30-20';
+  const periods = budgetPeriods();
+  const finished = finishedMonths(periods);
+  const current = periods.find((p) => p.end == null) ?? null;
+  const ov = periods.length ? overview(periods[0].month) : null;
+  const pots = budgetPots(config, finished, ov);
 
   const sv = savings();
   const { monthlyDeposit } = savingsMaths;
@@ -582,8 +675,7 @@ export function budget() {
     funds: funds(),
     lookback: lookback(),
     yearlyCosts: yearlyCosts(config).filter((y) => y.category),
-    // Days until the month likely ends: a month after it started (the next payday isn't known yet).
-    daysLeft: current ? Math.max(0, daysBetween(today(), shiftMonth(current.start.slice(0, 7), 1) + current.start.slice(7))) : null,
+    room: spendingRoom(ov, pots), // the days to go and the amount per day, as on the Overview
   };
 }
 
@@ -593,8 +685,9 @@ const potOf = (config, sub) => (sub.category && !(config.offPots ?? []).includes
 // Your yearly and quarterly subscriptions, with the pot they're in and when they're next due.
 function yearlyCosts(config) {
   return (config.subscriptions ?? []).filter((s) => s.every === 'year' || s.every === 'quarter').map((sub) => {
-    const last = chargesFor(sub, config.transferCategory)[0] ?? null;
-    return { name: sub.name, every: sub.every, category: potOf(config, sub) ?? last?.category ?? null, cents: sub.amountCents, date: last ? addDays(last.booking_date, Math.round(DAYS[sub.every])) : null };
+    const charges = chargesFor(sub, config.transferCategory);
+    const last = charges[0] ?? null;
+    return { name: sub.name, every: sub.every, category: potOf(config, sub) ?? last?.category ?? null, cents: sub.amountCents, date: nextOf(sub, charges) };
   });
 }
 
@@ -800,7 +893,7 @@ export function insights({ skipSubscriptions = false } = {}) {
   // Subscriptions you entered replace the ones found automatically for the same payments.
   if (!skipSubscriptions && (config.subscriptions ?? []).length) {
     const mine = subscriptions().list;
-    const isMine = (f) => mine.some((s) => s.match && f.key.toLowerCase().includes(s.match)
+    const isMine = (f) => mine.some((s) => s.match && hasText(f.key.toLowerCase(), s.match)
       && (!s.byAmount || !f.byAmount || fitsSub(atPrice(s), { amount_cents: -f.amountCents, booking_date: f.lastDate })));
     for (let i = found.length - 1; i >= 0; i--) if ((found[i].kind === 'subscription' || found[i].kind === 'price') && isMine(found[i])) found.splice(i, 1);
     for (const s of mine) {
@@ -813,6 +906,7 @@ export function insights({ skipSubscriptions = false } = {}) {
     found.sort((a, b) => b.yearlyCents - a.yearlyCents);
   }
   const statuses = new Map(db.prepare('SELECT id, status, at FROM insight_status').all().map((r) => [r.id, r]));
+  for (const f of found) if (f.oldId && statuses.has(f.oldId)) f.id = f.oldId; // decided under the name it had then
   const lastCharge = db.prepare('SELECT max(booking_date) AS d FROM transactions WHERE amount_cents < 0 AND booking_date > ? AND (upper(counterparty) LIKE ? OR upper(description) LIKE ?)');
   const items = found.map((f) => {
     const st = statuses.get(f.id);
@@ -848,9 +942,9 @@ const subId = () => Math.random().toString(36).slice(2, 10);
 const paymentsWith = (match, transferCategory) => (match ? db
   .prepare(`SELECT id, booking_date, amount_cents, currency, home_cents, counterparty, description, category FROM transactions
             WHERE home_cents < 0 AND booking_date <= ? AND category IS NOT ?
-              AND lower(coalesce(counterparty, '') || ' ' || coalesce(description, '')) LIKE ?
+              AND instr(munto_lower(coalesce(counterparty, '') || ' ' || coalesce(description, '')), ?) > 0
             ORDER BY booking_date DESC`)
-  .all(today(), transferCategory ?? null, `%${match.toLowerCase()}%`) : []);
+  .all(today(), transferCategory ?? null, match.toLowerCase()) : []);
 
 // fitsSub (in categories.js): a payment fits a subscription by amount and day, for payers that carry many things.
 export { fitsSub };
@@ -860,22 +954,29 @@ const atPrice = (sub) => ({ ...sub, matchCents: null, matchCurrency: null });
 // Linked by amount, a payment only counts when it's spaced like the interval (a yearly one can't come back
 // two months later: that's something else at a similar price).
 function chargesFor(sub, transferCategory) {
-  const fits = paymentsWith(sub.match, transferCategory).filter((t) => fitsSub(sub, t));
+  const fits = paymentsWith(sub.match, transferCategory).filter((t) => hasText(textOf(t), sub.match.toLowerCase()) && fitsSub(sub, t));
   if (!sub.byAmount) return fits.slice(0, 24);
   const kept = [];
   for (const t of fits) if (!kept.length || daysBetween(t.booking_date, kept.at(-1).booking_date) >= DAYS[sub.every] * 0.7) kept.push(t);
   return kept.slice(0, 24);
 }
+const nextOf = (sub, charges) => nextCharge(charges.map((t) => t.booking_date), sub.every, sub.day);
 const textOf = (t) => `${t.counterparty ?? ''} ${t.description ?? ''}`.toLowerCase();
 
-export function subscriptions() {
-  const config = loadConfig();
+// How long after its day a charge may still come. Until then its money is kept aside; after that it has missed a
+// second one too, so it probably stopped.
+const MAY_STILL_COME = { week: 14, month: 38, quarter: 45, year: 60 };
+const hasStopped = (s, cancelling) => s.nextDate != null
+  && (daysBetween(s.nextDate, today()) > MAY_STILL_COME[s.every] || (cancelling && s.nextDate < today()));
+
+// The ones on your list, with their payments.
+function recurringList(config) {
   const { transferCategory } = config;
-  const style = moneySettings(config); // a suggestion's name carries its amount, the home way
-  const list = (config.subscriptions ?? []).map((sub) => {
+  const cancelling = new Set(db.prepare("SELECT id FROM insight_status WHERE status = 'cancelling'").all().map((r) => r.id));
+  return (config.subscriptions ?? []).map((sub) => {
     const charges = chargesFor(sub, transferCategory);
     const last = charges[0] ?? null;
-    const nextDate = last ? addDays(last.booking_date, Math.round(DAYS[sub.every])) : null;
+    const nextDate = nextOf(sub, charges);
     const lastCents = last ? -last.home_cents : null;
     const differs = (paid, price) => Math.abs(paid - price) > Math.max(10, price * 0.01);
     // Linked by name to a payer that carries many things (PayPal): offer to keep only this amount.
@@ -896,6 +997,11 @@ export function subscriptions() {
       lastCents,
       category: potOf(config, sub) ?? last?.category ?? null,
       nextDate,
+      // What the next charge will take: the last one if that was more than you typed. Not for a payer of many
+      // things, where the last one can be anything.
+      nextCents: mixed ? sub.amountCents : Math.max(sub.amountCents, lastCents ?? 0),
+      cancelling: cancelling.has(`subscription:mine:${sub.id}`),
+      stopped: hasStopped({ ...sub, nextDate }, cancelling.has(`subscription:mine:${sub.id}`)),
       // The last charge differs from what you entered: a price change, or a different plan. In the currency you
       // typed it in, when that's the charge's own (not an earlier home currency's rate against today's).
       priceChanged: last != null && (sub.matchCurrency && last.currency === sub.matchCurrency
@@ -904,49 +1010,116 @@ export function subscriptions() {
       late: nextDate != null && daysBetween(nextDate, today()) > (sub.every === 'year' ? 30 : 7),
     };
   }).sort((a, b) => b.yearlyCents - a.yearlyCents);
+}
 
-  // Until the next payday (about a month after this one started): what's still coming.
-  const current = budgetPeriods().find((p) => p.end == null);
-  const nextPayday = current ? shiftMonth(current.start.slice(0, 7), 1) + current.start.slice(7) : addDays(today(), 30);
-  const upcoming = list.filter((s) => s.nextDate && s.nextDate >= today() && s.nextDate <= nextPayday && !s.late)
-    .sort((a, b) => a.nextDate.localeCompare(b.nextDate));
+// What's still to be paid before the next payday (`next`, from nextPayday; that day itself not included, as its
+// money pays for it): [{ id, name, category, cents, date, late }], soonest first. A weekly one counts as often as
+// it's charged. One whose day has gone by is still to come, `late` after a week, until it has clearly stopped.
+// When payday is late, nobody knows how long it takes: the coming week counts too.
+const AHEAD = 7; // days
+function stillDue(list, next) {
+  const overdue = next.date <= today();
+  const until = [next.latest, overdue ? addDays(today(), AHEAD + 1) : next.date].sort().at(-1);
+  const due = [];
+  for (const s of list) {
+    if (!s.nextDate || s.stopped) continue;
+    for (let date = s.nextDate; date < until; date = nextCharge([date], s.every, s.day)) {
+      due.push({ id: s.id, name: s.name, category: s.category, cents: s.nextCents, date, late: daysBetween(date, today()) > AHEAD });
+    }
+  }
+  return due.sort((a, b) => a.date.localeCompare(b.date));
+}
 
-  // Suggestions: payments that look like subscriptions and aren't on your list yet.
-  const covered = (t) => list.some((s) => s.match && textOf(t).includes(s.match.toLowerCase()) && fitsSub(s, t));
+// What's free to spend until the next payday (lib/spendable.js says how it's counted), for the open month's
+// Overview (`ov`): null for a month that's over. `due` are the payments it takes off, and `likely` the ones that
+// look like recurring costs but aren't on the list. What it leaves out is named: `undated`, how many recurring
+// costs were never matched to a payment, so nobody knows when they're due, and `stopped`, the ones that haven't
+// been charged for so long that they probably won't be. `costs`: how many there are on the list.
+// `pots`: from budgetPots, for the amount per day.
+export function spendingRoom(ov, pots = null) {
+  if (!ov?.month || !ov.isCurrent) return null;
+  const config = loadConfig();
+  const { salary } = incomeSettings(config);
+  const periods = budgetPeriods();
+  const next = nextPayday(periods);
+  const list = recurringList(config);
+  const due = stillDue(list, next);
+  const likely = stillDue(suggestionsFor(config, list).map(asCost), next);
+  const room = spendable({
+    today: today(),
+    next,
+    totals: ov.totals,
+    expected: ov.expectedIncome,
+    salaryIn: ov.period.payday || (salary.length ? ov.incomeFrom.some((f) => salary.includes(f.key)) : ov.totals.income > 0),
+    due,
+    likely,
+    plans: featureSettings(config).savings ? ov.savings.filter((p) => p.planned) : [],
+    funds: ov.pots.filter((e) => e.fund).map((e) => ({ category: e.category, ...e.fund })),
+    pots: pots ?? budgetPots(config, finishedMonths(periods), ov),
+  });
+  return {
+    ...room, due, likely, costs: list.length,
+    undated: list.filter((s) => !s.nextDate).length,
+    stopped: list.filter((s) => s.stopped && !s.cancelling).map((s) => ({ name: s.name, cents: s.amountCents, lastDate: s.lastDate })),
+  };
+}
+
+// Payments that look like recurring costs and aren't on your list yet: [{ id, name, match, amountCents, every, day,
+// category, lastDate, nextDate, byAmount }].
+function suggestionsFor(config, list) {
+  const style = moneySettings(config); // a suggestion's name carries its amount, the home way
+  const covered = (t) => list.some((s) => s.match && hasText(textOf(t), s.match.toLowerCase()) && fitsSub(s, t));
   // "Not a subscription" hides a suggestion for good (the same as hiding it on Where to cut).
-  const found = insights({ skipSubscriptions: true }).items.filter((i) => i.kind === 'subscription' && i.status !== 'hidden');
+  const tips = insights({ skipSubscriptions: true }).items.filter((i) => i.kind === 'subscription');
+  const found = tips.filter((i) => i.status !== 'hidden');
   const hidden = new Set(db.prepare("SELECT id FROM insight_status WHERE status = 'hidden'").all().map((r) => r.id));
+  // A whole merchant you said no to doesn't come back through its pot below.
+  for (const i of tips) if (i.status === 'hidden' && !i.byAmount) hidden.add(`subscription:match:${shortMatch(i.key)}`);
   const suggestions = [];
   const suggest = (key, x) => {
     const person = x.byAmount && !PLATFORM.test(key);
     const match = person ? key.toLowerCase() : shortMatch(key);
-    const same = (s) => s.match && (match.includes(s.match) || s.match.includes(match));
+    const same = (s) => s.match && (hasText(key.toLowerCase(), s.match) || hasText(s.match, match));
     // A payer like PayPal can hold several: then each amount is its own suggestion.
     if (x.byAmount) {
       if (suggestions.some((y) => y.match === match && y.amountCents === x.amountCents)) return;
       if (list.some((s) => same(s) && (!s.byAmount || fitsSub(atPrice(s), { amount_cents: -x.amountCents, booking_date: x.lastDate })))) return;
     } else if (suggestions.some((y) => y.match === match) || list.some(same)) return;
-    const name = person ? tidyName(key) : match.charAt(0).toUpperCase() + match.slice(1);
+    const name = tidyName(person ? key : match.toUpperCase());
     suggestions.push({ name: x.byAmount && !person ? `${name} ${fmtNumber(x.amountCents / 100, { minimumFractionDigits: 2 }, style)}` : name, match, ...x });
   };
-  for (const i of found) suggest(i.key, { id: i.id, amountCents: i.amountCents, every: i.interval, category: i.category, lastDate: i.lastDate, byAmount: !!i.byAmount, day: i.day ?? null });
+  for (const i of found) suggest(i.key, { id: i.id, amountCents: i.amountCents, every: i.interval, category: i.category, lastDate: i.lastDate, byAmount: !!i.byAmount, day: i.day ?? null, nextDate: i.nextDate, cancelling: i.status === 'cancelling' });
   // Plus anything in the Subscriptions pot that isn't covered yet.
   const inPot = db.prepare(`SELECT booking_date, amount_cents, currency, home_cents, counterparty, description, category FROM transactions
                                  WHERE home_cents < 0 AND category = 'Subscriptions' AND booking_date >= ? ORDER BY booking_date DESC`)
     .all(addDays(today(), -120));
   for (const t of inPot) {
     const match = shortMatch(merchantKey(t));
-    if (covered(t) || hidden.has(`subscription:match:${match}`) || suggestions.some((y) => y.match === match)) continue;
-    suggest(merchantKey(t), { id: `subscription:match:${match}`, amountCents: -t.home_cents, every: 'month', category: t.category, lastDate: t.booking_date });
+    if (covered(t) || [match, shortMatch(storedKey(t))].some((m) => hidden.has(`subscription:match:${m}`)) || suggestions.some((y) => y.match === match)) continue;
+    suggest(merchantKey(t), { id: `subscription:match:${match}`, amountCents: -t.home_cents, every: 'month', category: t.category, lastDate: t.booking_date, once: true });
   }
 
+  return suggestions;
+}
+// One as if it were on the list. Seen only once, it isn't waited for past its day.
+const asCost = (x) => {
+  const nextDate = x.nextDate ?? nextCharge([x.lastDate], x.every, x.day);
+  const s = { ...x, nextDate, nextCents: x.amountCents };
+  return { ...s, stopped: hasStopped(s, x.cancelling) || (x.once && daysBetween(nextDate, today()) > AHEAD) };
+};
+
+export function subscriptions() {
+  const config = loadConfig();
+  const list = recurringList(config);
+  const next = nextPayday(budgetPeriods()) ?? { date: addDays(today(), 30), latest: addDays(today(), 30), payday: false };
+  const suggestions = suggestionsFor(config, list);
   return {
     list,
     monthlyCents: list.reduce((t, s) => t + s.monthlyCents, 0),
     yearlyCents: list.reduce((t, s) => t + s.yearlyCents, 0),
-    upcoming,
-    nextPayday,
-    suggestions: suggestions.slice(0, 8),
+    upcoming: stillDue(list, next),
+    nextPayday: next,
+    suggestions: suggestions.slice(0, 8).map(({ nextDate, cancelling, once, ...x }) => x),
     today: today(),
   };
 }
@@ -959,12 +1132,12 @@ export function subscriptionSearch(q) {
   const groups = new Map();
   for (const t of paymentsWith(text, transferCategory).slice(0, 24).concat(db
     .prepare(`SELECT id, booking_date, amount_cents, home_cents, counterparty, description, category FROM transactions
-              WHERE home_cents < 0 AND category IS NOT ? AND lower(coalesce(counterparty, '') || ' ' || coalesce(description, '')) LIKE ?
-              ORDER BY booking_date DESC LIMIT 200`).all(transferCategory ?? null, `%${text}%`))) {
+              WHERE home_cents < 0 AND category IS NOT ? AND instr(munto_lower(coalesce(counterparty, '') || ' ' || coalesce(description, '')), ?) > 0
+              ORDER BY booking_date DESC LIMIT 200`).all(transferCategory ?? null, text))) {
     const key = merchantKey(t);
-    const g = groups.get(key) ?? { key, count: 0, lastDate: t.booking_date, lastCents: -t.home_cents, category: t.category, ids: new Set(), byCents: new Map() };
+    const g = groups.get(key) ?? { key, count: 0, lastDate: t.booking_date, lastCents: -t.home_cents, category: t.category, ids: new Set(), txs: [], byCents: new Map() };
     if (!g.ids.has(t.id)) {
-      g.ids.add(t.id); g.count += 1;
+      g.ids.add(t.id); g.txs.push(t); g.count += 1;
       const same = g.byCents.get(-t.home_cents) ?? [];
       same.push(t.booking_date);
       g.byCents.set(-t.home_cents, same);
@@ -976,23 +1149,17 @@ export function subscriptionSearch(q) {
   const amountsOf = (byCents) => [...byCents].filter(([, dates]) => dates.length >= 2)
     .map(([cents, dates]) => ({ cents, count: dates.length, lastDate: dates[0], day: medianDay(dates) }))
     .sort((a, b) => b.count - a.count || b.lastDate.localeCompare(a.lastDate)).slice(0, 8);
-  return [...groups.values()].map(({ ids, byCents, ...g }) => ({
-    ...g, name: tidyName(g.key), match: g.key.toLowerCase(), varied: byCents.size > 3, amounts: byCents.size > 3 ? amountsOf(byCents) : [],
+  return [...groups.values()].map(({ ids, txs, byCents, ...g }) => ({
+    ...g, name: tidyName(g.key), match: ruleText(g.key, txs) ?? text, varied: byCents.size > 3, amounts: byCents.size > 3 ? amountsOf(byCents) : [],
   }))
     .sort((a, b) => b.count - a.count).slice(0, 8);
-}
-
-// The day of the month payments usually land on (days near the end of the month wrap to the next one).
-function medianDay(dates) {
-  const days = dates.map((d) => Number(d.slice(8, 10))).sort((a, b) => a - b);
-  return days[Math.floor(days.length / 2)];
 }
 
 // What a subscription would link to, while you fill in the form.
 export function subscriptionPreview(q) {
   const sub = { match: String(q.get('match') ?? '').trim().toLowerCase(), amountCents: Number(q.get('amountCents')) || 0,
     every: q.get('every') || 'month', byAmount: q.get('byAmount') === '1', day: Number(q.get('day')) || null };
-  if (sub.match.length < 3) return { count: 0, charges: [] };
+  if (!isRuleText(sub.match)) return { count: 0, charges: [] };
   const config = loadConfig();
   const saved = (config.subscriptions ?? []).find((s) => s.id && s.id === q.get('id'));
   const all = chargesFor({ ...sub, ...typedPrice(saved, sub) }, config.transferCategory);
@@ -1016,14 +1183,14 @@ const typedPrice = (saved, sub) => (saved?.matchCurrency && saved.amountCents ==
 
 function subscriptionFrom(body) {
   const name = String(body.name ?? '').trim();
-  if (name.length < 2) throw new HttpError(400, 'Give it a name');
+  if (name.length < 2) throw new HttpError(400, tr('Give it a name'));
   const amountCents = Math.round(Number(body.amountCents));
-  if (!(amountCents > 0)) throw new HttpError(400, 'Type what it costs');
-  if (!PER_YEAR[body.every]) throw new HttpError(400, 'Pick how often it’s charged');
+  if (!(amountCents > 0)) throw new HttpError(400, tr('Type what it costs'));
+  if (!PER_YEAR[body.every]) throw new HttpError(400, tr('Pick how often it’s charged'));
   const match = String(body.match ?? '').trim().toLowerCase();
-  if (match && match.length < 3) throw new HttpError(400, 'The text to find its payments needs at least 3 characters');
+  if (match && !isRuleText(match)) throw new HttpError(400, tr('The text to find its payments needs at least 3 characters'));
   const day = Math.round(Number(body.day));
-  if (body.day != null && body.day !== '' && !(day >= 1 && day <= 31)) throw new HttpError(400, 'The day of the month is 1 to 31');
+  if (body.day != null && body.day !== '' && !(day >= 1 && day <= 31)) throw new HttpError(400, tr('The day of the month is 1 to 31'));
   return { id: body.id || subId(), name, amountCents, every: body.every, match: match || null, category: body.category || null,
     byAmount: !!(match && body.byAmount), day: match && day >= 1 && day <= 31 ? day : null };
 }
@@ -1032,6 +1199,7 @@ export function reviewGroups() {
   applyRules();
   return groupUncategorised().map(({ key, txs }) => ({
     key,
+    match: ruleText(key, txs), // the text for its rule; null: no text is in all of them, so it's sorted by hand
     ids: txs.map((t) => t.id),
     count: txs.length,
     totalCents: txs.reduce((s, t) => s + (t.home_cents ?? 0), 0), // what counts; each example in its own currency
@@ -1042,9 +1210,10 @@ export function reviewGroups() {
   }));
 }
 
-// Each account, with what of it doesn't count (`uncounted`: [{ currency, count, convertible }], see rates.js).
+// Each account, with whether money moved to it is Saved (`saves`) and what of it doesn't count (`uncounted`: [{ currency, count, convertible }], see rates.js).
 export function accounts() {
   const missing = uncounted();
+  const saving = new Set(linkedAccounts(loadConfig()).filter((a) => a.saves).map((a) => a.uid));
   return db
     .prepare(`
       SELECT a.uid, a.bank, a.iban, a.name, a.currency, a.balance_cents, a.balance_home_cents, a.balance_date, a.last_synced,
@@ -1053,7 +1222,7 @@ export function accounts() {
       ORDER BY a.uid LIKE 'sample-%', a.bank, a.name
     `)
     .all()
-    .map((a) => ({ ...a, uncounted: missing.filter((m) => m.account === a.uid).map(({ account, ...m }) => m) }));
+    .map((a) => ({ ...a, saves: saving.has(a.uid), uncounted: missing.filter((m) => m.account === a.uid).map(({ account, ...m }) => m) }));
 }
 
 // Runs one of the scripts (sync, seed) in a child process, so an error can't take down the UI.
@@ -1356,7 +1525,7 @@ export async function api(method, path, query, body) {
     const i = list.findIndex((x) => x.id === sub.id);
     // Not into a switched-off pot (one that already had it may keep it, so you can still change the amount).
     if (sub.category && (config.offPots ?? []).includes(sub.category) && list[i]?.category !== sub.category) {
-      throw new HttpError(400, `${sub.category} is switched off. Switch it on under Pots first`);
+      throw new HttpError(400, tr('{pot} is switched off. Switch it on under Pots first', { pot: trPot(sub.category) }));
     }
     const saved = i >= 0 ? { ...sub, ...typedPrice(list[i], sub) } : sub;
     if (i >= 0) list[i] = saved; else list.push(saved);
@@ -1431,7 +1600,7 @@ export async function api(method, path, query, body) {
     // Each change counts from this month on, so earlier months keep the budget they had.
     const month = budgetPeriods().find((p) => p.end == null)?.month;
     for (const [category, value] of Object.entries(body.budgets ?? {})) {
-      if (!config.categories.includes(category)) throw new HttpError(400, `Unknown pot "${category}"`);
+      if (!config.categories.includes(category)) throw new HttpError(400, tr('There’s no pot called {pot}', { pot: trPot(String(category ?? '')) }));
       const cents = value == null ? null : Math.round(Number(value));
       if (cents != null && (!Number.isFinite(cents) || cents < 0)) throw new HttpError(400, `A budget for ${category} can’t be negative`);
       setBudget(config, category, cents, month);
@@ -1448,7 +1617,7 @@ export async function api(method, path, query, body) {
     const save = (id, status) => db.prepare('INSERT INTO insight_status (id, status, at) VALUES (?, ?, ?) ON CONFLICT(id) DO UPDATE SET status = excluded.status, at = excluded.at').run(id, status, today());
     if (action === 'done') { save(`lookback:${month}`, 'done'); return { ok: true }; }
     const config = loadConfig();
-    if (!config.categories.includes(category)) throw new HttpError(400, `Unknown pot "${category}"`);
+    if (!config.categories.includes(category)) throw new HttpError(400, tr('There’s no pot called {pot}', { pot: trPot(String(category ?? '')) }));
     if (action === 'raise' || action === 'lower') {
       const cents = Math.round(Number(body.cents));
       if (!(cents > 0)) throw new HttpError(400, `Type a budget for ${category}`);
@@ -1464,7 +1633,7 @@ export async function api(method, path, query, body) {
   if (route === 'POST /api/funds') {
     const config = loadConfig();
     const { category } = body ?? {};
-    if (!config.categories.includes(category)) throw new HttpError(400, `Unknown pot "${category}"`);
+    if (!config.categories.includes(category)) throw new HttpError(400, tr('There’s no pot called {pot}', { pot: trPot(String(category ?? '')) }));
     const all = { ...(config.funds ?? {}) };
     if (body.stop) {
       delete all[category];
@@ -1583,15 +1752,15 @@ export async function api(method, path, query, body) {
 
   if (route === 'POST /api/categories') {
     const name = String(body.name ?? '').trim();
-    if (name.length < 2) throw new HttpError(400, 'Category name is too short');
+    if (name.length < 2) throw new HttpError(400, tr('A pot’s name needs 2 to 80 characters'));
     addCategory(name);
     return loadConfig();
   }
 
   if (route === 'POST /api/rules') {
     const text = String(body.match ?? '').trim();
-    if (text.length < 3) throw new HttpError(400, 'A match needs at least 3 characters');
-    if (!body.category) throw new HttpError(400, 'Pick a category');
+    if (!rulePattern(text)) throw new HttpError(400, tr('A rule needs at least {n} characters', { n: 3 }));
+    if (!body.category) throw new HttpError(400, tr('Pick a pot'));
     const amountCents = body.amountCents == null ? null : Number(body.amountCents);
     if (amountCents != null && !(Number.isInteger(amountCents) && amountCents > 0)) throw new HttpError(400, `The amount should be more than ${fmtTight(0, {}, moneySettings())}`);
     addRule(text, body.category, { amountCents });
@@ -1634,7 +1803,7 @@ export async function api(method, path, query, body) {
   if (route === 'POST /api/review') {
     const { ids, category, match, orManual } = body;
     let { mode } = body;
-    if (!Array.isArray(ids) || ids.length === 0 || !category) throw new HttpError(400, 'Missing transactions or category');
+    if (!Array.isArray(ids) || ids.length === 0 || !category) throw new HttpError(400, tr('Pick a pot'));
     const getTx = db.prepare('SELECT * FROM transactions WHERE id = ?');
     const txs = ids.map((id) => getTx.get(id)).filter(Boolean);
     if (mode === 'own') {
@@ -1644,12 +1813,12 @@ export async function api(method, path, query, body) {
       return { ok: true, mode, undo: { mode, ibans } };
     }
     if (mode === 'rule' && !matchesAll(String(match ?? ''), txs)) {
-      if (!orManual) throw new HttpError(400, `"${match}" doesn't appear in all of these transactions`);
+      if (!orManual) throw new HttpError(400, tr('“{text}” isn’t in all of these transactions', { text: String(match ?? '') }));
       mode = 'manual';
     }
     if (mode === 'rule') {
       addRule(match, category);
-      return { ok: true, mode, undo: { mode, match: escapeRegex(String(match).trim().toLowerCase()), category } };
+      return { ok: true, mode, undo: { mode, match: rulePattern(match), category } };
     }
     setManualCategory(ids, category);
     return { ok: true, mode: 'manual', undo: { mode: 'manual', ids } };
@@ -1682,11 +1851,11 @@ export async function api(method, path, query, body) {
     let rules = 0;
     for (const { key, ids, category } of body.items) {
       if (!category || !Array.isArray(ids) || ids.length === 0) continue;
-      if (!config.categories.includes(category)) throw new HttpError(400, `Unknown category "${category}"`);
+      if (!config.categories.includes(category)) throw new HttpError(400, tr('There’s no pot called {pot}', { pot: trPot(category) }));
       const txs = ids.map((id) => getTx.get(id)).filter(Boolean);
-      const match = String(key ?? '').toLowerCase();
-      if (matchesAll(match, txs)) {
-        config.rules.push({ match: escapeRegex(match.trim()), category });
+      const match = ruleText(String(key ?? ''), txs);
+      if (match) {
+        config.rules.push({ match: rulePattern(match), category });
         rules++;
       } else {
         setManualCategory(ids, category);

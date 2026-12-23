@@ -5,6 +5,27 @@ GitHub.
 
 ## Unreleased
 
+- What you can still spend. Under the month's totals, *Free until payday* takes off the recurring costs still
+  due, what's left to save under your plan and what your funds keep, and says about how much that is a day.
+  When unsure it keeps money aside: a late bill, a price that went up, and payments that look recurring but
+  aren't on your list yet. What it can't count, it names. The next payday is the day your salary usually lands,
+  so one early salary doesn't move it. Past months don't show it
+- The Overview and the Budget page show the same amount per day: the lower of what's free and what your budgets
+  still allow. The Budget page used to count bills still due in a pot, and money that stays in a fund, as money
+  to spend that day. Each page says when the other one is the limit, or which of the two ran out
+- Money moved to a savings account you've linked too now counts as Saved. Both sides of the transfer used to
+  cancel out, so Saved stayed at zero and Left was too high. It works too when a bank leaves out the other
+  account or books days later, and Accounts says which ones count. This changes past months as well
+- Merchants with a digit in the first word of their name keep it: Q8 was shown as "Q". A rule or a recurring
+  cost can now look for a two-character name like that. Rules and choices you saved still work
+- The Budget page only calls a pot a bill when the same payees come back every month, as often and for about as
+  much. Groceries and cafés that happened to cost the same no longer count as one, so they're in what's left to
+  spend. A bill that's partly paid says how much is still to come
+- A recurring cost you marked as not recurring stays away, and cash withdrawals aren't suggested
+- Search finds words in any order, and letters with accents in capitals or not
+- The Overview, Transactions, Unsorted, Recurring costs and a transaction's details are in Dutch and French too
+- On a phone: pot names no longer break in the middle of a word, the buttons on Accounts fit, and recurring
+  costs, Unsorted and the menu have room for longer Dutch and French words
 - A clearer Overview. Without a budget, a pot's jar now has a line at your usual, so a month above it shows
   in the jar. The month's totals sit in a centred box no wider than the sum, on one line on a wide screen, and take
   less room on a phone. The empty Budget page is centred too
@@ -19,7 +40,7 @@ GitHub.
   line or grey rows where the answer lands, so nothing jumps when it comes. With reduced motion, nothing moves
 - Munto in Dutch or French: choose your language in the setup guide or under Settings. The menu, the setup
   guide, Settings and messages follow it, and so do dates, the built-in pots' names and what the AI writes.
-  The other pages follow in the next version
+  The other pages follow
 - Restoring a backup never changes where your data goes. Your AI settings stay as they are on this computer
   (off on a new one), and so does your Enable Banking setup. On a computer without one, tick a box to bring
   back the backup's, only for a backup you made yourself

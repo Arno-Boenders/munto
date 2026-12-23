@@ -60,7 +60,9 @@ says so (and the scheduled sync or the desktop app notifies you). Renew it on th
 
 Every category is a *pot*: a jar that fills as you spend. It works on a laptop and in a phone browser.
 
-- **Overview:** the month as one line, *Income − Spent − Saved = Left*. Each pot shows what it spent against
+- **Overview:** the month as one line, *Income − Spent − Saved = Left*. Under it, **Free until payday**: what's
+  left after the recurring costs still due or likely, the rest of your fixed savings plans and what your funds keep, and
+  about how much you can spend a day. Each pot shows what it spent against
   your usual (the 3-month average) or its budget. What needs you sits above the pots: transactions to sort,
   bank access that's about to end, and last month's look-back. **+ New pot** beside the Pots heading opens the
   Pots page's form; a new pot shows here once it has payments this month.
@@ -75,7 +77,8 @@ Every category is a *pot*: a jar that fills as you spend. It works on a laptop a
 - **Budget:** a monthly limit per pot. Each row shows the last 6 months and this month as small bars, what's
   typical, and a suggestion: from your own numbers (the latest amount for fixed costs, the median for
   flexible ones, the average for irregular ones), or from the AI with a reason. Once set, the pots count
-  down from their budget.
+  down from their budget. *Left to spend* leaves out the pots of bills; the amount per day is the same one as on
+  the Overview.
   - **Needs, wants, savings** checks you against a budgeting rule (50/30/20, 60/20/20 or 70/20/10): every pot
     is a *need* or a *want*, and the page says per group how far over or under its share you are, which pots
     cause it, and what cut would close the gap.
@@ -169,6 +172,28 @@ your salary lands.
 
 **Saved** is what moved to your own savings or investment accounts that month (minus what came back). It
 isn't spending, so pots ignore it, but the line subtracts it: Income − Spent − Saved = Left.
+
+**Free until payday** is *Left* minus what already has somewhere to go: recurring costs due before the next
+payday that haven't been charged yet, payments that look like one but aren't on your list (*Likely due*), what's
+still to save under a fixed savings plan, and what your funds keep. Budgets aren't taken off: it's what you could
+spend, not what you planned to. While your salary isn't in yet, it counts your expected income instead, and says so.
+
+It would rather keep too much aside than too little. A cost that went up counts at what was last charged. A late
+one stays reserved until it has missed a second charge as well (a monthly one for 38 days, a weekly one for 14, a
+quarterly one for 45, a yearly one for 60); after that the card says it isn't counted, until you remove it. One you
+marked *I'll cancel it* isn't waited for. The next payday is the day your salary usually lands, or usually so many
+days before the end of the month. If it's late, the bills of the coming week count too. When that day is a weak
+guess or a bill is late, there's no amount per day.
+
+**The amount per day** is the same on the Overview and the Budget page: the lower of what's free and what your
+budgets still allow, over the days to go. For the budgets it starts from *Left to spend* and takes off the bills
+still due in those pots and what stays in your funds. Each page says when the other one is the limit. Once your
+budget or what's free is used up there's no amount, and the page says which.
+
+**Savings accounts you link** count too: money moved to one is *Saved*, even though both sides of the transfer
+are in Munto. It has to have "savings", "investment" or "pension" in its name (or the Dutch or French word), or a
+plan on the **Savings** page; *Not savings* there leaves it out. **Accounts** says which ones count. The two sides
+are matched by amount, up to 10 days apart, if at least one of them names the other account.
 
 ## PayPal
 

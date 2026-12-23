@@ -352,7 +352,7 @@ function PlanRow({ pot: p, draft, changed, inYears, projected, onChange }) {
             <label className="field">
               <span>Return</span>
               <select aria-label={`Expected return for ${name}`} value={String(draft.ret)} onChange={(e) => onChange({ ret: Number(e.target.value) })}>
-                {(RETURNS.some(([v]) => v === draft.ret) ? RETURNS : [...RETURNS, [draft.ret, pct(draft.ret)]]).map(([v, l]) => <option key={v} value={String(v)}>{`${l} a year`}</option>)}
+                {(RETURNS.some(([v]) => v === draft.ret) ? RETURNS : [...RETURNS, [draft.ret, pct(draft.ret)]]).map(([v, l]) => <option key={v} value={String(v)}>{l.includes(' · ') ? l.replace(' · ', ' a year · ') : `${l} a year`}</option>)}
               </select>
             </label>
             <label className="field">

@@ -11,6 +11,11 @@ const txs = [];
 months.forEach((m, i) => {
   txs.push({ date: `${m}-01`, cents: -80000, who: 'LANDLORD', category: 'Housing' });
   txs.push({ date: `${m}-12`, cents: -eatingOut[i], who: 'PIZZERIA', category: 'Eating out' });
+  for (const day of ['03', '10', '17', '24']) txs.push({ date: `${m}-${day}`, cents: -7500, who: 'COLRUYT', category: 'Groceries' });
+  for (const who of ['ENGIE', 'PROXIMUS']) txs.push({ date: `${m}-05`, cents: -6000, who, category: 'Utilities' });
+  for (const day of ['02', '16']) txs.push({ date: `${m}-${day}`, cents: -20000, who: 'DAYCARE', category: 'Friends & gifts' });
+  for (const day of ['04', '09', '14', '19', '25']) txs.push({ date: `${m}-${day}`, cents: -4000, who: `CAFE ${'ABCDEF'[i]}${'KLMNOPQRS'[Number(day) % 9]}X`, category: 'Leisure' });
+  txs.push({ date: `${m}-08`, cents: -4500, who: i < 3 ? 'OLD INSURER' : 'NEW INSURER', category: 'Insurance' });
   txs.push({ date: `${m}-15`, cents: -30000, who: 'Me', iban: SAVINGS_IBAN, category: 'Savings & transfers' });
 });
 txs.push({ date: '2026-07-20', cents: -120000, who: 'RYANAIR', category: 'Travel' });
@@ -36,6 +41,14 @@ test('each pot gets a kind and a plain suggestion', () => {
   assert.deepEqual([pot('Eating out').kind, pot('Eating out').plain], ['flexible', 28000]); // the median (€275), rounded up to €10
   assert.deepEqual([pot('Travel').kind, pot('Travel').plain], ['irregular', 20000]); // the average: a trip spread out
   assert.equal(pot('Eating out').spentNow, 9000);
+});
+
+test('a pot is a bill when each payee charges about once a month, not when it only costs the same', () => {
+  assert.equal(pot('Utilities').kind, 'fixed');
+  assert.equal(pot('Groceries').kind, 'flexible');
+  assert.equal(pot('Friends & gifts').kind, 'fixed', 'paid in two halves to the same payee');
+  assert.equal(pot('Leisure').kind, 'flexible', 'somewhere else every time');
+  assert.equal(pot('Insurance').kind, 'fixed', 'another insurer halfway');
 });
 
 test('savings per month add up to the savings average', () => {

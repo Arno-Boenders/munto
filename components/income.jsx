@@ -165,7 +165,7 @@ function Source({ source: s, incomeCategory }) {
   const [open, setOpen] = useState(false);
   const isIncome = s.kind !== 'none';
   const oneOffs = s.payments.filter((p) => p.oneOff).length;
-  const name = tidy(s.key);
+  const name = tidy(s.name ?? s.key);
 
   const setKind = (kind, category) => save(
     () => api('/api/income/source', { method: 'POST', body: { key: s.key, kind, category } }),
@@ -185,7 +185,7 @@ function Source({ source: s, incomeCategory }) {
     <li className="src">
       <Swatch category={isIncome ? incomeCategory : s.category} size="sm" />
       <div className="src-who">
-        <Link className="who" href={txLink({ q: s.key.toLowerCase(), direction: 'in' })}>{name}</Link>
+        <Link className="who" href={txLink({ q: (s.name ?? s.key).toLowerCase(), direction: 'in' })}>{name}</Link>
         <div className="what">
           {meta}
           {s.detected ? <span className="src-tag" title="No salary chosen yet: the biggest income payer starts your month">detected</span> : null}

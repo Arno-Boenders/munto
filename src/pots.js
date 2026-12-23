@@ -12,10 +12,11 @@ import { db } from './db.js';
 import { backup } from './backup.js';
 import { ICONS, POT_COLORS } from '../lib/look.js';
 import {
-  applyRules, checkNewPot, compile, defaultPots, defaultsIn, escapeRegex, laterDefaults, loadConfig, matchFor, merchantKey, neverHad,
+  applyRules, checkNewPot, compile, defaultPots, defaultsIn, laterDefaults, loadConfig, matchFor, merchantKey, neverHad, rulePattern,
   sameAmount, saveConfig, sortWith, sortableTransactions, starterRules, switchedOffPots as offList,
 } from './categories.js';
 import { budgetPeriods, funds, groupOf } from './api.js';
+import { isRuleText } from '../lib/format.js';
 import { tr, trPot } from './i18n.js';
 
 export { defaultPots };
@@ -35,13 +36,13 @@ function ruleTexts(list) {
   const texts = [];
   for (const raw of list) {
     const text = String(raw ?? '').trim();
-    if (text.length < RULE_MIN) fail(400, tr('A rule needs at least {n} characters', { n: RULE_MIN }));
+    if (!isRuleText(text)) fail(400, tr('A rule needs at least {n} characters', { n: RULE_MIN }));
     if (text.length > RULE_MAX) fail(400, tr('A rule can have at most {n} characters', { n: RULE_MAX }));
     if (!texts.some((t) => t.toLowerCase() === text.toLowerCase())) texts.push(text);
   }
   return texts;
 }
-const asRule = (text, category) => ({ match: escapeRegex(text.toLowerCase()), category });
+const asRule = (text, category) => ({ match: rulePattern(text), category });
 const sameRule = (a, b) => a.match === b.match && (a.direction ?? null) === (b.direction ?? null) && (a.amountCents ?? null) === (b.amountCents ?? null);
 
 // The rules once a default pot you never had is switched on: yours, then its starter rules (any you already
@@ -116,7 +117,7 @@ function topPayees(n = 3) {
   for (const t of db.prepare("SELECT category, counterparty, description FROM transactions WHERE category IS NOT NULL AND category_source IS NOT 'mirror'").all()) {
     const pot = counts.get(t.category) ?? new Map();
     const key = merchantKey(t);
-    if (key.replace(/[^\p{L}]/gu, '').length < 3) continue; // "Q" (from "Q8 …") says nothing
+    if (key.length < 2) continue; // one letter left of a name says nothing
     pot.set(key, (pot.get(key) ?? 0) + 1);
     counts.set(t.category, pot);
   }

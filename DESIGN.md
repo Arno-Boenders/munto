@@ -177,9 +177,9 @@ Say it once, and short. A page title doesn't get a subtitle that restates it. A 
 
 ## Layout
 
-Desktop: the nav column (216px) on the ground, and the page beside it (margin 18px top and right, padding 28px 40px). Pages use the full width: no max-width on the overview or the Budget page. The balance box is as wide as its sum and centred, and one line where the page has room (808px): Income − Spent − Saved = *Left*, the figures close together and *Left* as the block at its end, only as wide as what it says; narrower, *Left* goes under them. Pots sit in an auto-fill grid (min 232px, gap 12px). Budget rows sit in an auto-fill grid too (min 440px, two-up on a wide screen). Sections are 36px apart.
+Desktop: the nav column (216px) on the ground, and the page beside it (margin 18px top and right, padding 28px 40px). Pages use the full width: no max-width on the overview or the Budget page. The balance box is as wide as its sum and centred, and one line where the page has room (808px): Income − Spent − Saved = *Left*, the figures close together and *Left* as the block at its end, only as wide as what it says; narrower, *Left* goes under them. *Free until payday* sits right under it, as wide. Pots sit in an auto-fill grid (min 232px, gap 12px). Budget rows sit in an auto-fill grid too (min 440px, two-up on a wide screen). Sections are 36px apart.
 
-At 760px the nav becomes a bottom tab bar, the page fills the screen, the balance box becomes tight right-aligned rows with *Left* reversed at the bottom, the period and Sync share the line under the title, and pots go two-up.
+At 760px the nav becomes a bottom tab bar, the page fills the screen, the balance box becomes tight right-aligned rows with *Left* reversed at the bottom, the period and Sync share the line under the title, and pots go two-up. In a pot card the name goes under its icon, beside the jar, so a long one ("Subscriptions", "Abonnementen") stays in one piece.
 
 ## Elevation & Depth
 
@@ -196,6 +196,12 @@ Card: category icon and name; the jar on the right; the big figure (what's left 
 
 ### Balance box (ledger)
 A 1px ink box: Income − Spent − Saved, a note under a figure only when it says something (who paid, what was paid back), then *Left* reversed in an ink block.
+
+### Free until payday
+A quiet card (18px corners, hairline edge) under the balance box, only for the month that's running. One figure: *Left* minus what already has somewhere to go. When unsure it reserves the money or says what isn't counted; it never quietly shows more. Beside the figure, or under it on a phone, only the parts that aren't zero: *Still due* (recurring costs before the next payday, the first two named; one that's over a week late reads "Rent, expected 1 Oct"), *Likely due* (looks recurring, "not on your list yet"), *Still to save* (fixed savings plans) and *Kept in funds*. Under the figure, "Payday around 25 Dec · 3 days to go": always *around*, and *maybe around* when it's a weak guess. "About € 23 a day" goes beside the figure (see *Amount per day*). Short reads *Short until payday* with the figure in red; no salary yet and none expected shows no figure, only the way to set it. What isn't counted (costs without a payment, costs not charged for a while) goes last, one underlined link each.
+
+### Amount per day
+One figure, the same on the Overview and the Budget page (`daySpend` in `lib/spendable.js`; never work it out in a component): the lower of what's free and what the budgets for spending still allow, over the same days to go, in whole euros rounded down. Bills still due in those pots and money that stays in a fund come off the budget first. No amount when either is used up, on the last day, when payday is a weak guess or when a bill is late. Each page keeps its own big figure and says in one short line when the other one is the limit: the Overview "about € 34 a day within your budget" (linked), or "€ 12 over budget"; the Budget page "Only € 90 is free until payday" (linked), or "€ 40 of it is for bills still due".
 
 ### Budget rows
 Each pot with a budget is a row: name, "spent of budget", a small jar, and a line. On the line the fill is what went out, a tinted stretch is the budget and a handle sits at the budget: a small upright pill with three grip dots, shown only while the row is hovered, focused or dragged (always on touch screens), so at rest an ink mark (white in dark mode) on the line shows where the budget is. Drag the handle (or use the arrow keys on it) to change the budget in €5 steps; the line runs past the budget so there is room to raise it, and the Save bar keeps the change.

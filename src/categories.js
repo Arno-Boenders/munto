@@ -13,6 +13,7 @@ import { dirname, join } from 'node:path';
 import { PROJECT, configPath, privateDir, privateFile } from './paths.js';
 import { db, settleJournal } from './db.js';
 import { DEFAULT_MONEY, isCountry, isCurrency, isNumberStyle } from '../lib/money.js';
+import { isRuleText } from '../lib/format.js';
 import { isLanguage } from '../lib/i18n.js';
 import { tr, trPot } from './i18n.js';
 
@@ -114,7 +115,7 @@ export function saveFeatures(changes) {
 export function setIncomingCategory(key, txs, category) {
   const match = key.toLowerCase();
   const config = withCategory(loadConfig(), category);
-  const pattern = escapeRegex(match.trim());
+  const pattern = rulePattern(match) ?? escapeRegex(match.trim());
   config.rules = config.rules.filter((r) => !(r.match === pattern && r.direction === 'in'));
   const asRule = matchesAll(match, txs);
   if (asRule) config.rules.unshift({ match: pattern, category, direction: 'in' });
@@ -178,7 +179,7 @@ export function matchFor(tx, { rules, subscriptions = [], ownIbans, transferCate
   const direction = tx.amount_cents < 0 ? 'out' : 'in';
   if (direction === 'out' && tx.booking_date) {
     const lower = text.toLowerCase();
-    const sub = subscriptions.find((s) => lower.includes(s.match.toLowerCase()) && fitsSub(s, tx));
+    const sub = subscriptions.find((s) => hasText(lower, s.match.toLowerCase()) && fitsSub(s, tx));
     if (sub) return { category: sub.category, by: sub };
   }
   for (const rule of rules) {
@@ -242,21 +243,43 @@ const BELGIAN_CITIES = new Set([
 // Groups transactions from the same merchant, e.g. both of these become "CAFE EXAMPLE":
 //   "BETALING MET DEBETKAART NUMMER 1234 56XX XXXX 1234 CAFE EXAMPLE LEUVEN 12-08-2026 OM 21.14 UUR"
 //   "BETALING MET DEBETKAART NUMMER 1234 56XX XXXX 1234 CAFE EXAMPLE LEUVEN 30-09-2026 OM 22.40 UUR"
+// Numbers go (a shop's or a terminal's), except in a name that has one: Q8, 3M, 7-ELEVEN, 2DEHANDS.BE.
+const NAME_WITH_DIGIT = /^(?:\p{L}{1,2}\d|\d-?\p{L})[^\d]*$/u;
+const REFERENCE = /\d\p{L}+\d/u; // "P2A1B3C": another one on every payment
 export function merchantKey(tx) {
-  // "ACME S.A." and "ACME SA" are the same payer: drop company-form suffixes.
-  if (tx.counterparty) {
-    const name = tx.counterparty.trim().toUpperCase();
-    return name.replace(/[\s,]+(S\.?A|N\.?V|B\.?V|BVBA|SRL|SPRL)\.?$/, '') || name;
-  }
+  if (tx.counterparty) return payerName(tx);
   const words = (tx.description ?? '')
     .toUpperCase()
-    .replace(/^BETALING MET (DEBETKAART|BANKKAART|KREDIETKAART) NUMMER [\dX ]+/, '')
+    .replace(/^BETALING MET (DEBETKAART|BANKKAART|KREDIETKAART) NUMMER ([\dX]+(\s+|$))+/, '')
     .replace(/\d{2}[-/]\d{2}[-/]\d{4}.*$/, '') // date and everything after it
-    .replace(/\d+/g, ' ')
     .split(/\s+/)
-    .filter(Boolean);
+    .filter(Boolean)
+    .flatMap((word, i) => (i === 0 && NAME_WITH_DIGIT.test(word) ? [word]
+      : i > 0 && REFERENCE.test(word) ? []
+      : word.replace(/\d+/g, ' ').split(' ').filter(Boolean)));
+  return shortName(words);
+}
+// "ACME S.A." and "ACME SA" are the same payer: drop company-form suffixes.
+function payerName(tx) {
+  const name = tx.counterparty.trim().toUpperCase();
+  return name.replace(/[\s,]+(S\.?A|N\.?V|B\.?V|BVBA|SRL|SPRL)\.?$/, '') || name;
+}
+function shortName(words) {
   if (words.length > 1 && BELGIAN_CITIES.has(words.at(-1))) words.pop();
   return words.slice(0, 4).join(' ') || '(no description)';
+}
+
+// The name as it was made before names kept their digits ("Q" for Q8). Salary payers, savings accounts without
+// an IBAN and the tips you hid are saved under it, so what's looked up in those goes by this one.
+export function storedKey(tx) {
+  if (tx.counterparty) return payerName(tx);
+  return shortName((tx.description ?? '')
+    .toUpperCase()
+    .replace(/^BETALING MET (DEBETKAART|BANKKAART|KREDIETKAART) NUMMER [\dX ]+/, '')
+    .replace(/\d{2}[-/]\d{2}[-/]\d{4}.*$/, '')
+    .replace(/\d+/g, ' ')
+    .split(/\s+/)
+    .filter(Boolean));
 }
 
 export const escapeRegex = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -276,9 +299,34 @@ export function groupUncategorised() {
 
 const searchText = (tx) => `${tx.counterparty ?? ''} ${tx.description ?? ''}`.toLowerCase();
 
+// A rule's text as the pattern it's saved as, or null when it's too short to be one. Two characters only count
+// as a whole word, so "q8" finds the petrol station and not a reference with q8 in it.
+export function rulePattern(text) {
+  const word = String(text ?? '').trim().toLowerCase();
+  if (!isRuleText(word)) return null;
+  return word.length >= 3 ? escapeRegex(word) : `\\b${word}\\b`;
+}
+
+// Is a recurring cost's text in a payment's (both in lower case)? As in a rule, two characters only count as a whole word.
+export const hasText = (text, match) => (match.length >= 3 ? text.includes(match) : new RegExp(rulePattern(match) ?? '(?!)').test(text));
+
 // A custom match must appear in every transaction it's meant for, so a typo can't become a rule.
-export const matchesAll = (pattern, txs) =>
-  pattern.trim().length >= 3 && txs.every((tx) => searchText(tx).includes(pattern.trim().toLowerCase()));
+export function matchesAll(text, txs) {
+  const pattern = rulePattern(text);
+  return pattern != null && txs.every((tx) => new RegExp(pattern, 'i').test(searchText(tx)));
+}
+
+// The text a rule for this merchant needs: its name, or as much of it as every payment has (the numbers left
+// out of a name break it up: "CARREFOUR EXPRESS 0123 TESTSTAD"). At least two words of it, as one alone soon means
+// other shops too; null when there's no such text.
+export function ruleText(key, txs) {
+  const words = key.toLowerCase().split(' ');
+  for (let n = words.length; n === words.length || n >= 2; n--) {
+    const text = words.slice(0, n).join(' ');
+    if (matchesAll(text, txs)) return text;
+  }
+  return null;
+}
 
 // ---------- the default pots ----------
 // The default pots are the categories in config/categories.example.json, and a default pot's starter rules are
@@ -355,7 +403,7 @@ export function addCategory(category) {
 // amountCents (optional): only payments of exactly that amount, in or out.
 export function addRule(text, category, { amountCents = null } = {}) {
   const config = withCategory(loadConfig(), category);
-  config.rules.push({ match: escapeRegex(text.trim().toLowerCase()), category, ...(amountCents != null ? { amountCents } : {}) });
+  config.rules.push({ match: rulePattern(text), category, ...(amountCents != null ? { amountCents } : {}) });
   saveConfig(config);
   return applyRules();
 }
