@@ -137,7 +137,7 @@ function Equation({ data, waiting, totals, previousTotals, transferCategory, tre
       <span className="eq-op eq-op-result" aria-hidden="true">=</span>
       <div className="eq-term eq-left">
         <span className="stamp">{t('Left')}</span>
-        <span className={`eq-value ${left < 0 ? 'is-over' : 'is-in'}`}><Money cents={left} sign /></span>
+        <span className={`eq-value ${left < 0 ? 'is-over' : 'is-in'}`}><Money cents={left} sign spaced /></span>
         <span className="eq-note">
           {kept != null
             ? <Link href="/budget#funds" title={kept >= 0 ? t('{amount} kept in funds', { amount: fmtMoney(kept) }) : t('{amount} paid from funds', { amount: fmtMoney(-kept) })}>

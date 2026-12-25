@@ -273,6 +273,7 @@ kbd { display: inline-block; min-width: 18px; padding: 0 5px; border: 1px solid 
 
 /* ---------- money ---------- */
 .money { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.money-sign { margin-right: 0.22em; }
 .is-in { color: var(--in); }
 .is-over { color: var(--over); }
 
@@ -296,9 +297,11 @@ kbd { display: inline-block; min-width: 18px; padding: 0 5px; border: 1px solid 
 .room-rest ul { list-style: none; margin: 0; padding: 0; }
 .room-rest li { display: flex; align-items: baseline; justify-content: space-between; gap: 14px; padding: 5px 0; font-size: 14px; }
 .room-rest li + li { border-top: 1px solid var(--rule); }
-.room-rest li a { min-width: 0; text-decoration: none; }
-.room-rest li a b { font-weight: 560; }
-.room-rest li a > span { margin-left: 8px; font-size: 12.5px; color: var(--muted); }
+.room-rest li > :first-child { min-width: 0; text-decoration: none; }
+.room-rest li b { font-weight: 560; }
+.room-rest li > :first-child > span { display: block; font-size: 12.5px; color: var(--muted); }
+.room-rest li.room-total { border-top: 2px solid var(--rule-strong); }
+.room-rest li.room-total b, .room-rest li.room-total .money { font-weight: 700; }
 @media (hover: hover) { .room-rest li a:hover b { text-decoration: underline; } }
 .room-rest li .money { font-weight: 600; }
 .room-rest ul + .room-hint, .room-hint + .room-hint { margin-top: 6px; }
