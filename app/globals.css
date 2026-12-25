@@ -559,6 +559,10 @@ a.cal-day:hover { filter: brightness(0.94); }
 .daybook { background: var(--sheet); border: 1px solid var(--rule); border-radius: var(--radius); }
 .day { border-top: 1px solid var(--rule); }
 .day:first-child { border-top: 0; }
+/* Long lists: what's off screen isn't laid out or painted until it's near, so the page change to them doesn't
+   stall on its first frame. `auto` remembers each one's real height once it has been seen. */
+.day { content-visibility: auto; contain-intrinsic-size: auto 260px; }
+.sort-slot { content-visibility: auto; contain-intrinsic-size: auto 130px; }
 .day-head {
   position: sticky; top: 0; z-index: 2;
   display: flex; justify-content: space-between; align-items: baseline; gap: 12px;
@@ -1789,14 +1793,49 @@ main { animation: app-in 300ms var(--ease-out); }
 @keyframes page-fade-out { to { opacity: 0; } }
 @keyframes page-fade-in { from { opacity: 0; } }
 ::view-transition-old(.page-out) { animation: page-fade-out var(--dur-fast) var(--ease-out) both; }
-::view-transition-new(.page-in) { animation: page-fade-in var(--dur-fast) var(--ease-out) both; }
-::view-transition-group(.jar-morph) { animation-duration: var(--dur-move); animation-timing-function: var(--ease-in-out); }
+/* No fade of the whole page on the way in: its blocks each make their own entrance (below). */
+::view-transition-new(.page-in) { animation: none; }
+/* A gentle curve: the jar crosses much of the screen, and a steep one would cover that in three or four frames. */
+/* On top: the arriving page is a later layer, and its cards would cover a jar flying into them until it ends. */
+::view-transition-group(.jar-morph) { z-index: 1; animation-duration: var(--dur-move); animation-timing-function: cubic-bezier(0.45, 0, 0.25, 1); }
+/* A jar with nowhere to land (its place is scrolled out of sight) leaves with its page, not after it. */
+::view-transition-old(.jar-morph):only-child, ::view-transition-new(.jar-morph):only-child { animation-duration: var(--dur-fast); }
 /* A list whose items change size or order when an answer lands (Where to cut): each item glides to its new
    place and height; its old and new look are cropped, not stretched, while it does. */
 ::view-transition-group(.list-move) { animation-duration: var(--dur-move); animation-timing-function: var(--ease-in-out); }
 ::view-transition-old(.list-move), ::view-transition-new(.list-move) { height: 100%; object-fit: none; object-position: top; }
 @media (prefers-reduced-motion: reduce) {
   ::view-transition-group(.jar-morph), ::view-transition-group(.list-move) { animation: none; }
+}
+
+/* A page puts itself together (dialogs keep their own way in): the title first, then each block rises into place just after the one above,
+   the gaps shrinking so it reads as one wave. It plays when you open a page (.view is new for each path), not
+   when a month or filter changes, and everything can be clicked as soon as it shows. `backwards` leaves no
+   transform behind, so sticky and fixed things inside behave as before. */
+@keyframes block-rise { from { opacity: 0; transform: translateY(14px); } }
+@keyframes block-fade { from { opacity: 0; } }
+.view > div > *:not(.overview, .trends, .accounts, dialog),
+.view > div > :is(.overview, .trends, .accounts) > *:not(dialog) { animation: block-rise 380ms var(--ease-out) var(--enter, 200ms) backwards; }
+/* A block with pot jars only fades: a jar flying into it needs its place to hold still. */
+.view > div > *:not(.overview, .trends, .accounts, dialog):has(.jar),
+.view > div > :is(.overview, .trends, .accounts) > *:not(dialog):has(.jar) { animation-name: block-fade; }
+.view > div > .page-head { --enter: 0ms; animation-name: block-fade; }
+.view > div > *:nth-child(2), .view > div > :is(.overview, .trends, .accounts) > *:nth-child(1) { --enter: 40ms; }
+.view > div > *:nth-child(3), .view > div > :is(.overview, .trends, .accounts) > *:nth-child(2) { --enter: 95ms; }
+.view > div > *:nth-child(4), .view > div > :is(.overview, .trends, .accounts) > *:nth-child(3) { --enter: 140ms; }
+.view > div > *:nth-child(5), .view > div > :is(.overview, .trends, .accounts) > *:nth-child(4) { --enter: 175ms; }
+/* What the numbers look like draws in after its block: bars grow from the left, charts are uncovered, the
+   ring turns into place. */
+@keyframes bar-grow { from { transform: scaleX(0); } }
+@keyframes chart-draw { from { clip-path: inset(-8% 100% -8% -2%); } to { clip-path: inset(-8% -2% -8% -2%); } }
+@keyframes ring-turn { from { opacity: 0; transform: rotate(-50deg) scale(0.9); } }
+.view .progress-fill { transform-origin: left; animation: bar-grow 600ms var(--ease-out) 160ms backwards; }
+.view .chart svg { animation: chart-draw 700ms var(--ease-in-out) 120ms backwards; }
+/* The slices only (they turn about the middle): the total inside the ring holds still. */
+.view .pie-slice { animation: ring-turn 600ms var(--ease-out) 120ms backwards; }
+@media (prefers-reduced-motion: reduce) {
+  .view > div > *, .view > div > :is(.overview, .trends, .accounts) > *, .view .progress-fill, .view .chart svg,
+  .view .pie-slice { animation: none; }
 }
 
 /* Dropdowns: the browser's own arrow sits against the edge of a pill and ignores its padding, so each gets

@@ -5,6 +5,11 @@ GitHub.
 
 ## Unreleased
 
+- Opening a page now builds it up: its blocks rise into place one after another, bars grow and charts draw
+  in. With reduced motion, nothing moves
+- Smoother page changes: a flying jar moves evenly instead of lurching, the next page appears while it flies,
+  a jar with nowhere on screen to land leaves with its page, and long lists open sooner
+
 ## 0.7.0 (2026-12-23)
 
 - What you can still spend. Under the month's totals, *Free until payday* takes off the recurring costs still
