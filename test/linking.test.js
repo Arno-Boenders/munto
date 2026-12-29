@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { setup } from './fixture.js';
 
 const { db } = await setup({ today: '2026-10-16' });
-const { fromCallback, finishLink, linkStatus, saveSession } = await import('../src/linking.js');
+const { closeLink, finishFromAddress, fromCallback, finishLink, linkStatus, saveSession } = await import('../src/linking.js');
 
 // A bank account and a PayPal account as `npm run link` saved them, with transactions (ids start with the uid).
 db.exec(`INSERT INTO sessions (id, bank, valid_until) VALUES ('old-bank', 'Bank A', '2026-10-20'), ('old-pp', 'PayPal', '2026-10-20');
@@ -27,6 +27,22 @@ test('the code and state come from the address the bank sent you to', () => {
 test('a link must have been started here, and in the last 15 minutes', async () => {
   await assert.rejects(finishLink({ code: 'c', state: 'never-started' }, async () => ({})), /expired or wasn’t started/);
   assert.equal(linkStatus('never-started').status, 'unknown');
+});
+
+test('cancelling at the bank, or closing its window, ends the wait', async () => {
+  const waiting = (url) => ({ bank: 'Bank A', validUntil: '2027-04-01', at: Date.now(), status: 'waiting', url });
+  const links = globalThis.__muntoLinks;
+  links.set('cancelled', waiting('https://bank.example/1'));
+  await assert.rejects(finishFromAddress('https://localhost:3443/callback?state=cancelled&error=access_denied&error_description=You%20cancelled'), /You cancelled/);
+  assert.deepEqual([linkStatus('cancelled').status, linkStatus('cancelled').error], ['error', 'You cancelled']);
+  links.set('closed', waiting('https://bank.example/2'));
+  links.set('open', waiting('https://bank.example/3'));
+  links.set('done', { ...waiting('https://bank.example/2'), status: 'done' });
+  closeLink('https://bank.example/2');
+  assert.match(linkStatus('closed').error, /window was closed/);
+  assert.equal(linkStatus('open').status, 'waiting', 'another link is left alone');
+  assert.equal(linkStatus('done').status, 'done', 'a finished link stays finished');
+  for (const s of ['cancelled', 'closed', 'open', 'done']) links.delete(s);
 });
 
 test('renewing moves your accounts to the new ids, with their transactions and PayPal links', () => {

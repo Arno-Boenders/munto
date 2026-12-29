@@ -1443,7 +1443,8 @@ export async function api(method, path, query, body) {
         return { banks: await linking.banks(), app };
       }
       if (route === 'POST /api/link/start') return await linking.startLink(String(body?.bank ?? ''), { browser: !!body?.browser });
-      if (route === 'POST /api/link/finish') return await linking.finishLink(linking.fromCallback(body?.callbackUrl));
+      if (route === 'POST /api/link/finish') return await linking.finishFromAddress(body?.callbackUrl);
+      if (route === 'POST /api/link/closed') { linking.closeLink(String(body?.url ?? '')); return { ok: true }; }
       if (route === 'GET /api/link/status') return linking.linkStatus(query.get('state'));
     } catch (err) {
       if (err instanceof linking.LinkError) throw new HttpError(400, err.message);

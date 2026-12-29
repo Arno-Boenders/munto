@@ -15,18 +15,20 @@ export function Accounts({ accounts, connect = false, importing: startImport = f
   const [log, setLog] = useState(null);
   const [syncing, setSyncing] = useState(false);
   const [linking, setLinking] = useState(connect ? '' : null); // null, or the bank to preselect ('' for none)
+  const [attempt, setAttempt] = useState(0); // a new number starts the panel over, also when it was still waiting for a bank
+  const openLink = (bank) => { setImporting(null); setLinking(bank); setAttempt((n) => n + 1); };
   const [importing, setImporting] = useState(startImport ? {} : null); // null, or { preset } for an account imported before
   return (
     <div>
       <div className="page-head">
         <div><h1>Accounts</h1></div>
         <div className="sync-row">
-          <button className="btn" type="button" onClick={() => { setImporting(null); setLinking(''); }}><Icon name="bank" />Connect a bank</button>
+          <button className="btn" type="button" onClick={() => openLink('')}><Icon name="bank" />Connect a bank</button>
           <button className="btn" type="button" onClick={() => { setLinking(null); setImporting({}); }}>Import a CSV</button>
           <SyncButton onOutput={setLog} onBusy={setSyncing} />
         </div>
       </div>
-      {linking != null ? <LinkPanel preselect={linking} linkedBanks={linkedBanks} onClose={() => setLinking(null)} /> : null}
+      {linking != null ? <LinkPanel key={attempt} preselect={linking} linkedBanks={linkedBanks} onClose={() => setLinking(null)} /> : null}
       {importing != null ? <ImportPanel key={importing.preset?.name ?? ''} preset={importing.preset} onClose={() => setImporting(null)} /> : null}
       {accounts.length ? (
         <div className="accounts">
@@ -60,7 +62,7 @@ export function Accounts({ accounts, connect = false, importing: startImport = f
                     </div>
                     {!a.uid.startsWith('sample-') && days <= 14 ? ( // only once it's due
                       <div className="account-renew">
-                        <button className="btn btn-sm btn-need" type="button" onClick={() => setLinking(a.bank)}>
+                        <button className="btn btn-sm btn-need" type="button" onClick={() => openLink(a.bank)}>
                           {days <= 0 ? 'Renew access' : `Renew: ${t('{n} day|{n} days', { n: days })} left`}
                         </button>
                       </div>
@@ -74,7 +76,7 @@ export function Accounts({ accounts, connect = false, importing: startImport = f
       ) : linking == null && importing == null ? (
         <div className="empty"><Jar fill={0} className="jar-empty" /><strong>No accounts linked yet</strong>Connect your bank to bring in your transactions, or import a CSV export from it.
           <div className="empty-actions">
-            <button className="btn btn-ink" type="button" onClick={() => setLinking('')}><Icon name="bank" />Connect a bank</button>
+            <button className="btn btn-ink" type="button" onClick={() => openLink('')}><Icon name="bank" />Connect a bank</button>
             <button className="btn" type="button" onClick={() => setImporting({})}>Import a CSV</button>
           </div></div>
       ) : null}
@@ -162,11 +164,13 @@ export function LinkPanel({ preselect, linkedBanks, onClose, embedded = false })
   const [error, setError] = useState(null);
   const inApp = typeof navigator !== 'undefined' && /Electron/.test(navigator.userAgent);
   const poll = useRef(null);
+  const gone = useRef(false); // the panel was closed or started over: a sync that ends later leaves the new one alone
   const windowNo = useRef(0); // which bank window: a new one per link
 
   useEffect(() => {
+    gone.current = false;
     api('/api/link/banks').then((r) => { setBanks(r.banks); setAppId(r.app); }).catch((err) => setError(err.message));
-    return () => clearInterval(poll.current);
+    return () => { gone.current = true; clearInterval(poll.current); };
   }, []);
   useEffect(() => { setBank(preselect); }, [preselect]);
 
@@ -178,13 +182,14 @@ export function LinkPanel({ preselect, linkedBanks, onClose, embedded = false })
     const sync = await api('/api/sync', { method: 'POST' }).catch((err) => ({ ok: false, output: err.message }));
     toast(sync.ok ? t('{bank} is up to date', { bank: result.bank }) : t('Connected, but the sync failed: try Sync now'));
     refresh();
-    onClose();
+    if (!gone.current) onClose();
   }
 
   async function start() {
     setError(null);
     try {
       const r = await api('/api/link/start', { method: 'POST', body: { bank, browser: !inApp } });
+      if (gone.current) return;
       setLink(r);
       setStep('waiting');
       windowNo.current = Date.now();
@@ -250,7 +255,8 @@ export function LinkPanel({ preselect, linkedBanks, onClose, embedded = false })
               </div>
             </div>
           ) : null}
-          <p className="sub"><button className="link-btn" type="button" onClick={() => openBankPage(link.url, inApp, windowNo.current)}>{t('Open the bank page again')}</button></p>
+          <p className="sub"><button className="link-btn" type="button" onClick={() => openBankPage(link.url, inApp, windowNo.current)}>{t('Open the bank page again')}</button>{' · '}
+            <button className="link-btn" type="button" onClick={() => { clearInterval(poll.current); setError(null); setStep('choose'); }}>{t('Choose another bank')}</button></p>
         </div>
       ) : (
         <p className="link-step"><b>{t('Connected.')}</b>{` ${t('Bringing in your transactions…')}`}</p>
