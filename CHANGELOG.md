@@ -5,6 +5,9 @@ GitHub.
 
 ## Unreleased
 
+- *Free until payday* shows its whole sum: what's Left, each thing that comes off it with a line on why, and
+  what remains
+- A little room between the plus or minus and the amount, in the Left box and in that sum
 - Opening a page now builds it up: its blocks rise into place one after another, bars grow and charts draw
   in. With reduced motion, nothing moves
 - Smoother page changes: a flying jar moves evenly instead of lurching, the next page appears while it flies,

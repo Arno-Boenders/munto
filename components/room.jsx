@@ -9,7 +9,7 @@ import { Money } from './ui.jsx';
 import { t } from '@/lib/i18n.js';
 
 export function Room({ room }) {
-  const { next, days, overdue, waiting, known, free, perDay, limit, budget, due, dueCents, bills, likely, likelyBills, toSave, kept } = room;
+  const { next, days, overdue, waiting, known, left, free, perDay, limit, budget, due, dueCents, bills, likely, likelyBills, toSave, kept } = room;
   const short = known && free < 0;
   const late = next.payday && overdue;
   const title = !known ? (next.payday ? t('Until payday') : t('This month'))
@@ -33,15 +33,18 @@ export function Room({ room }) {
   const fromFunds = dueCents - bills;
   const rows = [
     due.length ? {
-      key: 'due', href: '/subscriptions', label: t('Still due'), cents: -bills,
-      note: [...named(due), fromFunds > 0 ? t('{amount} from funds', { amount: fmtMoney(fromFunds) }) : null].filter(Boolean),
+      key: 'due', href: '/subscriptions', label: t('Still due'), cents: -bills, about: t('On your list, due before then'),
+      names: [...named(due), fromFunds > 0 ? t('{amount} from funds', { amount: fmtMoney(fromFunds) }) : null].filter(Boolean),
     } : null,
     likely.length ? {
       key: 'likely', href: '/subscriptions#found-h', label: t('Likely due'), cents: -likelyBills,
-      note: [...named(likely), t('not on your list yet')].filter(Boolean),
+      about: t('Looks recurring, not on your list yet'), names: named(likely).filter(Boolean),
     } : null,
-    toSave > 0 ? { key: 'save', href: '/savings', label: t('Still to save'), cents: -toSave } : null,
-    kept !== 0 ? { key: 'kept', href: '/budget#funds', label: kept > 0 ? t('Kept in funds') : t('Paid from funds'), cents: -kept } : null,
+    toSave > 0 ? { key: 'save', href: '/savings', label: t('Still to save'), cents: -toSave, about: t('What your plan hasn’t moved yet') } : null,
+    kept !== 0 ? {
+      key: 'kept', href: '/budget#funds', label: kept > 0 ? t('Kept in funds') : t('Paid from funds'), cents: -kept,
+      about: kept > 0 ? t('Leftover your funds hold on to') : t('Spending your funds already covered'),
+    } : null,
   ].filter(Boolean);
   // What the figure doesn't know about, so it never quietly says more than there is.
   const stopped = room.stopped.slice(0, 2).map((s) => `${s.name} (${fmtMoney(s.cents)})`).join(', ') + (room.stopped.length > 2 ? ` +${room.stopped.length - 2}` : '');
@@ -72,16 +75,28 @@ export function Room({ room }) {
         ) : null}
       </div>
       <div className="room-rest">
-        {rows.length ? (
+        {/* The whole sum, so the figure can be checked: what it starts from, what comes off, what's left. */}
+        {known || rows.length ? (
           <ul>
+            {known ? (
+              <li>
+                <div><b>{t('Left')}</b><span>{t('Income − spent − saved, from the top of this page')}</span></div>
+                <Money cents={left} spaced />
+              </li>
+            ) : null}
             {rows.map((r) => (
               <li key={r.key}>
-                <Link href={r.href}><b>{r.label}</b>{r.note ? <span>{r.note.map((n, i) => <Fragment key={n}>{i ? ' · ' : ''}<span className="nowrap">{n}</span></Fragment>)}</span> : null}</Link>
-                <Money cents={r.cents} sign />
+                <Link href={r.href}>
+                  <b>{r.label}</b><span>{r.about}</span>
+                  {r.names?.length ? <span>{r.names.map((n, i) => <Fragment key={n}>{i ? ' · ' : ''}<span className="nowrap">{n}</span></Fragment>)}</span> : null}
+                </Link>
+                <Money cents={r.cents} sign spaced />
               </li>
             ))}
+            {known ? <li className="room-total"><b>{title}</b><Money cents={free} spaced className={short ? 'is-over' : ''} /></li> : null}
           </ul>
-        ) : room.costs > 0 ? <p className="room-none">{t('Nothing on your list is due before then.')}</p> : null}
+        ) : null}
+        {!rows.length && room.costs > 0 ? <p className="room-none">{t('Nothing on your list is due before then.')}</p> : null}
         {hints.map(([href, text]) => <p className="room-hint" key={text}><Link href={href}>{text}</Link></p>)}
       </div>
     </section>

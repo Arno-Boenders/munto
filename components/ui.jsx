@@ -34,8 +34,14 @@ export const rich = (text) => (typeof text === 'string' ? text : createElement(F
 export const Spinner = () => <span className="spinner" aria-hidden="true" />;
 
 // An amount, with even-width digits so columns line up. The home currency, unless a `currency` says otherwise.
-export function Money({ cents, sign = false, currency, className = '' }) {
-  return <span className={`money ${className}`.trim()}>{sign ? signed(cents, currency) : fmtMoney(cents, currency)}</span>;
+// `spaced` sets the plus or minus a little apart from the currency sign.
+export function Money({ cents, sign = false, spaced = false, currency, className = '' }) {
+  const mark = spaced && (cents < 0 ? '−' : sign && cents > 0 ? '+' : null);
+  return (
+    <span className={`money ${className}`.trim()}>
+      {mark ? <><span className="money-sign">{mark}</span>{fmtMoney(Math.abs(cents), currency)}</> : sign ? signed(cents, currency) : fmtMoney(cents, currency)}
+    </span>
+  );
 }
 
 // Under an amount in another currency (`t`: a transaction): what it counts as in yours ("≈ € 12,30"), or that it
