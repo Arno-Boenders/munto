@@ -638,6 +638,7 @@
   "The bank said: {error}": "De bank zei: {error}",
   "That address has no code in it: copy the whole address from the address bar": "Dat adres bevat geen code: kopieer het hele adres uit de adresbalk",
   "This link has expired or wasn’t started here. Start again.": "Deze koppeling is verlopen of werd hier niet gestart. Begin opnieuw.",
+  "The bank’s window was closed before it was done. Try again.": "Het venster van de bank werd gesloten voor het klaar was. Probeer opnieuw.",
   "{bank} approved access but shared no accounts. In restricted mode, first link this account to your application in the Enable Banking control panel (enablebanking.com/cp), then try again.": "{bank} keurde de toegang goed maar deelde geen rekeningen. Koppel in beperkte modus eerst deze rekening aan je toepassing in het controlepaneel van Enable Banking (enablebanking.com/cp) en probeer dan opnieuw.",
   "{bank} sent an id Munto can’t use, so nothing was saved. Try connecting again.": "{bank} stuurde een id die Munto niet kan gebruiken, dus er werd niets bewaard. Probeer opnieuw te koppelen.",
   "Rules should be a list": "Regels moeten een lijst zijn",

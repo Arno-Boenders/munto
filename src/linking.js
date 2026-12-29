@@ -17,7 +17,7 @@ import { enableBanking, isConfigured } from './settings.js';
 import { tr } from './i18n.js';
 
 const TTL = 15 * 60_000; // an authorisation has to be finished within 15 minutes
-const pending = (globalThis.__muntoLinks ??= new Map()); // state -> { bank, validUntil, at, status, result, error }
+const pending = (globalThis.__muntoLinks ??= new Map()); // state -> { bank, validUntil, at, status, url, result, error }
 const country = () => enableBanking().country;
 const eb = () => import('./enablebanking.js');
 
@@ -48,7 +48,7 @@ export async function startLink(bankName, { browser = false } = {}) {
   // The page opens this address: only ever a real https page, never javascript: or another scheme.
   if (!isHttps(url)) throw new LinkError(tr('Enable Banking sent an unexpected address for the bank page; try again'));
   for (const [s, p] of pending) if (Date.now() - p.at > TTL) pending.delete(s);
-  pending.set(state, { bank: bank.name, validUntil: validUntil.toISOString(), at: Date.now(), status: 'waiting' });
+  pending.set(state, { bank: bank.name, validUntil: validUntil.toISOString(), at: Date.now(), status: 'waiting', url: new URL(url).href });
   if (browser) listenForRedirect(redirectUrl);
   return { url, state, redirectUrl, validUntil: validUntil.toISOString() };
 }
@@ -77,6 +77,22 @@ export async function finishLink({ code, state }, create) {
     p.error = err.message;
     throw err;
   }
+}
+
+// The address the bank sent you back to, finished or failed: a bank's "no" (you cancelled, say) ends the link
+// too, so the page that waits for it hears about it.
+export async function finishFromAddress(address) {
+  try {
+    return await finishLink(fromCallback(address));
+  } catch (err) {
+    try { failLink(new URL(String(address ?? '').trim()).searchParams.get('state'), err.message); } catch { /* not an address */ }
+    throw err;
+  }
+}
+
+// The desktop app's bank window was closed before the bank was done (`url`: the page it was opened on).
+export function closeLink(url) {
+  for (const [state, p] of pending) if (p.url === url) failLink(state, tr('The bank’s window was closed before it was done. Try again.'));
 }
 
 export function failLink(state, message) {
@@ -158,11 +174,10 @@ function listenForRedirect(redirectUrl) {
     if (url.pathname !== target.pathname) { res.writeHead(404).end(); return; }
     res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
     try {
-      const result = await finishLink(fromCallback(url.href));
+      const result = await finishFromAddress(url.href);
       res.end(page('Bank connected', `${escapeHtml(result.bank)}: ${result.accounts.length} account(s). You can close this tab and go back to Munto.`));
       stop();
     } catch (err) {
-      try { failLink(url.searchParams.get('state'), err.message); } catch { /* ignore */ }
       res.end(page('That didn’t work', `${escapeHtml(err.message)} Go back to Munto to try again.`));
     }
   });

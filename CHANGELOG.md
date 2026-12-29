@@ -5,6 +5,10 @@ GitHub.
 
 ## Unreleased
 
+- Connecting a bank that opens its login or QR code in a second window works in the desktop app: that window now
+  stays in Munto, instead of opening in your browser, where it couldn't report back
+- When connecting a bank doesn't work out, you can try again right away: *Connect a bank* always starts over,
+  and Munto stops waiting when you close the bank's window or cancel at the bank
 - *Free until payday* shows its whole sum: what's Left, each thing that comes off it with a line on why, and
   what remains
 - A little room between the plus or minus and the amount, in the Left box and in that sum

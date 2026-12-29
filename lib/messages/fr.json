@@ -638,6 +638,7 @@
   "The bank said: {error}": "La banque a répondu : {error}",
   "That address has no code in it: copy the whole address from the address bar": "Cette adresse ne contient pas de code : copiez l’adresse complète depuis la barre d’adresse",
   "This link has expired or wasn’t started here. Start again.": "Cette connexion a expiré ou n’a pas été lancée ici. Recommencez.",
+  "The bank’s window was closed before it was done. Try again.": "La fenêtre de la banque a été fermée avant la fin. Réessayez.",
   "{bank} approved access but shared no accounts. In restricted mode, first link this account to your application in the Enable Banking control panel (enablebanking.com/cp), then try again.": "{bank} a approuvé l’accès mais n’a partagé aucun compte. En mode restreint, liez d’abord ce compte à votre application dans le panneau de contrôle d’Enable Banking (enablebanking.com/cp), puis réessayez.",
   "{bank} sent an id Munto can’t use, so nothing was saved. Try connecting again.": "{bank} a envoyé un identifiant que Munto ne peut pas utiliser, donc rien n’a été enregistré. Réessayez de vous connecter.",
   "Rules should be a list": "Les règles doivent être une liste",

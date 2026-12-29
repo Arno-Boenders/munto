@@ -52,29 +52,45 @@ const isWebLink = (raw) => { try { return ['http:', 'https:'].includes(new URL(r
 // Connecting a bank: Enable Banking's page opens in a login window of the app. There, bank pages may load
 // (https only), and when the bank sends you back to EB_REDIRECT_URL the app catches that address before it
 // loads, closes the window and finishes the link: no local https server or certificate needed.
-const loginWindows = new WeakSet();
+// Some banks open their own login (a QR code, say) in a second window that reports back to the first, so
+// those open in the app too: in the normal browser they'd be cut off from the page that waits for them.
+const loginWindows = new WeakMap(); // web contents -> its login { url, windows, finished }, shared by the bank's second windows
+const loginWindow = { width: 520, height: 780, title: 'Connect your bank', autoHideMenuBar: true, webPreferences: { contextIsolation: true, sandbox: true, nodeIntegration: false } };
+// A window a bank page opens: an https page, or an empty one that the bank page then fills.
+const isBankPopup = (raw) => !raw || raw === 'about:blank' || /^https:/i.test(raw);
 const isBankStart = (raw) => { try { const u = new URL(raw); return u.protocol === 'https:' && (u.hostname === 'enablebanking.com' || u.hostname.endsWith('.enablebanking.com')); } catch { return false; } };
 const isRedirect = (raw) => { const r = enableBanking().redirectUrl; try { const a = new URL(raw); const b = new URL(r); return a.origin === b.origin && a.pathname === b.pathname; } catch { return false; } };
+// The page waiting in the main window sees the result through /api/link/status.
+const tellApp = (origin, path, body) => fetch(`${origin}${path}`, { method: 'POST', headers: withToken({ 'content-type': 'application/json' }), body: JSON.stringify(body) })
+  .catch(() => { /* the app is closing */ });
 function caughtRedirect(contents, origin, target) {
-  const win = BrowserWindow.fromWebContents(contents);
-  win?.close();
-  // The page waiting in the main window sees the result through /api/link/status.
-  fetch(`${origin}/api/link/finish`, { method: 'POST', headers: withToken({ 'content-type': 'application/json' }), body: JSON.stringify({ callbackUrl: target }) })
-    .catch(() => { /* shown on the Accounts page */ });
+  const login = loginWindows.get(contents);
+  if (login.finished) return;
+  login.finished = true;
+  // After this event is handled; destroy, because a bank page may object to a plain close.
+  setImmediate(() => { for (const win of [...login.windows]) win.destroy(); });
+  tellApp(origin, '/api/link/finish', { callbackUrl: target });
+}
+function trackLogin(win, login, origin) {
+  loginWindows.set(win.webContents, login);
+  login.windows.add(win);
+  win.on('closed', () => {
+    login.windows.delete(win);
+    // You closed the bank's last window before it was done: the app stops waiting for it.
+    if (!login.windows.size && !login.finished) tellApp(origin, '/api/link/closed', { url: login.url });
+  });
 }
 
 function guard(contents, origin) {
   contents.setWindowOpenHandler(({ url: target }) => {
-    if (!loginWindows.has(contents) && isBankStart(target)) {
-      return { action: 'allow', overrideBrowserWindowOptions: {
-        width: 520, height: 780, title: 'Connect your bank', autoHideMenuBar: true,
-        webPreferences: { contextIsolation: true, sandbox: true, nodeIntegration: false },
-      } };
-    }
+    if (loginWindows.has(contents)) {
+      if (isRedirect(target)) { caughtRedirect(contents, origin, target); return { action: 'deny' }; }
+      if (isBankPopup(target)) return { action: 'allow', overrideBrowserWindowOptions: loginWindow };
+    } else if (isBankStart(target)) return { action: 'allow', overrideBrowserWindowOptions: loginWindow };
     if (isWebLink(target) && !sameOrigin(target, origin)) shell.openExternal(target);
     return { action: 'deny' };
   });
-  contents.on('did-create-window', (child) => loginWindows.add(child.webContents));
+  contents.on('did-create-window', (child, { url }) => trackLogin(child, loginWindows.get(contents) ?? { url, windows: new Set(), finished: false }, origin));
   const keepInApp = (event, target) => {
     if (loginWindows.has(contents)) {
       if (isRedirect(target)) { event.preventDefault(); caughtRedirect(contents, origin, target); return; }
