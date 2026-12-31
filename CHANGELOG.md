@@ -3,7 +3,7 @@
 What changed in each version of Munto, newest first. Each version's section is also its release notes on
 GitHub.
 
-## Unreleased
+## 0.7.1 (2026-12-31)
 
 - Connecting a bank that opens its login or QR code in a second window works in the desktop app: that window now
   stays in Munto, instead of opening in your browser, where it couldn't report back
