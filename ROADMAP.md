@@ -4,7 +4,7 @@ Where Munto goes next, and the thinking behind what's already there. Most sectio
 has a **Status** line saying what exists and what's left. The **why**, **what it looks like**, **how it
 could work** and **open questions** are the original design notes, so they can differ from what was built.
 
-**Where it is today** (v0.7.0): a local-first app for one person, as a web app or a desktop app for
+**Where it is today** (v0.7.1): a local-first app for one person, as a web app or a desktop app for
 macOS, Windows and Linux. It syncs bank accounts through Enable Banking (or imports a CSV) into a database
 on your computer. Rules sort transactions into pots, which you can make and switch off yourself, and the
 AI you choose (or none) suggests pots for whatever the rules miss. Each month (payday to payday) shows as
